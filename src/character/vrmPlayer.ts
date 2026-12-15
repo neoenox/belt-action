@@ -14,6 +14,10 @@ export interface VrmPlayer {
   retarget(rig: Rig, pose: Pose, dt: number): void;
   /** Normalized bone nodes (debug/inspection). */
   bones: Map<string, THREE.Object3D>;
+  /** Raw (rendered) bone nodes (debug/inspection). */
+  rawBones: Map<string, THREE.Object3D>;
+  /** Normalized rest world quaternions measured at load. */
+  restWorld: Map<string, THREE.Quaternion>;
   update(dt: number): void;
 }
 
@@ -122,6 +126,12 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
 
   // Normalized bone nodes + calibrated reference world orientations.
   const nodes = new Map<string, THREE.Object3D>();
+  const rawNodes = new Map<string, THREE.Object3D>();
+  for (const [, boneName] of MAPPING) {
+    const raw = vrm.humanoid.getRawBoneNode(boneName);
+    if (raw) rawNodes.set(boneName, raw);
+  }
+  const restWorldMap = new Map<string, THREE.Quaternion>();
   const refWorld = new Map<string, THREE.Quaternion>();
   const probe = createRig();
   probe.root.updateMatrixWorld(true);
@@ -140,6 +150,7 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
     while (root.parent) root = root.parent;
     root.updateMatrixWorld(true);
     const restWorld = node.getWorldQuaternion(new THREE.Quaternion());
+    restWorldMap.set(boneName, restWorld.clone());
 
     const ourDir = (OUR_REST_DIR[jointName] ?? new THREE.Vector3(0, 1, 0)).clone();
     const restOur = rigRestWorld.get(jointName);
@@ -180,39 +191,75 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
   const hipsNode = nodes.get('hips');
   const hipsRestPos = hipsNode ? hipsNode.position.clone() : new THREE.Vector3();
 
-  const SPACE_A = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
-  const SPACE_A_INV = SPACE_A.clone().invert();
-  const qOurWorld = new THREE.Quaternion();
-  const qRootInv = new THREE.Quaternion();
-  const qOurRel = new THREE.Quaternion();
-  const qRestOurInv = new THREE.Quaternion();
+  // Per-bone local retarget data. Every normalized bone shares the same rest
+  // world orientation (Ry(-90deg) measured at load), while built-in joints are
+  // identity at rest, so the basis change per bone is B = inverse(restWorld).
+  // Reference locals come from the calibrated reference world chain (through
+  // unmapped intermediates such as the shoulder bones).
+  const boneNameByNode = new Map<THREE.Object3D, string>();
+  for (const [name, node] of nodes) boneNameByNode.set(node, name);
+  const restWorldOfNode = new Map<THREE.Object3D, THREE.Quaternion>();
+  const worldQuatOf = (node: THREE.Object3D): THREE.Quaternion => {
+    let q = restWorldOfNode.get(node);
+    if (!q) {
+      q = node.getWorldQuaternion(new THREE.Quaternion());
+      restWorldOfNode.set(node, q);
+    }
+    return q;
+  };
+  const refWorldOfNode = new Map<THREE.Object3D, THREE.Quaternion>();
+  const refWorldOf = (node: THREE.Object3D): THREE.Quaternion => {
+    const cached = refWorldOfNode.get(node);
+    if (cached) return cached;
+    const boneName = boneNameByNode.get(node);
+    let result: THREE.Quaternion;
+    if (boneName && refWorld.has(boneName)) {
+      result = refWorld.get(boneName)!.clone();
+    } else if (node.parent) {
+      const parentRef = refWorldOf(node.parent);
+      const parentRestInv = worldQuatOf(node.parent).clone().invert();
+      result = parentRef.clone().multiply(parentRestInv).multiply(worldQuatOf(node));
+    } else {
+      result = worldQuatOf(node).clone();
+    }
+    refWorldOfNode.set(node, result);
+    return result;
+  };
+  const refLocal = new Map<string, THREE.Quaternion>();
+  const basisB = new Map<string, THREE.Quaternion>();
+  const basisBInv = new Map<string, THREE.Quaternion>();
+  for (const [, boneName] of MAPPING) {
+    const node = nodes.get(boneName);
+    const ref = refWorld.get(boneName);
+    const rest = restWorldMap.get(boneName);
+    if (!node || !ref || !rest || !node.parent) continue;
+    const parentRef = refWorldOf(node.parent);
+    refLocal.set(boneName, parentRef.clone().invert().multiply(ref));
+    basisB.set(boneName, rest.clone().invert());
+    basisBInv.set(boneName, rest.clone());
+  }
+
   const qDelta = new THREE.Quaternion();
-  const qDesired = new THREE.Quaternion();
-  const qParent = new THREE.Quaternion();
 
   return {
     group,
     height: TARGET_HEIGHT,
     bones: nodes,
+    rawBones: rawNodes,
+    restWorld: restWorldMap,
     retarget(rig: Rig, pose: Pose, dt: number): void {
-      rig.root.getWorldQuaternion(qRootInv).invert();
-      rig.root.updateMatrixWorld(true);
+      // Per-bone local transfer: q_new = q_ref_local * (B * delta_local * B^-1),
+      // where delta_local is the built-in joint's local rotation (identity at rest)
+      // and B maps built-in local axes onto normalized local axes for this bone.
       for (const [jointName, boneName] of MAPPING) {
         const node = nodes.get(boneName);
-        const ref = refWorld.get(boneName);
-        const restOur = rigRestWorld.get(jointName);
+        const qRef = refLocal.get(boneName);
+        const b = basisB.get(boneName);
+        const bInv = basisBInv.get(boneName);
         const joint = rig.joints[jointName as keyof Rig['joints']];
-        if (!node || !ref || !restOur || !joint || !node.parent) continue;
-        joint.getWorldQuaternion(qOurWorld);
-        qOurRel.copy(qRootInv).multiply(qOurWorld);
-        qRestOurInv.copy(restOur).invert();
-        qDelta.copy(qOurRel).multiply(qRestOurInv);
-        // Conjugate the delta into normalized space: A * delta * A^-1.
-        qDelta.multiply(SPACE_A_INV).premultiply(SPACE_A);
-        qDesired.copy(qDelta).multiply(ref);
-        node.parent.getWorldQuaternion(qParent);
-        node.quaternion.copy(qParent.invert().multiply(qDesired));
-        node.updateWorldMatrix(true, true);
+        if (!node || !qRef || !b || !bInv || !joint) continue;
+        qDelta.copy(b).multiply(joint.quaternion).multiply(bInv);
+        node.quaternion.copy(qRef).multiply(qDelta);
       }
       if (hipsNode) {
         const offset = pose.hipsPos ?? [0, 0, 0];
