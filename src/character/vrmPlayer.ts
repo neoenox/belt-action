@@ -10,8 +10,9 @@ export interface VrmPlayer {
   group: THREE.Group;
   /** Scaled model height in metres (matched to the built-in character). */
   height: number;
-  /** Copy the pose currently written on the given rig onto the VRM skeleton. */
-  retarget(rig: Rig, pose: Pose, dt: number): void;
+  /** Copy the pose currently written on the given rig onto the VRM skeleton.
+   * fistAmount 0..1 curls the fingers into a fist (karate hands are mostly fists). */
+  retarget(rig: Rig, pose: Pose, dt: number, fistAmount?: number): void;
   /** Normalized bone nodes (debug/inspection). */
   bones: Map<string, THREE.Object3D>;
   /** Raw (rendered) bone nodes (debug/inspection). */
@@ -76,6 +77,18 @@ const VRM_CHILD: Partial<Record<string, VRMHumanBoneName>> = {
   leftUpperLeg: 'leftLowerLeg',
   leftLowerLeg: 'leftFoot',
 };
+
+const FINGER_BONES: Array<[string, number]> = [];
+for (const side of ['left', 'right'] as const) {
+  FINGER_BONES.push([side + 'ThumbProximal', 0.7], [side + 'ThumbDistal', 0.5]);
+  for (const finger of ['Index', 'Middle', 'Ring', 'Little'] as const) {
+    FINGER_BONES.push(
+      [side + finger + 'Proximal', 0.9],
+      [side + finger + 'Intermediate', 1.0],
+      [side + finger + 'Distal', 0.6],
+    );
+  }
+}
 
 const TARGET_HEIGHT = 1.58;
 /** Yaw that turns the model's baked facing (+X in this file) to our +Z front. */
@@ -188,6 +201,16 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
     refWorld.set(boneName, calib.multiply(restWorld));
   }
 
+  // Finger bones (normalized), with their rest local rotations.
+  const fingerNodes = new Map<string, THREE.Object3D>();
+  const fingerRestLocal = new Map<string, THREE.Quaternion>();
+  for (const [boneName] of FINGER_BONES) {
+    const node = vrm.humanoid.getNormalizedBoneNode(boneName as VRMHumanBoneName);
+    if (!node) continue;
+    fingerNodes.set(boneName, node);
+    fingerRestLocal.set(boneName, node.quaternion.clone());
+  }
+
   const hipsNode = nodes.get('hips');
   const hipsRestPos = hipsNode ? hipsNode.position.clone() : new THREE.Vector3();
 
@@ -240,6 +263,9 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
   }
 
   const qDelta = new THREE.Quaternion();
+  const qCurl = new THREE.Quaternion();
+  const FLEX_AXIS = new THREE.Vector3(0, 0, -1);
+  const THUMB_AXIS = new THREE.Vector3(0, -1, 0);
 
   return {
     group,
@@ -247,7 +273,7 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
     bones: nodes,
     rawBones: rawNodes,
     restWorld: restWorldMap,
-    retarget(rig: Rig, pose: Pose, dt: number): void {
+    retarget(rig: Rig, pose: Pose, dt: number, fistAmount = 1): void {
       // Per-bone local transfer: q_new = q_ref_local * (B * delta_local * B^-1),
       // where delta_local is the built-in joint's local rotation (identity at rest)
       // and B maps built-in local axes onto normalized local axes for this bone.
@@ -260,6 +286,17 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
         if (!node || !qRef || !b || !bInv || !joint) continue;
         qDelta.copy(b).multiply(joint.quaternion).multiply(bInv);
         node.quaternion.copy(qRef).multiply(qDelta);
+      }
+      // Curl fingers into a fist. Flexion axis in normalized finger-local
+      // space is -Z for the fingers; the thumb opposes about +Y instead.
+      const fist = Math.min(1, Math.max(0, fistAmount));
+      for (const [boneName, curl] of FINGER_BONES) {
+        const node = fingerNodes.get(boneName);
+        const rest = fingerRestLocal.get(boneName);
+        if (!node || !rest) continue;
+        const axis = boneName.includes('Thumb') ? THUMB_AXIS : FLEX_AXIS;
+        qCurl.setFromAxisAngle(axis, curl * fist);
+        node.quaternion.copy(rest).multiply(qCurl);
       }
       if (hipsNode) {
         const offset = pose.hipsPos ?? [0, 0, 0];

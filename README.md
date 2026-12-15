@@ -1,8 +1,7 @@
-# 女子高生空手家 — プレイヤービューア
+# 夕暮れの河川敷 — Belt Action
 
-three.js 製 1ライン・ベルトアクションゲームの第一歩として、
-プレイヤーキャラクター「女子高生の空手家」をコード生成のトゥーン3Dで作り、
-モデルと基本モーションを確認できるビューアです。
+three.js 製 1ライン・ベルトアクション。女子高生空手家を操作し、夕暮れの河川敷で
+学ラン不良たちと番長を倒して進む、短い横スクロールステージです。
 
 ## 起動
 
@@ -11,91 +10,92 @@ npm install
 npm run dev
 ```
 
-ターミナルに表示される URL（既定: http://127.0.0.1:5173/ ）をブラウザで開きます。
+- ゲーム本体: http://127.0.0.1:5173/
+- プレイヤーモーションビューア: http://127.0.0.1:5173/viewer.html
 
 ## 操作
 
 | 操作 | 内容 |
 | --- | --- |
-| 下部のボタン / キーボード `1`〜`5` | モーション切り替え |
-| ドラッグ | カメラ回転 |
-| ホイール | ズーム |
+| `A` / `D`（または `←` / `→`） | 1ライン上を移動（向きも切替） |
+| `J` | 正拳（速い・威力12） |
+| `K` | 前蹴り（中距離・威力18） |
+| `L` | 回し蹴り（高威力30・敵をダウンさせる） |
+| `Enter` / `R` | 開始・リトライ |
+
+ステージは3ウェーブ制（不良2人 → 不良3人 → 番長）。番長を倒すとクリア、HPが0になるとゲームオーバーです。
 
 ## モーション
 
-| # | ID | 表示名 | 種別 | 内容 |
-| --- | --- | --- | --- | --- |
-| 1 | `idle` | 待機 | ループ | 空手の構えで呼吸に合わせて軽く沈む |
-| 2 | `walk` | 歩き | ループ | 構えを保ったまま、その場で足踏み |
-| 3 | `gyaku-zuki` | 正拳 | ワンショット | 右の逆突き。腰を溜めてから回転させて打ち込む |
-| 4 | `mae-geri` | 前蹴り | ワンショット | 右の中段前蹴り。膝を抱えてから鋭く伸ばす |
-| 5 | `mawashi-geri` | 回し蹴り | ワンショット | 右の上段回し蹴り。右前 → 正面 → 左へ振り抜く |
+各技は「溜め → 力の連鎖 → インパクト → フォロースルー → 回復」で設計されています。
 
-ワンショットの技は終了すると自動的に `idle` に戻ります。再生中に別の技を押すと割り込みます。
+| モーション | 内容 |
+| --- | --- |
+| 待機 / 歩き | 呼吸・重心移動・足裏の接地意識まで作り込み |
+| 正拳 | コイル→ロード→ドライブ（腰先行・胴遅延）→インパクト→反動 |
+| 前蹴り | 膝抱え→膝ドライブ→スナップ→引き込み→着地（軸足ピボット付き） |
+| 回し蹴り | 逆コイル→軸足ターン→振り抜き→フォロー→再溜め→着地 |
+| 被弾 / ダウン | 頭のスナップ→よろめき／風車よろめき→空中→着地→小バウンド |
 
-## キャラクター
+ポニーテールとスカートは腰の速度に遅れて揺れる二次モーション付きです。
 
-- 身長約 1.6m、やや頭身低めのアニメ寄りプロポーション。
-- 紺のセーラー服＋白スカーフ、紺のプリーツスカート。
-- 白い道着の上着をはんてんのように羽織る（前開き、袖は肘下）。
-- 黒髪ロングの高い位置のポニーテール（3関節で揺れる）。素足、拳。
-- 描画は `MeshToonMaterial` ＋ 3段階グラデーションマップ、輪郭線は法線方向に押し出した反転ハル。
+## オプション: 自分のVRMモデルで遊ぶ
+
+作者本人のVRMモデル（個人利用のみ）をプレイヤーとして差し替えできます。
+
+1. 自分の `.vrm` ファイルを `public/models/aaa.vrm` に置く（.gitignore 済みのためリポジトリには入りません）
+2. ゲームは `http://127.0.0.1:5173/?model=vrm`、ビューアは `http://127.0.0.1:5173/viewer.html?model=vrm`
+
+モーションは正規化ヒューマノイドボーンへリターゲットされ、指も拳の形に曲がります。
+※ VRMモデルのライセンス（作者のみ利用・再配布禁止・改変禁止など）を守ってください。
+モデルファイル自体は配布物に含めないでください。
 
 ## ファイル構成
 
 ```
-index.html
+index.html          ゲームエントリ
+viewer.html         モーションビューアエントリ
 src/
-  main.ts                 起動・描画ループ・デバッグフック
-  scene.ts                ライト・床・カメラ・OrbitControls
-  style.css               UI と背景
+  main.ts           ゲーム起動
+  game/
+    sim.ts          進行・戦闘・AI（three.js非依存）
+    rules.ts        技・敵・ウェーブ定義
+    view.ts         3D同期・カメラ・スパーク・HPバー
+    stage.ts        河川敷シーン
+    hud.ts / input.ts / game.css
+  preview/          ビューア（main / scene / ui / preview.css）
   character/
-    poses.ts              Pose 型、関節名、角度の度数変換、補間
-    animation.ts          キーフレーム評価と Animator（クロスフェード）
-    rig.ts                関節階層とレスト位置
-    materials.ts          パレット、トゥーン素材、輪郭線ジオメトリ
-    buildPlayer.ts        体・顔・髪・制服・道着のメッシュ生成
-    motions.ts            各モーションのキーポーズ定義
-    applyPose.ts          ポーズ適用とポニーテールの揺れ
-  ui/preview.ts           モーションボタンとキーショートカット
+    rig.ts          関節階層
+    buildPlayer.ts  自前キャラクター造形（制服・道着・髪・顔パッチ）
+    motions.ts      モーション定義（キーポーズ＋イージング）
+    reactions.ts    被弾・ダウン
+    animation.ts    補間とAnimator（再生速度対応）
+    applyPose.ts    ポーズ適用＋速度連動の二次モーション
+    vrmPlayer.ts    VRM読込とリターゲット（任意）
+    materials.ts    トゥーン素材・輪郭線
+  enemy/            学ラン不良（造形とモーション）
 tests/
-  animation.test.ts       補間・ループ・完了・割り込み・クロスフェード
-  feet.test.ts            全モーションの接地チェック（床への沈み込み・接地）
-docs/plans/               設計書と実装計画
+  animation.test.ts 補間・速度・完了・割り込み
+  sim.test.ts       ウェーブ・戦闘・AI・クリア/ゲームオーバー
+  feet.test.ts      全モーションの接地チェック
 ```
 
 ## 調整するときの入口
 
-- **ポーズを直す**: `src/character/motions.ts`。角度は `d(x, y, z)` で度数法指定（ラジアンに変換）。
-  キャラクターは +Z 向き、右側が -X。腕・脚は -Y に垂れているので、X の負回転で前に振り出します。
-- **体型・衣装を直す**: `src/character/buildPlayer.ts`（寸法はメートル）、`rig.ts`（関節位置）。
-- **色を変える**: `src/character/materials.ts` の `PALETTE` と `GRADIENT_STEPS`。
-- **カメラ初期位置**: `src/scene.ts` の `CAMERA_POSITION` / `CAMERA_TARGET`。
+- **ポーズを直す**: `src/character/motions.ts`（角度は度数法 `d(x,y,z)`、キャラクターは +Z 向き、右側が -X）
+- **技の数値**: `src/game/rules.ts`（ダメージ・発生・リーチ・敵ステータス）
+- **体型・衣装**: `src/character/buildPlayer.ts` と `rig.ts`
 
 ## 検証
 
 ```bash
-npm run typecheck   # tsc --noEmit
-npm run test        # Vitest（補間ロジック + 接地テスト）
-npm run build       # 型チェック + 本番ビルド（dist/）
-npm run preview     # ビルド結果を確認
+npm run typecheck
+npm run test
+npm run build
+npm run preview
 ```
-
-`tests/feet.test.ts` は各モーションを 240 点サンプリングし、足（輪郭線込み）の最低頂点が
-床から 2cm 以上沈まず、どちらかの足が常に床から 4cm 以内にあることを確認します。
-ポーズを変えたときは `npm run test -- --silent=false` で沈み込み量を表示できます。
 
 ## 開発用デバッグフック（dev ビルドのみ）
 
-`window.__playerPreview` で以下を利用できます。
-
-- `freeze(motionId, time)` — 指定モーションの指定秒で静止
-- `advance(seconds, step?)` — `requestAnimationFrame` に依存せず再生を進める
-- `resume()` / `play(motionId)` / `camera(px, py, pz, tx, ty, tz)` / `resetCamera()`
-- `state` — 現在のモーション、時刻、アクティブボタン、カメラ位置
-
-## 次の工程（ゲーム本体への拡張メモ）
-
-- `Rig` と `Animator` はそのままゲーム側のプレイヤークラスに組み込めます。
-- 1ライン移動（左右入力）は `rig.root.position.x` の移動と `walk` の再生で対応できます。
-- 攻撃判定は技ごとの「発生フレーム・持続・硬直」と前方の当たり判定を `motions.ts` の情報に追加していく想定です。
+- ビューア: `window.__playerPreview`（freeze / advance / play / camera / state）
+- ゲーム: `window.__game`（start / advance / advanceQuiet / snapshot / state）
