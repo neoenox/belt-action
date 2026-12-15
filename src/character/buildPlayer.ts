@@ -430,7 +430,11 @@ export function buildPlayer(rig: Rig, materials: PlayerMaterials): void {
   // ---------------------------------------------------------------- hips & pleated skirt
   add(J.hips, ball(0.118, 0.1, 0.094), navyDark, { outline: FINE_OUTLINE }).position.set(0, -0.02, 0);
 
-  const skirtGeometry = new THREE.CylinderGeometry(0.108, 0.215, 0.28, 72, 1, true);
+  const skirtGroup = new THREE.Group();
+  skirtGroup.name = 'skirt';
+  J.hips.add(skirtGroup);
+
+  const skirtGeometry = new THREE.CylinderGeometry(0.122, 0.232, 0.28, 72, 1, true);
   {
     const position = skirtGeometry.getAttribute('position');
     for (let i = 0; i < position.count; i++) {
@@ -440,7 +444,7 @@ export function buildPlayer(rig: Rig, materials: PlayerMaterials): void {
       const angle = Math.atan2(z, x);
       const bottomWeight = clamp01((0.14 - y) / 0.28);
       const fold = Math.sin(angle * 14);
-      const scale = 1 + fold * 0.05 * bottomWeight;
+      const scale = 1 + fold * 0.04 * bottomWeight;
       let newY = y;
       if (y < -0.139) newY += Math.abs(fold) * 0.005;
       position.setXYZ(i, x * scale, newY, z * scale);
@@ -448,25 +452,25 @@ export function buildPlayer(rig: Rig, materials: PlayerMaterials): void {
     skirtGeometry.computeVertexNormals();
   }
   skirtGeometry.translate(0, -0.065, 0);
-  add(J.hips, skirtGeometry, skirtMat);
+  add(skirtGroup, skirtGeometry, skirtMat);
 
-  const hemGeometry = new THREE.CylinderGeometry(0.209, 0.218, 0.022, 72, 1, true);
+  const hemGeometry = new THREE.CylinderGeometry(0.226, 0.236, 0.022, 72, 1, true);
   {
     const position = hemGeometry.getAttribute('position');
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i);
       const z = position.getZ(i);
       const angle = Math.atan2(z, x);
-      const scale = 1 + Math.sin(angle * 14) * 0.05;
+      const scale = 1 + Math.sin(angle * 14) * 0.04;
       position.setX(i, x * scale);
       position.setZ(i, z * scale);
     }
     hemGeometry.computeVertexNormals();
   }
   hemGeometry.translate(0, -0.194, 0);
-  add(J.hips, hemGeometry, toon(PALETTE.navyDark, { side: THREE.DoubleSide }), { outline: false });
+  add(skirtGroup, hemGeometry, toon(PALETTE.navyDark, { side: THREE.DoubleSide }), { outline: false });
 
-  const waistGeometry = new THREE.CylinderGeometry(0.111, 0.114, 0.052, 18);
+  const waistGeometry = new THREE.CylinderGeometry(0.125, 0.128, 0.052, 18);
   waistGeometry.translate(0, 0.052, 0);
   add(J.hips, waistGeometry, navyDark, { outline: FINE_OUTLINE });
 

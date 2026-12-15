@@ -17,6 +17,8 @@ export interface GameView {
   start(onFrame: () => void): void;
   update(state: GameState, dt: number, events: GameEvent[]): void;
   render(): void;
+  /** Swap the visible player model (e.g. a retargeted VRM). Null restores the built-in character. */
+  setPlayerModel(model: { group: THREE.Group; retarget(rig: Rig, pose: import('../character/poses').Pose, dt: number): void } | null): void;
   /** Called when a new run starts: clears transient actors and snaps the camera. */
   reset(): void;
   resize(): void;
@@ -138,6 +140,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     key: '',
     time: 0,
   };
+  let playerModel: { group: THREE.Group; retarget(rig: Rig, pose: import('../character/poses').Pose, dt: number): void } | null = null;
 
   // ------------------------------------------------------------------ enemies, bars, sparks
   const enemies = new Map<number, EnemyActor>();
@@ -325,6 +328,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     applyPose(player.rig, pose, { time: player.time });
     player.root.position.set(p.x, 0, PLAYER_Z);
     player.root.rotation.y = p.facing === 1 ? Math.PI / 2 : -Math.PI / 2;
+    if (playerModel) {
+      playerModel.group.position.copy(player.root.position);
+      playerModel.group.rotation.copy(player.root.rotation);
+      playerModel.retarget(player.rig, pose, dt);
+    }
   }
 
   function updateEnemy(actor: EnemyActor, enemy: EnemyState, dt: number): void {
@@ -498,6 +506,12 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
 
   reset();
   return {
+    setPlayerModel(model): void {
+      if (playerModel) playerModel.group.removeFromParent();
+      playerModel = model;
+      if (playerModel) scene.add(playerModel.group);
+      playerRig.root.visible = !model;
+    },
     start(onFrame: () => void): void {
       renderer.setAnimationLoop(onFrame);
     },

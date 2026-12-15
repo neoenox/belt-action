@@ -25,6 +25,14 @@ try {
   throw error;
 }
 
+// Optional: drive a local VRM model (author-owned, personal use) with ?model=vrm.
+if (new URLSearchParams(window.location.search).get('model') === 'vrm') {
+  import('./character/vrmPlayer')
+    .then((mod) => mod.loadVrmPlayer('/models/aaa.vrm'))
+    .then((player) => view.setPlayerModel(player))
+    .catch((error) => console.error('Failed to load VRM model', error));
+}
+
 const state = createGame();
 const input = createInput(window);
 const hud = createHud({ onPrimary: () => primaryAction() });

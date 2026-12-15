@@ -6,6 +6,7 @@ import { buildPlayer } from '../character/buildPlayer';
 import { createMaterials } from '../character/materials';
 import { MOTIONS } from '../character/motions';
 import { createRig } from '../character/rig';
+import type { VrmPlayer } from '../character/vrmPlayer';
 import { createStage, type Stage } from './scene';
 import { createPreviewUI } from './ui';
 
@@ -36,6 +37,24 @@ const { scene, camera, renderer, controls, resize, resetCamera } = stage;
 const rig = createRig();
 buildPlayer(rig, createMaterials());
 scene.add(rig.root);
+
+// Optional: drive a local VRM model (author-owned, personal use) from the same poses.
+// Enable with ?model=vrm. The .vrm file is gitignored and never distributed.
+const useVrm = new URLSearchParams(window.location.search).get('model') === 'vrm';
+let vrmPlayer: VrmPlayer | null = null;
+if (useVrm) {
+  import('../character/vrmPlayer')
+    .then((mod) => mod.loadVrmPlayer('/models/aaa.vrm'))
+    .then((player) => {
+      vrmPlayer = player;
+      scene.add(player.group);
+      rig.root.visible = false;
+    })
+    .catch((error) => {
+      console.error(error);
+      showFatalError('VRMモデルの読み込みに失敗しました（public/models/aaa.vrm を確認してください）。');
+    });
+}
 
 // ------------------------------------------------------------------ animation playback
 const animator = new Animator(MOTIONS);
@@ -85,6 +104,7 @@ function tick(delta: number): void {
     : animator.update(delta);
 
   applyPose(rig, pose, { time: frozen ? 0 : elapsed });
+  vrmPlayer?.retarget(rig, pose, frozen ? 0 : delta);
   controls.update();
   renderer.render(scene, camera);
 }
@@ -99,6 +119,9 @@ window.addEventListener('resize', resize);
 if (import.meta.env.DEV) {
   const debug = {
     rig,
+    get vrm() {
+      return vrmPlayer;
+    },
     /** Freeze the character at `time` seconds of a motion (no blending). */
     freeze(id: string, time: number): void {
       if (!motionById.has(id)) throw new Error(`Unknown motion: ${id}`);
@@ -131,6 +154,7 @@ if (import.meta.env.DEV) {
         time: animator.currentTime,
         frozen: frozen ? { ...frozen } : null,
         activeButton: nav.querySelector('.motion[aria-pressed="true"]')?.getAttribute('data-motion') ?? null,
+        vrm: vrmPlayer ? 'loaded' : useVrm ? 'loading' : 'off',
         cameraPos: camera.position.toArray().map((n) => Number(n.toFixed(3))),
         cameraTarget: controls.target.toArray().map((n) => Number(n.toFixed(3))),
       };
