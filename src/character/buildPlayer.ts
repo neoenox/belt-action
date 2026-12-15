@@ -35,14 +35,14 @@ function ball(rx: number, ry: number, rz: number, widthSegments = 16, heightSegm
 
 /** Deform a unit-sphere point into the anime head radii (cheeks + small chin). */
 function deformUnitPoint(x0: number, y0: number, z0: number, scale: number): [number, number, number] {
-  let width = 1 + 0.055 * Math.exp(-(((y0 + 0.12) / 0.34) ** 2));
+  let width = 1 + 0.07 * Math.exp(-(((y0 + 0.18) / 0.34) ** 2));
   const jawT = smooth01((-y0 - 0.05) / 0.95);
-  width *= 1 - 0.34 * jawT ** 1.3;
+  width *= 1 - 0.24 * jawT ** 1.3;
   let depth = 1 + 0.03 * Math.exp(-(((y0 + 0.05) / 0.4) ** 2));
   depth *= 1 - 0.16 * smooth01((-y0 - 0.25) / 0.75);
   const chinT = smooth01((-y0 - 0.45) / 0.55);
-  const y = y0 * (1 + 0.07 * chinT);
-  return [x0 * width * 0.103 * scale, y * 0.114 * scale, z0 * depth * 0.1 * scale];
+  const y = y0 * (1 + 0.03 * chinT);
+  return [x0 * width * 0.112 * scale, y * 0.109 * scale, z0 * depth * 0.102 * scale];
 }
 
 function deformHeadGeometry(geometry: THREE.BufferGeometry, scale: number): THREE.BufferGeometry {
@@ -83,8 +83,8 @@ function makeBangsGeometry(): THREE.BufferGeometry {
     const phi = Math.PI / 2 + a;
     const edge = Math.abs(a) / 1.15;
     const thetaTop = 0.3 + 0.42 * edge * edge;
-    const tip = Math.abs(Math.sin(a * 9));
-    const thetaBottom = 0.98 + 0.16 * Math.pow(tip, 0.8) + 0.08 * edge * edge;
+    const tip = Math.abs(Math.sin(a * 7.5));
+    const thetaBottom = 0.94 + 0.15 * Math.pow(tip, 0.8) + 0.08 * edge * edge;
     for (let j = 0; j <= rows; j++) {
       const t = j / rows;
       const theta = thetaTop + (thetaBottom - thetaTop) * t;
@@ -111,14 +111,14 @@ function makeSideLockGeometry(side: 1 | -1): THREE.BufferGeometry {
   const rows = 24;
   const positions: number[] = [];
   const indices: number[] = [];
-  const centerA = side * 1.3;
+  const centerA = side * 1.38;
   const thetaTop = 0.85;
   for (let i = 0; i <= cols; i++) {
     const u = -1 + (i / cols) * 2;
-    const thetaBottom = 2.05 - 0.7 * Math.pow(Math.abs(u), 1.2);
+    const thetaBottom = 1.95 - 0.7 * Math.pow(Math.abs(u), 1.2);
     for (let j = 0; j <= rows; j++) {
       const t = j / rows;
-      const halfAngle = 0.13 * (1 - 0.72 * t);
+      const halfAngle = 0.11 * (1 - 0.72 * t);
       const phi = Math.PI / 2 + centerA + u * halfAngle;
       const theta = thetaTop + (thetaBottom - thetaTop) * t;
       positions.push(...headSurfacePoint(phi, theta, 1.05));
@@ -160,8 +160,8 @@ function makeFaceTexture(): THREE.Texture {
   ctx.lineJoin = 'round';
 
   const CX = 512;
-  const eyeCY = 433;
-  const eyeDX = 167;
+  const eyeCY = 470;
+  const eyeDX = 178;
 
   const eyePath = (s: number): void => {
     ctx.beginPath();
@@ -177,20 +177,21 @@ function makeFaceTexture(): THREE.Texture {
   const drawEye = (cx: number, s: number): void => {
     ctx.save();
     ctx.translate(cx, eyeCY);
+    ctx.scale(0.85, 0.85);
     // Iris clipped into the eye shape.
     ctx.save();
     eyePath(s);
     ctx.clip();
     const gradient = ctx.createLinearGradient(0, -132, 0, 132);
-    gradient.addColorStop(0, '#1b1640');
-    gradient.addColorStop(0.42, '#2c3f8f');
-    gradient.addColorStop(0.72, '#5d84c9');
-    gradient.addColorStop(1, '#a9cdec');
+    gradient.addColorStop(0, '#241208');
+    gradient.addColorStop(0.42, '#4a2a18');
+    gradient.addColorStop(0.72, '#7a4a26');
+    gradient.addColorStop(1, '#b0824f');
     ctx.fillStyle = gradient;
     ctx.fillRect(-140, -140, 280, 280);
     const glow = ctx.createRadialGradient(0, 42, 8, 0, 42, 130);
-    glow.addColorStop(0, 'rgba(150, 200, 255, 0.55)');
-    glow.addColorStop(1, 'rgba(150, 200, 255, 0)');
+    glow.addColorStop(0, 'rgba(224, 174, 112, 0.5)');
+    glow.addColorStop(1, 'rgba(224, 174, 112, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(-140, -140, 280, 280);
     const topShade = ctx.createLinearGradient(0, -132, 0, -10);
@@ -201,10 +202,10 @@ function makeFaceTexture(): THREE.Texture {
     // Pupil.
     ctx.fillStyle = '#0c091d';
     ctx.beginPath();
-    ctx.ellipse(0, 14, 38, 52, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 14, 34, 46, 0, 0, Math.PI * 2);
     ctx.fill();
     // Bottom light crescent.
-    ctx.fillStyle = 'rgba(175, 218, 255, 0.35)';
+    ctx.fillStyle = 'rgba(255, 214, 160, 0.45)';
     ctx.beginPath();
     ctx.ellipse(0, 104, 56, 20, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -266,16 +267,16 @@ function makeFaceTexture(): THREE.Texture {
   };
 
   const drawBrow = (cx: number, s: number): void => {
-    ctx.strokeStyle = 'rgba(74, 52, 64, 0.92)';
-    ctx.lineWidth = 13;
+    ctx.strokeStyle = 'rgba(74, 52, 64, 0.75)';
+    ctx.lineWidth = 10;
     ctx.beginPath();
-    ctx.moveTo(cx - s * 102, 284);
-    ctx.quadraticCurveTo(cx, 262, cx + s * 108, 280);
+    ctx.moveTo(cx - s * 102, 348);
+    ctx.quadraticCurveTo(cx, 326, cx + s * 108, 344);
     ctx.stroke();
-    ctx.lineWidth = 7;
+    ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.moveTo(cx + s * 30, 274);
-    ctx.quadraticCurveTo(cx + s * 66, 270, cx + s * 108, 280);
+    ctx.moveTo(cx + s * 30, 338);
+    ctx.quadraticCurveTo(cx + s * 66, 334, cx + s * 108, 344);
     ctx.stroke();
   };
 
@@ -289,24 +290,24 @@ function makeFaceTexture(): THREE.Texture {
   ctx.strokeStyle = 'rgba(178, 116, 92, 0.8)';
   ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.moveTo(CX - 11, 542);
-  ctx.quadraticCurveTo(CX, 572, CX + 15, 558);
+  ctx.moveTo(CX - 11, 562);
+  ctx.quadraticCurveTo(CX, 592, CX + 15, 578);
   ctx.stroke();
   ctx.fillStyle = 'rgba(190, 120, 95, 0.35)';
   ctx.beginPath();
-  ctx.ellipse(CX + 2, 570, 12, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(CX + 2, 590, 12, 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Blush: soft radial wash with three hatch strokes, below each eye.
   for (const s of [-1, 1]) {
-    const bx = CX + s * 202;
-    const by = 604;
+    const bx = CX + s * 212;
+    const by = 622;
     ctx.save();
     ctx.translate(bx, by);
     ctx.scale(1, 0.55);
     const blushGradient = ctx.createRadialGradient(0, 0, 10, 0, 0, 96);
-    blushGradient.addColorStop(0, 'rgba(244, 130, 115, 0.5)');
-    blushGradient.addColorStop(0.6, 'rgba(244, 130, 115, 0.22)');
+    blushGradient.addColorStop(0, 'rgba(244, 130, 115, 0.65)');
+    blushGradient.addColorStop(0.6, 'rgba(244, 130, 115, 0.3)');
     blushGradient.addColorStop(1, 'rgba(244, 130, 115, 0)');
     ctx.fillStyle = blushGradient;
     ctx.beginPath();
@@ -326,8 +327,8 @@ function makeFaceTexture(): THREE.Texture {
 
   // Open smile with teeth strip and tongue.
   ctx.save();
-  ctx.translate(CX, 652);
-  ctx.scale(1.12, 1.12);
+  ctx.translate(CX, 668);
+  ctx.scale(1.25, 1.25);
   const mouthPath = (): void => {
     ctx.beginPath();
     ctx.moveTo(-44, -6);
@@ -415,7 +416,7 @@ export function buildPlayer(rig: Rig, materials: PlayerMaterials): void {
 
   const skin = toon(PALETTE.skin);
   const hair = toon(PALETTE.hair);
-  const hairShine = flat(PALETTE.hairShine, { transparent: true, opacity: 0.18, depthWrite: false });
+  const hairShine = flat(PALETTE.hairShine, { transparent: true, opacity: 0.12, depthWrite: false });
   const navy = toon(PALETTE.navy);
   const navyDark = toon(PALETTE.navyDark);
   const skirtMat = toon(PALETTE.skirt, { side: THREE.DoubleSide });
@@ -514,7 +515,7 @@ export function buildPlayer(rig: Rig, materials: PlayerMaterials): void {
   const knot = add(J.chest, ball(0.024, 0.02, 0.016), scarf, { outline: FINE_OUTLINE });
   knot.position.set(0, 0.09, 0.14);
   for (const side of [-1, 1]) {
-    const tail = add(J.chest, makeRibbonTailGeometry(0.036, 0.105), scarfTwoSided, { outline: FINE_OUTLINE });
+    const tail = add(J.chest, makeRibbonTailGeometry(0.036, 0.085), scarfTwoSided, { outline: false });
     tail.position.set(side * 0.022, 0.084, 0.139);
     tail.rotation.set(-0.06, side * 0.16, side * 0.26);
   }
@@ -529,19 +530,19 @@ export function buildPlayer(rig: Rig, materials: PlayerMaterials): void {
   // Ears with inner-ear detail.
   for (const side of [-1, 1]) {
     const ear = add(J.head, ball(0.013, 0.027, 0.02, 12, 10), skin, { outline: false });
-    ear.position.set(side * 0.1, 0.112, -0.004);
+    ear.position.set(side * 0.109, 0.112, -0.004);
     ear.rotation.y = side * 0.25;
     const innerEar = new THREE.Mesh(ball(0.006, 0.015, 0.011, 10, 8), toon(0xe9a58d));
-    innerEar.position.set(side * 0.111, 0.112, 0.002);
+    innerEar.position.set(side * 0.12, 0.112, 0.002);
     innerEar.rotation.y = side * 0.6;
     J.head.add(innerEar);
   }
 
   // ---------------------------------------------------------------- hair
   // Cap covering crown and back of the head.
-  add(J.head, ball(0.119, 0.122, 0.114, 32, 24), hair, { outline: 0.0046 }).position.set(0, 0.132, -0.03);
+  add(J.head, ball(0.128, 0.12, 0.117, 32, 24), hair, { outline: 0.0046 }).position.set(0, 0.13, -0.032);
   // Back hair mass falling to the nape behind the neck.
-  const backHair = add(J.head, ball(0.096, 0.108, 0.062, 24, 18), hair, { outline: FINE_OUTLINE });
+  const backHair = add(J.head, ball(0.104, 0.108, 0.064, 24, 18), hair, { outline: FINE_OUTLINE });
   backHair.position.set(0, 0.052, -0.092);
   backHair.rotation.x = 0.1;
   // Bangs: forehead-hugging patch with a zigzag lower edge.

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export const PALETTE = {
   skin: 0xf6cdb0,
-  hair: 0x27222f,
+  hair: 0x3a3448,
   navy: 0x263761,
   navyDark: 0x1b2949,
   skirt: 0x202e54,
