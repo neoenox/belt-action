@@ -1,7 +1,7 @@
 import type { EasingName, Keyframe, Motion } from './animation';
 import { d, pose, type JointName, type Pose, type Vec3 } from './poses';
 
-type JointOverrides = Partial<Record<JointName, Vec3>>;
+export type JointOverrides = Partial<Record<JointName, Vec3>>;
 
 /**
  * Karate guard (kamae): left foot forward, right fist chambered at the hip,
@@ -42,9 +42,10 @@ const GUARD: Pose = pose(
 );
 
 /** A guard-based pose with a few joints overridden. */
-function v(overrides: JointOverrides, hipsPos?: Vec3): Pose {
+export function guardPose(overrides: JointOverrides = {}, hipsPos?: Vec3): Pose {
   return { joints: { ...GUARD.joints, ...overrides }, hipsPos: hipsPos ?? GUARD.hipsPos };
 }
+const v = guardPose;
 
 function k(time: number, value: Pose, easing?: EasingName): Keyframe {
   return easing ? { time, pose: value, easing } : { time, pose: value };

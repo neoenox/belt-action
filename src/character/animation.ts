@@ -75,6 +75,8 @@ export interface PlayOptions {
   blendDuration?: number;
   /** Called once when a non-looping motion finishes. Not called when interrupted. */
   onComplete?: () => void;
+  /** Playback speed multiplier (default 1). Blending still runs in real time. */
+  speed?: number;
 }
 
 /**
@@ -84,7 +86,7 @@ export interface PlayOptions {
  */
 export class Animator {
   private readonly motions: Map<string, Motion>;
-  private current: { motion: Motion; time: number; onComplete?: () => void } | null = null;
+  private current: { motion: Motion; time: number; speed: number; onComplete?: () => void } | null = null;
   private blend: { from: Pose; elapsed: number; duration: number } | null = null;
   private lastPose: Pose | null = null;
 
@@ -110,14 +112,14 @@ export class Animator {
     const blendDuration = options.blendDuration ?? 0.09;
     this.blend =
       blendDuration > 0 && this.lastPose ? { from: this.lastPose, elapsed: 0, duration: blendDuration } : null;
-    this.current = { motion, time: 0, onComplete: options.onComplete };
+    this.current = { motion, time: 0, speed: options.speed ?? 1, onComplete: options.onComplete };
   }
 
   update(dt: number): Pose {
     const cur = this.current;
     if (!cur) return this.lastPose ?? { joints: {} };
     const step = Math.max(0, dt);
-    cur.time += step;
+    cur.time += step * cur.speed;
     let finished = false;
     if (!cur.motion.loop && cur.time >= cur.motion.duration) {
       cur.time = cur.motion.duration;

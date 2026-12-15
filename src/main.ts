@@ -1,17 +1,12 @@
-import './style.css';
+import './game/game.css';
 import * as THREE from 'three';
-import { Animator, sampleMotion, type Motion } from './character/animation';
-import { applyPose } from './character/applyPose';
-import { buildPlayer } from './character/buildPlayer';
-import { createMaterials } from './character/materials';
-import { MOTIONS } from './character/motions';
-import { createRig } from './character/rig';
-import { createStage, type Stage } from './scene';
-import { createPreviewUI } from './ui/preview';
+import { createHud } from './game/hud';
+import { createInput } from './game/input';
+import { createGame, drainEvents, startGame, stepGame, type InputState } from './game/sim';
+import { createGameView, type GameView } from './game/view';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage');
-const nav = document.querySelector<HTMLElement>('#motion-nav');
-if (!canvas || !nav) throw new Error('Preview markup is missing (#stage / #motion-nav)');
+if (!canvas) throw new Error('Game canvas (#stage) was not found');
 
 function showFatalError(message: string): void {
   const box = document.createElement('div');
@@ -21,120 +16,106 @@ function showFatalError(message: string): void {
   document.body.append(box);
 }
 
-let stage: Stage;
+let view: GameView;
 try {
-  stage = createStage(canvas, createMaterials());
+  view = createGameView(canvas);
 } catch (error) {
   console.error(error);
   showFatalError('WebGL を初期化できませんでした。ハードウェアアクセラレーションが有効なブラウザで開いてください。');
   throw error;
 }
 
-const { scene, camera, renderer, controls, resize, resetCamera } = stage;
+const state = createGame();
+const input = createInput(window);
+const hud = createHud({ onPrimary: () => primaryAction() });
 
-// ------------------------------------------------------------------ player
-const rig = createRig();
-buildPlayer(rig, createMaterials());
-scene.add(rig.root);
-
-// ------------------------------------------------------------------ animation playback
-const animator = new Animator(MOTIONS);
-const motionById = new Map<string, Motion>(MOTIONS.map((motion) => [motion.id, motion]));
-
-/** When set, the preview is frozen at a specific moment of a motion (dev debug / stills). */
-let frozen: { id: string; time: number } | null = null;
-
-function selectMotion(id: string): void {
-  const motion = motionById.get(id);
-  if (!motion) return;
-  frozen = null;
-
-  // Keep the current loop running when its own button is pressed again.
-  const current = animator.currentMotion;
-  if (current && current.id === id && motion.loop) {
-    ui.setActive(id);
-    return;
+/** Start a run from the title, or retry after clear / game over. */
+function primaryAction(): void {
+  if (state.phase === 'title' || state.phase === 'clear' || state.phase === 'gameover') {
+    input.clear();
+    startGame(state);
+    view.reset();
+    hud.sync(state);
+    view.render();
   }
-
-  animator.play(id, {
-    blendDuration: current ? 0.1 : 0,
-    onComplete: motion.loop
-      ? undefined
-      : () => {
-          ui.setActive('idle');
-          animator.play('idle', { blendDuration: 0.16 });
-        },
-  });
-  ui.setActive(id);
 }
 
-const ui = createPreviewUI(nav, { motions: MOTIONS, onSelect: selectMotion });
+/** One fixed step: simulate, hand events to the view, refresh the HUD. */
+function advance(dt: number, frameInput: InputState): void {
+  stepGame(state, frameInput, dt);
+  const events = drainEvents(state);
+  view.update(state, dt, events);
+  hud.sync(state);
+}
 
-selectMotion('idle');
-
-// ------------------------------------------------------------------ frame loop
 const clock = new THREE.Clock();
-let elapsed = 0;
-
-/** Advance the preview by one step: sample pose, apply it, update camera and draw. */
-function tick(delta: number): void {
-  elapsed += delta;
-
-  const pose = frozen
-    ? sampleMotion(motionById.get(frozen.id) ?? MOTIONS[0]!, frozen.time)
-    : animator.update(delta);
-
-  applyPose(rig, pose, { time: frozen ? 0 : elapsed });
-  controls.update();
-  renderer.render(scene, camera);
-}
 
 function frame(): void {
-  tick(Math.min(clock.getDelta(), 0.05));
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (input.consumePrimary()) primaryAction();
+  advance(dt, input.read());
+  view.render();
 }
-renderer.setAnimationLoop(frame);
-window.addEventListener('resize', resize);
+
+// Initial paint (title screen behind the overlay).
+hud.sync(state);
+view.update(state, 0, []);
+view.render();
+view.start(frame);
 
 // ------------------------------------------------------------------ dev-only debug hook
 if (import.meta.env.DEV) {
   const debug = {
-    rig,
-    /** Freeze the character at `time` seconds of a motion (no blending). */
-    freeze(id: string, time: number): void {
-      if (!motionById.has(id)) throw new Error(`Unknown motion: ${id}`);
-      frozen = { id, time };
-      ui.setActive(id);
-    },
-    /** Resume normal playback from idle. */
-    resume(): void {
-      frozen = null;
-      animator.play('idle', { blendDuration: 0 });
-      ui.setActive('idle');
-    },
-    play(id: string): void {
-      selectMotion(id);
-    },
-    /** Advance playback deterministically (seconds), independent of requestAnimationFrame. */
-    advance(seconds: number, step = 1 / 60): void {
-      const steps = Math.max(1, Math.round(Math.min(seconds, 10) / step));
-      for (let i = 0; i < steps; i++) tick(step);
-    },
-    camera(px: number, py: number, pz: number, tx: number, ty: number, tz: number): void {
-      camera.position.set(px, py, pz);
-      controls.target.set(tx, ty, tz);
-      controls.update();
-    },
-    resetCamera,
     get state() {
+      return state;
+    },
+    start(): void {
+      primaryAction();
+    },
+    /** Advance deterministically without relying on requestAnimationFrame. */
+    advance(seconds: number, partial: Partial<InputState> = {}): void {
+      const step = 1 / 60;
+      const count = Math.max(1, Math.round(Math.min(seconds, 30) / step));
+      const base: InputState = { left: partial.left ?? false, right: partial.right ?? false, attack: partial.attack ?? null };
+      for (let i = 0; i < count; i++) {
+        advance(step, i === 0 ? base : { left: base.left, right: base.right, attack: null });
+      }
+      view.render();
+    },
+    /** Same as advance(), but without an intermediate WebGL draw (fast scripted runs). */
+    advanceQuiet(seconds: number, partial: Partial<InputState> = {}): void {
+      const step = 1 / 60;
+      const count = Math.max(1, Math.round(Math.min(seconds, 30) / step));
+      const base: InputState = { left: partial.left ?? false, right: partial.right ?? false, attack: partial.attack ?? null };
+      for (let i = 0; i < count; i++) {
+        advance(step, i === 0 ? base : { left: base.left, right: base.right, attack: null });
+      }
+    },
+    flush(): void {
+      view.render();
+    },
+    snapshot() {
       return {
-        current: animator.currentMotion?.id ?? null,
-        time: animator.currentTime,
-        frozen: frozen ? { ...frozen } : null,
-        activeButton: nav.querySelector('.motion[aria-pressed="true"]')?.getAttribute('data-motion') ?? null,
-        cameraPos: camera.position.toArray().map((n) => Number(n.toFixed(3))),
-        cameraTarget: controls.target.toArray().map((n) => Number(n.toFixed(3))),
+        phase: state.phase,
+        time: Number(state.time.toFixed(2)),
+        player: {
+          x: Number(state.player.x.toFixed(2)),
+          facing: state.player.facing,
+          hp: state.player.hp,
+          action: state.player.action,
+          attack: state.player.attack?.id ?? null,
+        },
+        enemies: state.enemies.map((enemy) => ({
+          id: enemy.id,
+          kind: enemy.kind,
+          x: Number(enemy.x.toFixed(2)),
+          hp: enemy.hp,
+          action: enemy.action,
+        })),
+        activeWave: state.activeWave,
+        clearedWaves: state.clearedWaves,
       };
     },
   };
-  (window as unknown as { __playerPreview: typeof debug }).__playerPreview = debug;
+  (window as unknown as { __game: typeof debug }).__game = debug;
 }

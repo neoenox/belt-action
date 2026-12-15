@@ -13,13 +13,19 @@ export const PALETTE = {
   glint: 0xffffff,
   mouth: 0xc46a6e,
   blush: 0xf29f8b,
+  hairShine: 0x7a6ba8,
+  ribbon: 0xc23b4e,
+  ribbonDark: 0x9e2c3e,
+  mouthDark: 0x7c3240,
+  tongue: 0xe88a92,
+  noseShadow: 0xc08266,
   floor: 0xc9aa88,
   floorInlay: 0x94704f,
   floorLine: 0xb3906c,
 } as const;
 
-/** Brightness of the 3 toon bands, from the shaded side to the lit side. */
-const GRADIENT_STEPS = [0.42, 0.7, 1.0];
+/** Brightness of the 4 toon bands, from the shaded side to the lit side. */
+const GRADIENT_STEPS = [0.48, 0.68, 0.86, 1.0];
 
 function createGradientMap(): THREE.DataTexture {
   const data = new Uint8Array(GRADIENT_STEPS.length * 4);

@@ -152,6 +152,17 @@ describe('Animator', () => {
     expect(afterBlend.joints.armR?.[0]).toBeCloseTo(expected.joints.armR?.[0] ?? NaN);
   });
 
+  it('scales motion time with the playback speed while blending stays in real time', () => {
+    const animator = new Animator([blendMotion]);
+    const onComplete = vi.fn();
+    animator.play('blend', { blendDuration: 0, speed: 2, onComplete });
+    const half = animator.update(0.25); // 0.25s real -> 0.5s clip
+    expect(half.joints.armR?.[0]).toBeCloseTo(1);
+    animator.update(0.25); // 1.0s clip -> finished
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(animator.currentMotion).toBeNull();
+  });
+
   it('lets a callback triggered on completion start the follow-up motion', () => {
     const followUp: Motion = { id: 'idle', label: 'Idle', duration: 1, loop: true, keys: [{ time: 0, pose: poseA }] };
     const animator = new Animator([blendMotion, followUp]);

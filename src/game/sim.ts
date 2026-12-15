@@ -1,0 +1,431 @@
+import { ATTACKS, ENEMIES, STAGE, WAVES, type AttackDef, type AttackId, type EnemyDef, type EnemyKind } from './rules';
+
+export interface InputState {
+  left: boolean;
+  right: boolean;
+  /** Edge-triggered attack request (consumed by the simulation step that receives it). */
+  attack: AttackId | null;
+}
+
+export const NO_INPUT: InputState = { left: false, right: false, attack: null };
+
+export type GamePhase = 'title' | 'playing' | 'clear' | 'gameover';
+export type PlayerAction = 'idle' | 'walk' | 'attack' | 'hurt' | 'down';
+
+export interface PlayerState {
+  x: number;
+  facing: 1 | -1;
+  hp: number;
+  maxHp: number;
+  action: PlayerAction;
+  actionTime: number;
+  attack: AttackDef | null;
+  attackSerial: number;
+  /** Enemy ids already struck by the current swing. */
+  hitIds: number[];
+  invuln: number;
+}
+
+export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hurt' | 'down' | 'defeated';
+
+export interface EnemyState {
+  id: number;
+  kind: EnemyKind;
+  /** Index of the wave that spawned this enemy. */
+  wave: number;
+  x: number;
+  facing: 1 | -1;
+  hp: number;
+  maxHp: number;
+  action: EnemyAction;
+  actionTime: number;
+  attackLanded: boolean;
+  attackSerial: number;
+  cooldown: number;
+  /** Remaining hit-flash time in seconds (visual only). */
+  flash: number;
+  removed: boolean;
+}
+
+export type GameEvent =
+  | { type: 'player-attack'; attack: AttackId; facing: 1 | -1; x: number }
+  | { type: 'player-hit'; attack: AttackId; enemyId: number; x: number; damage: number; heavy: boolean; killed: boolean }
+  | { type: 'enemy-attack'; enemyId: number }
+  | { type: 'enemy-hit'; enemyId: number; x: number; damage: number; killed: boolean }
+  | { type: 'wave-start'; wave: number; boss: boolean }
+  | { type: 'wave-clear'; wave: number }
+  | { type: 'player-down' }
+  | { type: 'clear'; time: number }
+  | { type: 'gameover' };
+
+export interface GameState {
+  phase: GamePhase;
+  /** Elapsed gameplay time in seconds (paused on title / clear / gameover). */
+  time: number;
+  player: PlayerState;
+  enemies: EnemyState[];
+  /** Index into WAVES of the wave currently being fought, or -1. */
+  activeWave: number;
+  clearedWaves: number;
+  events: GameEvent[];
+  hitstop: number;
+  /** Remaining camera shake time in seconds (consumed by the view). */
+  shake: number;
+  nextEnemyId: number;
+  rng: () => number;
+}
+
+function createPlayer(): PlayerState {
+  return {
+    x: STAGE.startX,
+    facing: 1,
+    hp: STAGE.playerMaxHp,
+    maxHp: STAGE.playerMaxHp,
+    action: 'idle',
+    actionTime: 0,
+    attack: null,
+    attackSerial: 0,
+    hitIds: [],
+    invuln: 0,
+  };
+}
+
+export function createGame(rng: () => number = Math.random): GameState {
+  return {
+    phase: 'title',
+    time: 0,
+    player: createPlayer(),
+    enemies: [],
+    activeWave: -1,
+    clearedWaves: 0,
+    events: [],
+    hitstop: 0,
+    shake: 0,
+    nextEnemyId: 1,
+    rng,
+  };
+}
+
+/** Begin a fresh run (from the title, or "retry" after clear / game over). */
+export function startGame(state: GameState): void {
+  state.phase = 'playing';
+  state.time = 0;
+  state.player = createPlayer();
+  state.enemies = [];
+  state.activeWave = -1;
+  state.clearedWaves = 0;
+  state.events = [];
+  state.hitstop = 0;
+  state.shake = 0;
+  state.nextEnemyId = 1;
+}
+
+export function drainEvents(state: GameState): GameEvent[] {
+  const events = state.events;
+  state.events = [];
+  return events;
+}
+
+function clampPlayerX(state: GameState): void {
+  const player = state.player;
+  let minX: number = STAGE.minX;
+  let maxX: number = STAGE.maxX;
+  const wave = state.activeWave >= 0 ? WAVES[state.activeWave] : undefined;
+  if (wave) {
+    minX = Math.max(minX, wave.arenaLeft);
+    maxX = Math.min(maxX, wave.arenaRight);
+  }
+  player.x = Math.min(Math.max(player.x, minX), maxX);
+}
+
+function startPlayerAttack(state: GameState, attackId: AttackId): void {
+  const player = state.player;
+  const attack = ATTACKS[attackId];
+  player.action = 'attack';
+  player.actionTime = 0;
+  player.attack = attack;
+  player.hitIds = [];
+  player.attackSerial += 1;
+  state.events.push({ type: 'player-attack', attack: attackId, facing: player.facing, x: player.x });
+}
+
+function resolvePlayerHits(state: GameState, attack: AttackDef): void {
+  const player = state.player;
+  for (const enemy of state.enemies) {
+    if (enemy.hp <= 0 || enemy.action === 'down' || enemy.action === 'defeated' || enemy.removed) continue;
+    if (player.hitIds.includes(enemy.id)) continue;
+    const ahead = (enemy.x - player.x) * player.facing;
+    if (ahead < -0.15 || ahead > attack.reach) continue;
+
+    player.hitIds.push(enemy.id);
+    enemy.hp = Math.max(0, enemy.hp - attack.damage);
+    enemy.flash = 0.09;
+    enemy.facing = player.facing === 1 ? -1 : 1;
+    const killed = enemy.hp <= 0;
+    const knockback = attack.knockback + (killed ? 0.25 : 0);
+    enemy.x += player.facing * knockback;
+    enemy.actionTime = 0;
+    enemy.cooldown = 0;
+    if (killed) {
+      enemy.action = 'defeated';
+    } else if (attack.knockdown) {
+      enemy.action = 'down';
+    } else {
+      enemy.action = 'hurt';
+    }
+    state.events.push({
+      type: 'player-hit',
+      attack: attack.id,
+      enemyId: enemy.id,
+      x: enemy.x - player.facing * 0.15,
+      damage: attack.damage,
+      heavy: attack.heavy,
+      killed,
+    });
+    state.hitstop = Math.max(state.hitstop, attack.hitstop);
+    state.shake = Math.max(state.shake, attack.heavy ? 0.22 : 0.12);
+  }
+}
+
+function applyEnemyHit(state: GameState, enemy: EnemyState, def: EnemyDef): void {
+  const player = state.player;
+  player.hp = Math.max(0, player.hp - def.damage);
+  player.invuln = STAGE.invulnTime;
+  player.attack = null;
+  player.hitIds = [];
+  const dir = enemy.facing; // enemy faces the player, so this pushes the player away from it
+  player.x += dir * STAGE.playerKnockback;
+  player.facing = dir === 1 ? -1 : 1;
+  state.shake = Math.max(state.shake, 0.16);
+  state.events.push({
+    type: 'enemy-hit',
+    enemyId: enemy.id,
+    x: player.x,
+    damage: def.damage,
+    killed: player.hp <= 0,
+  });
+  if (player.hp <= 0) {
+    player.action = 'down';
+    player.actionTime = 0;
+    state.phase = 'gameover';
+    state.events.push({ type: 'player-down' });
+    state.events.push({ type: 'gameover' });
+  } else {
+    player.action = 'hurt';
+    player.actionTime = 0;
+  }
+}
+
+function updatePlayer(state: GameState, input: InputState, dt: number): void {
+  const player = state.player;
+  player.invuln = Math.max(0, player.invuln - dt);
+
+  if (player.action === 'attack') {
+    player.actionTime += dt;
+    const attack = player.attack;
+    if (attack && player.actionTime >= attack.activeStart && player.actionTime <= attack.activeEnd + 1e-9) {
+      resolvePlayerHits(state, attack);
+    }
+    if (attack && player.actionTime >= attack.duration) {
+      player.action = 'idle';
+      player.actionTime = 0;
+      player.attack = null;
+      player.hitIds = [];
+    }
+  } else if (player.action === 'hurt') {
+    player.actionTime += dt;
+    if (player.actionTime >= STAGE.hurtTime) {
+      player.action = 'idle';
+      player.actionTime = 0;
+    }
+  } else if (player.action === 'down') {
+    player.actionTime += dt;
+  } else if (input.attack) {
+    startPlayerAttack(state, input.attack);
+  } else {
+    const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (dir !== 0) {
+      player.facing = dir === 1 ? 1 : -1;
+      player.x += dir * STAGE.playerSpeed * dt;
+      player.action = 'walk';
+    } else {
+      player.action = 'idle';
+    }
+    player.actionTime += dt;
+  }
+  clampPlayerX(state);
+}
+
+function spawnWave(state: GameState, waveIndex: number): void {
+  const wave = WAVES[waveIndex];
+  if (!wave) return;
+  state.activeWave = waveIndex;
+  for (const spawn of wave.enemies) {
+    const def = ENEMIES[spawn.kind];
+    state.enemies.push({
+      id: state.nextEnemyId++,
+      kind: spawn.kind,
+      wave: waveIndex,
+      x: spawn.x,
+      facing: -1,
+      hp: def.hp,
+      maxHp: def.hp,
+      action: 'approach',
+      actionTime: 0,
+      attackLanded: false,
+      attackSerial: 0,
+      cooldown: 0.2 + state.rng() * 0.4,
+      flash: 0,
+      removed: false,
+    });
+  }
+  state.events.push({ type: 'wave-start', wave: waveIndex, boss: wave.boss });
+}
+
+function updateWaves(state: GameState): void {
+  if (state.activeWave >= 0) return;
+  const nextIndex = state.clearedWaves;
+  const next = WAVES[nextIndex];
+  if (next && state.player.x >= next.triggerX) {
+    spawnWave(state, nextIndex);
+    clampPlayerX(state);
+  }
+}
+
+function checkWaveClear(state: GameState): void {
+  const waveIndex = state.activeWave;
+  if (waveIndex < 0) return;
+  const alive = state.enemies.some((enemy) => enemy.wave === waveIndex && enemy.hp > 0);
+  if (alive) return;
+  state.activeWave = -1;
+  state.clearedWaves = waveIndex + 1;
+  state.events.push({ type: 'wave-clear', wave: waveIndex });
+  if (waveIndex >= WAVES.length - 1) {
+    state.phase = 'clear';
+    state.events.push({ type: 'clear', time: state.time });
+  }
+}
+
+function updateEnemies(state: GameState, dt: number): void {
+  const player = state.player;
+
+  for (const enemy of state.enemies) {
+    enemy.flash = Math.max(0, enemy.flash - dt);
+    if (enemy.removed) continue;
+    const def = ENEMIES[enemy.kind];
+
+    if (enemy.action === 'defeated') {
+      enemy.actionTime += dt;
+      if (enemy.actionTime >= def.defeatTime) enemy.removed = true;
+      continue;
+    }
+    if (enemy.action === 'down') {
+      enemy.actionTime += dt;
+      if (enemy.actionTime >= def.downTime) {
+        enemy.action = 'wait';
+        enemy.actionTime = 0;
+        enemy.cooldown = def.recoverCooldown;
+      }
+      continue;
+    }
+    if (enemy.action === 'hurt') {
+      enemy.actionTime += dt;
+      if (enemy.actionTime >= def.hurtTime) {
+        enemy.action = 'wait';
+        enemy.actionTime = 0;
+        enemy.cooldown = def.recoverCooldown;
+      }
+      continue;
+    }
+
+    const dxPlayer = player.x - enemy.x;
+    const dist = Math.abs(dxPlayer);
+    enemy.facing = dxPlayer >= 0 ? 1 : -1;
+
+    if (enemy.action === 'attack') {
+      enemy.actionTime += dt;
+      if (!enemy.attackLanded && enemy.actionTime >= def.attackActive) {
+        enemy.attackLanded = true;
+        const inFront = dxPlayer * enemy.facing > 0;
+        if (inFront && dist <= def.attackReach && player.action !== 'down' && player.invuln <= 0) {
+          applyEnemyHit(state, enemy, def);
+          if (state.phase !== 'playing') return;
+        }
+      }
+      if (enemy.actionTime >= def.attackDuration) {
+        enemy.action = 'wait';
+        enemy.actionTime = 0;
+        enemy.cooldown = def.cooldownMin + state.rng() * (def.cooldownMax - def.cooldownMin);
+      }
+      continue;
+    }
+
+    // approach / wait
+    enemy.cooldown = Math.max(0, enemy.cooldown - dt);
+    const range = def.attackRange;
+
+    if (enemy.cooldown <= 0 && dist <= range + 0.05 && player.action !== 'down') {
+      enemy.action = 'attack';
+      enemy.actionTime = 0;
+      enemy.attackLanded = false;
+      enemy.attackSerial += 1;
+      state.events.push({ type: 'enemy-attack', enemyId: enemy.id });
+      continue;
+    }
+
+    let moved = false;
+    if (dist > range + 0.02) {
+      const dir = enemy.facing;
+      let nextX = enemy.x + dir * def.speed * dt;
+      const willReachRange = dist - def.speed * dt <= range;
+      if (willReachRange) nextX = player.x - dir * range;
+
+      // Never overtake a standing ally that is closer to the player.
+      for (const other of state.enemies) {
+        if (other === enemy) continue;
+        if (other.hp <= 0 || other.action === 'down' || other.action === 'defeated' || other.removed) continue;
+        const ahead = (other.x - enemy.x) * dir;
+        if (ahead > 0 && ahead <= STAGE.enemySpacing + def.speed * dt) {
+          const limit = other.x - dir * STAGE.enemySpacing;
+          nextX = dir > 0 ? Math.min(nextX, Math.max(enemy.x, limit)) : Math.max(nextX, Math.min(enemy.x, limit));
+        }
+      }
+
+      if (Math.abs(nextX - enemy.x) > 1e-6) {
+        enemy.x = nextX;
+        moved = true;
+      }
+    }
+    enemy.action = moved ? 'approach' : 'wait';
+    enemy.actionTime += dt;
+  }
+
+  state.enemies = state.enemies.filter((enemy) => !enemy.removed);
+}
+
+/**
+ * Advance the simulation by dt seconds.
+ * Mutates state; push-style effects are appended to state.events (drain them with drainEvents).
+ */
+export function stepGame(state: GameState, input: InputState, dt: number): void {
+  if (state.phase === 'title' || state.phase === 'clear') return;
+
+  if (state.phase === 'gameover') {
+    const player = state.player;
+    if (player.action === 'down') player.actionTime += dt;
+    return;
+  }
+
+  if (state.hitstop > 0) {
+    state.hitstop = Math.max(0, state.hitstop - dt);
+    return;
+  }
+
+  state.time += dt;
+  updatePlayer(state, input, dt);
+  updateWaves(state);
+  updateEnemies(state, dt);
+  if (state.phase !== 'playing') return;
+  clampPlayerX(state);
+  checkWaveClear(state);
+}

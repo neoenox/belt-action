@@ -1,0 +1,391 @@
+import { describe, expect, it } from 'vitest';
+import { ATTACKS, ENEMIES, STAGE, WAVES } from '../src/game/rules';
+import { createGame, drainEvents, startGame, stepGame, type GameState, type InputState } from '../src/game/sim';
+
+const IDLE: InputState = { left: false, right: false, attack: null };
+const RIGHT: InputState = { left: false, right: true, attack: null };
+const LEFT: InputState = { left: true, right: false, attack: null };
+const DT = 1 / 60;
+
+function newGame(): GameState {
+  const state = createGame(() => 0.5);
+  startGame(state);
+  return state;
+}
+
+function advance(state: GameState, seconds: number, input: InputState = IDLE): void {
+  const steps = Math.round(seconds / DT);
+  for (let i = 0; i < steps; i++) stepGame(state, input, DT);
+}
+
+function advanceUntil(state: GameState, predicate: () => boolean, maxSeconds = 5, input: InputState = IDLE): boolean {
+  const steps = Math.round(maxSeconds / DT);
+  for (let i = 0; i < steps; i++) {
+    if (predicate()) return true;
+    stepGame(state, input, DT);
+  }
+  return predicate();
+}
+
+function attackOnce(state: GameState, attack: InputState['attack']): void {
+  stepGame(state, { left: false, right: false, attack }, DT);
+}
+
+/** Put a living, passive enemy at a specific spot so combat tests are deterministic. */
+function placePassive(state: GameState, enemyIndex: number, x: number, hp = 45): void {
+  const enemy = state.enemies[enemyIndex]!;
+  enemy.x = x;
+  enemy.hp = hp;
+  enemy.maxHp = hp;
+  enemy.action = 'wait';
+  enemy.actionTime = 0;
+  enemy.cooldown = 50;
+  enemy.facing = state.player.x >= x ? 1 : -1;
+}
+
+function triggerWave(state: GameState, waveIndex: number): void {
+  state.player.x = WAVES[waveIndex]!.triggerX + 0.01;
+  state.player.action = 'idle';
+  state.player.actionTime = 0;
+  stepGame(state, IDLE, DT);
+}
+
+describe('game flow', () => {
+  it('stays on the title screen until the game is started', () => {
+    const state = createGame(() => 0.5);
+    expect(state.phase).toBe('title');
+    const startX = state.player.x;
+    advance(state, 0.5, RIGHT);
+    expect(state.phase).toBe('title');
+    expect(state.player.x).toBe(startX);
+
+    startGame(state);
+    expect(state.phase).toBe('playing');
+    expect(state.player.hp).toBe(STAGE.playerMaxHp);
+    expect(state.enemies).toHaveLength(0);
+    advance(state, 0.5, RIGHT);
+    expect(state.player.x).toBeGreaterThan(startX);
+    expect(state.player.action).toBe('walk');
+  });
+
+  it('walks along one line, turns around, and is bounded by the stage edge', () => {
+    const state = newGame();
+    advance(state, 0.5, RIGHT);
+    expect(state.player.x).toBeCloseTo(STAGE.startX + STAGE.playerSpeed * 0.5, 2);
+    expect(state.player.facing).toBe(1);
+    advance(state, 1.0, LEFT);
+    expect(state.player.facing).toBe(-1);
+    expect(state.player.x).toBe(STAGE.minX);
+    advance(state, 0.3, IDLE);
+    expect(state.player.action).toBe('idle');
+  });
+
+  it('resets everything on startGame after a game over', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.hp = 0;
+    state.phase = 'gameover';
+    state.player.action = 'down';
+    startGame(state);
+    expect(state.phase).toBe('playing');
+    expect(state.player.hp).toBe(STAGE.playerMaxHp);
+    expect(state.player.action).toBe('idle');
+    expect(state.enemies).toHaveLength(0);
+    expect(state.activeWave).toBe(-1);
+    expect(state.clearedWaves).toBe(0);
+    expect(state.time).toBe(0);
+  });
+});
+
+describe('waves', () => {
+  it('spawns the first wave at its trigger point and fires wave-start', () => {
+    const state = newGame();
+    drainEvents(state);
+    advanceUntil(state, () => state.player.x >= WAVES[0]!.triggerX, 2, RIGHT);
+    stepGame(state, IDLE, DT);
+    expect(state.activeWave).toBe(0);
+    expect(state.enemies.map((e) => e.kind)).toEqual(['grunt', 'grunt']);
+    // They spawn at 9.2 and 10.8 and may already have taken a step or two toward the player.
+    expect(Math.abs(state.enemies[0]!.x - 9.2)).toBeLessThan(0.15);
+    expect(Math.abs(state.enemies[1]!.x - 10.8)).toBeLessThan(0.15);
+    expect(drainEvents(state).some((e) => e.type === 'wave-start' && e.wave === 0)).toBe(true);
+  });
+
+  it('locks the player inside the arena while a wave is active', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 7.6;
+    state.player.action = 'idle';
+    advance(state, 0.4, RIGHT);
+    expect(state.player.x).toBeCloseTo(WAVES[0]!.arenaRight, 5);
+    expect(state.activeWave).toBe(0);
+    expect(state.player.hp).toBe(100);
+    state.player.x = 0.6;
+    state.player.action = 'idle';
+    advance(state, 0.4, LEFT);
+    expect(state.player.x).toBeCloseTo(WAVES[0]!.arenaLeft, 5);
+    expect(state.activeWave).toBe(0);
+  });
+
+  it('clears waves in order and reaches STAGE CLEAR after the boss falls', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    expect(state.enemies.filter((e) => e.wave === 0)).toHaveLength(2);
+    drainEvents(state);
+    for (const enemy of state.enemies) {
+      enemy.hp = 0;
+      enemy.action = 'defeated';
+      enemy.actionTime = 0;
+    }
+    stepGame(state, IDLE, DT);
+    expect(state.activeWave).toBe(-1);
+    expect(state.clearedWaves).toBe(1);
+    expect(drainEvents(state).some((e) => e.type === 'wave-clear' && e.wave === 0)).toBe(true);
+
+    triggerWave(state, 1);
+    expect(state.activeWave).toBe(1);
+    expect(state.enemies.filter((e) => e.wave === 1 && e.hp > 0)).toHaveLength(3);
+    for (const enemy of state.enemies) {
+      if (enemy.wave === 1) {
+        enemy.hp = 0;
+        enemy.action = 'defeated';
+        enemy.actionTime = 0;
+      }
+    }
+    stepGame(state, IDLE, DT);
+    expect(state.clearedWaves).toBe(2);
+    expect(state.phase).toBe('playing');
+
+    triggerWave(state, 2);
+    expect(state.activeWave).toBe(2);
+    const boss = state.enemies.find((e) => e.kind === 'boss');
+    expect(boss).toBeDefined();
+    expect(boss!.hp).toBe(ENEMIES.boss.hp);
+    drainEvents(state);
+    boss!.hp = 0;
+    boss!.action = 'defeated';
+    boss!.actionTime = 0;
+    stepGame(state, IDLE, DT);
+    expect(state.phase).toBe('clear');
+    const events = drainEvents(state);
+    expect(events.some((e) => e.type === 'clear')).toBe(true);
+    expect(events.filter((e) => e.type === 'wave-clear')).toHaveLength(1);
+
+    const clearedAt = state.time;
+    advance(state, 0.5, RIGHT);
+    expect(state.time).toBe(clearedAt);
+    expect(state.player.action).not.toBe('walk');
+  });
+});
+
+describe('player attacks', () => {
+  it('punch hits an enemy in front once per swing', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    placePassive(state, 0, 4.62);
+    placePassive(state, 1, 3.3); // behind the player
+    drainEvents(state);
+
+    attackOnce(state, 'punch');
+    expect(state.player.action).toBe('attack');
+    expect(state.player.attack?.id).toBe('punch');
+    advance(state, 0.05);
+    expect(state.enemies[0]!.hp).toBe(45); // still winding up
+    advance(state, 0.1);
+    expect(state.enemies[0]!.hp).toBe(45 - ATTACKS.punch.damage);
+    expect(state.hitstop).toBeGreaterThan(0);
+    advance(state, 0.4);
+    expect(state.enemies[0]!.hp).toBe(45 - ATTACKS.punch.damage); // never hits twice
+    expect(state.enemies[1]!.hp).toBe(45);
+    expect(state.player.action).toBe('idle');
+    const hits = drainEvents(state).filter((e) => e.type === 'player-hit');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ type: 'player-hit', attack: 'punch', damage: ATTACKS.punch.damage, killed: false });
+  });
+
+  it('respects reach: a punch misses at 0.9m where a front kick connects', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    placePassive(state, 0, 4.9);
+    placePassive(state, 1, 3.3);
+
+    attackOnce(state, 'punch');
+    advance(state, 0.45);
+    expect(state.enemies[0]!.hp).toBe(45);
+    expect(state.player.action).toBe('idle');
+
+    attackOnce(state, 'kick');
+    advance(state, 0.4);
+    expect(state.enemies[0]!.hp).toBe(45 - ATTACKS.kick.damage);
+    advance(state, 0.4);
+    expect(state.player.action).toBe('idle');
+  });
+
+  it('only hits in the direction the player is facing', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = -1;
+    state.player.action = 'idle';
+    placePassive(state, 0, 3.3); // in front of the left-facing player
+    placePassive(state, 1, 4.7); // behind
+
+    attackOnce(state, 'punch');
+    advance(state, 0.4);
+    expect(state.enemies[0]!.hp).toBe(45 - ATTACKS.punch.damage);
+    expect(state.enemies[1]!.hp).toBe(45);
+  });
+
+  it('roundhouse knocks enemies down; downed enemies cannot be hit until they get up', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    placePassive(state, 0, 5.0);
+    placePassive(state, 1, 2.2);
+
+    attackOnce(state, 'high');
+    advanceUntil(state, () => state.player.action === 'idle', 2);
+    expect(state.enemies[0]!.hp).toBe(45 - ATTACKS.high.damage);
+    expect(state.enemies[0]!.action).toBe('down');
+
+    const hpWhileDown = state.enemies[0]!.hp;
+    attackOnce(state, 'high');
+    advance(state, 0.36);
+    expect(state.enemies[0]!.action).toBe('down');
+    expect(state.enemies[0]!.hp).toBe(hpWhileDown);
+
+    const gotUp = advanceUntil(state, () => state.enemies[0]!.action !== 'down', 2.5);
+    expect(gotUp).toBe(true);
+  });
+
+  it('defeated enemies collapse and are removed after their defeat timer', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    placePassive(state, 0, 4.6, 10);
+    placePassive(state, 1, 2.2);
+    drainEvents(state);
+
+    attackOnce(state, 'punch');
+    advance(state, 0.25);
+    expect(state.enemies[0]!.hp).toBe(0);
+    expect(state.enemies[0]!.action).toBe('defeated');
+    expect(drainEvents(state).some((e) => e.type === 'player-hit' && e.killed)).toBe(true);
+
+    advance(state, ENEMIES.grunt.defeatTime + 0.3);
+    expect(state.enemies.find((e) => e.id === 1)).toBeUndefined();
+    expect(state.activeWave).toBe(0); // the second enemy is still standing
+  });
+});
+
+describe('enemy AI and damage to the player', () => {
+  it('walks into range, waits behind allies, and attacks when in range', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.rng = () => 0;
+    state.player.x = 5;
+    state.player.facing = 1;
+    const [front, back] = state.enemies;
+    const startBackX = back!.x;
+    const hpBefore = state.player.hp;
+
+    const landed = advanceUntil(state, () => state.player.hp < hpBefore, 8);
+    expect(landed).toBe(true);
+    expect(state.player.hp).toBe(hpBefore - ENEMIES.grunt.damage);
+    expect(state.player.action).toBe('hurt');
+    expect(state.player.invuln).toBeGreaterThan(0);
+    // The front enemy stopped at attack range, then knocked the player back.
+    expect(front!.x).toBeCloseTo(5 + ENEMIES.grunt.attackRange, 1);
+    expect(state.player.x).toBeCloseTo(5 - STAGE.playerKnockback, 5);
+    expect(back!.x).toBeGreaterThan(front!.x + 0.7); // never overtakes the front enemy
+    expect(back!.x).toBeLessThan(startBackX);
+    expect(drainEvents(state).some((e) => e.type === 'enemy-attack')).toBe(true);
+  });
+
+  it('grants brief invulnerability after a hit so simultaneous strikes only count once', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 5;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.invuln = 0;
+    const def = ENEMIES.grunt;
+    for (const enemy of state.enemies) {
+      enemy.x = 5.9;
+      enemy.facing = -1;
+      enemy.action = 'attack';
+      enemy.actionTime = def.attackActive - 0.01;
+      enemy.attackLanded = false;
+      enemy.cooldown = 50;
+    }
+    drainEvents(state);
+
+    stepGame(state, IDLE, DT);
+    expect(state.player.hp).toBe(100 - def.damage);
+    expect(state.player.action).toBe('hurt');
+    expect(state.player.invuln).toBeGreaterThan(0.7);
+    const hurtEvents = drainEvents(state).filter((e) => e.type === 'enemy-hit');
+    expect(hurtEvents).toHaveLength(1);
+
+    stepGame(state, IDLE, DT);
+    expect(state.player.hp).toBe(100 - def.damage);
+  });
+
+  it('interrupts an enemy windup when the player lands a hit', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    placePassive(state, 0, 4.62);
+    state.enemies[0]!.action = 'attack';
+    state.enemies[0]!.actionTime = 0.05;
+    state.enemies[0]!.attackLanded = false;
+    placePassive(state, 1, 2.0);
+
+    attackOnce(state, 'punch');
+    advance(state, 0.2);
+    expect(state.enemies[0]!.action).toBe('hurt');
+    expect(state.player.hp).toBe(100);
+  });
+
+  it('ends the game when the player runs out of HP and freezes the simulation', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 5;
+    state.player.hp = 5;
+    state.player.invuln = 0;
+    state.player.action = 'idle';
+    const enemy = state.enemies[0]!;
+    enemy.x = 5.9;
+    enemy.facing = -1;
+    enemy.action = 'attack';
+    enemy.actionTime = ENEMIES.grunt.attackActive - 0.01;
+    enemy.attackLanded = false;
+    placePassive(state, 1, 9.0);
+    drainEvents(state);
+
+    stepGame(state, IDLE, DT);
+    expect(state.player.hp).toBe(0);
+    expect(state.player.action).toBe('down');
+    expect(state.phase).toBe('gameover');
+    const types = drainEvents(state).map((e) => e.type);
+    expect(types).toContain('player-down');
+    expect(types).toContain('gameover');
+
+    const frozenTime = state.time;
+    advance(state, 1.0, IDLE);
+    expect(state.time).toBe(frozenTime);
+    expect(state.player.hp).toBe(0);
+  });
+});

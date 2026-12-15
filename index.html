@@ -3,37 +3,115 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f3e3cf" />
+    <meta name="theme-color" content="#211f4c" />
+    <meta
+      name="description"
+      content="夕暮れの河川敷を舞台に、女子高生空手家が学ラン不良を倒して進む1ライン・ベルトアクション。"
+    />
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23263761'/%3E%3Ctext x='32' y='45' font-size='38' text-anchor='middle' fill='%23fffaf2' font-family='Hiragino Sans, Yu Gothic, sans-serif' font-weight='700'%3E%E7%A9%BA%3C/text%3E%3C/svg%3E"
     />
-    <meta
-      name="description"
-      content="three.js 製ベルトアクションのプレイヤーキャラクター（女子高生空手家）のモデル・モーションビューア"
-    />
-    <title>女子高生空手家 — プレイヤープレビュー</title>
+    <title>夕暮れの河川敷 — 女子高生空手家 | Belt Action</title>
   </head>
   <body>
-    <div id="app">
-      <canvas
-        id="stage"
-        aria-label="女子高生空手家の3Dモデル。ドラッグで回転、ホイールでズームできます"
-      ></canvas>
+    <div id="game">
+      <canvas id="stage" aria-label="夕暮れの河川敷のゲーム画面。A・D で移動、J で正拳、K で前蹴り、L で回し蹴り"></canvas>
+      <div class="sky-glare" aria-hidden="true"></div>
 
       <header class="hud">
-        <p class="hud__eyebrow">Belt Action / Player Preview</p>
-        <h1 class="hud__title">女子高生空手家</h1>
-        <p class="hud__sub">制服 × 空手 — プレイヤー モーションビューア</p>
+        <section class="plate plate--player" aria-label="プレイヤーの状態">
+          <div class="plate__head">
+            <span class="plate__tag">PLAYER</span>
+            <span class="plate__name">女子高生空手家</span>
+            <span class="plate__value" id="player-hp-text">100</span>
+          </div>
+          <div
+            class="hp hp--player"
+            id="player-hp-bar"
+            role="progressbar"
+            aria-label="プレイヤーHP"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="100"
+          >
+            <div class="hp__fill" id="player-hp-fill"></div>
+          </div>
+        </section>
+
+        <section class="boss" id="boss" hidden aria-label="番長の状態">
+          <div class="boss__head">
+            <span class="boss__tag">BOSS</span>
+            <span class="boss__name">番長</span>
+            <span class="boss__value" id="boss-hp-text">130</span>
+          </div>
+          <div
+            class="hp hp--boss"
+            id="boss-hp-bar"
+            role="progressbar"
+            aria-label="番長HP"
+            aria-valuemin="0"
+            aria-valuemax="130"
+            aria-valuenow="130"
+          >
+            <div class="hp__fill hp__fill--boss" id="boss-hp-fill"></div>
+          </div>
+        </section>
+
+        <section class="plate plate--stage" aria-label="ステージの進行">
+          <div class="plate__head">
+            <span class="plate__tag">STAGE</span>
+            <span class="plate__name" id="remaining">残り 6人</span>
+            <span class="plate__value" id="timer">00:00</span>
+          </div>
+          <div class="progress" aria-hidden="true">
+            <div class="progress__track"></div>
+            <div class="progress__fill" id="progress-fill"></div>
+            <div class="progress__ticks" id="progress-ticks"></div>
+            <div class="progress__marker" id="progress-marker"></div>
+          </div>
+        </section>
       </header>
 
-      <p class="hint" aria-hidden="true">
-        <span class="hint__dot"></span>ドラッグで回転<span class="hint__sep">/</span>ホイールでズーム
-      </p>
-
-      <footer class="dock">
-        <nav id="motion-nav" class="motions" aria-label="モーション選択"></nav>
+      <footer class="controls">
+        <ul class="keys" aria-label="操作">
+          <li class="keys__item"><kbd>A</kbd><kbd>D</kbd><span>移動</span></li>
+          <li class="keys__item"><kbd>J</kbd><span>正拳</span></li>
+          <li class="keys__item"><kbd>K</kbd><span>前蹴り</span></li>
+          <li class="keys__item"><kbd>L</kbd><span>回し蹴り</span></li>
+        </ul>
       </footer>
+
+      <p class="rotate-hint">横向きにするとプレイしやすくなります</p>
+
+      <div class="overlay" id="overlay" data-screen="title">
+        <section class="card" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+          <p class="card__eyebrow" id="overlay-eyebrow">BELT ACTION — STAGE 1</p>
+          <h1 class="card__title" id="overlay-title">夕暮れの河川敷</h1>
+          <p class="card__lead" id="overlay-lead">学ラン不良を倒して、河川敷のタイマンを制せ。</p>
+
+          <dl class="card__stats" id="overlay-stats" hidden>
+            <div>
+              <dt id="stat-label-a">クリアタイム</dt>
+              <dd id="stat-value-a">00:00</dd>
+            </div>
+            <div>
+              <dt id="stat-label-b">残りHP</dt>
+              <dd id="stat-value-b">100 / 100</dd>
+            </div>
+          </dl>
+
+          <ul class="card__keys" id="overlay-keys" aria-label="操作方法">
+            <li><kbd>A</kbd><kbd>D</kbd><span>1ライン上を移動</span></li>
+            <li><kbd>J</kbd><span>正拳 — 素早くて当てやすい</span></li>
+            <li><kbd>K</kbd><span>前蹴り — 間合いに優れる</span></li>
+            <li><kbd>L</kbd><span>回し蹴り — 高威力・敵をダウンさせる</span></li>
+          </ul>
+
+          <button class="card__button" id="overlay-button" type="button">はじめる</button>
+          <p class="card__hint" id="overlay-hint">Enter キーでも開始できます</p>
+        </section>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

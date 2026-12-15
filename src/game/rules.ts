@@ -1,0 +1,216 @@
+export type AttackId = 'punch' | 'kick' | 'high';
+
+export interface AttackDef {
+  id: AttackId;
+  /** Motion id in src/character/motions.ts */
+  motion: string;
+  label: string;
+  sublabel: string;
+  keyHint: string;
+  damage: number;
+  /** Animator playback speed multiplier. */
+  speed: number;
+  /** Total attack lock in seconds (= clip duration / speed). */
+  duration: number;
+  /** Hit window in seconds from the attack start (clip time / speed). */
+  activeStart: number;
+  activeEnd: number;
+  /** Centre-to-centre reach in metres. */
+  reach: number;
+  knockback: number;
+  /** Knocks the target down even when it survives. */
+  knockdown: boolean;
+  hitstop: number;
+  heavy: boolean;
+}
+
+/**
+ * Player attacks. Clip timings come from motions.ts:
+ * gyaku-zuki 0.62s (impact 0.22-0.34), mae-geri 0.76s (0.26-0.36), mawashi-geri 0.98s (0.34-0.48).
+ */
+export const ATTACKS: Record<AttackId, AttackDef> = {
+  punch: {
+    id: 'punch',
+    motion: 'gyaku-zuki',
+    label: '正拳',
+    sublabel: 'PUNCH',
+    keyHint: 'J',
+    damage: 12,
+    speed: 1.7,
+    duration: 0.62 / 1.7,
+    activeStart: 0.22 / 1.7,
+    activeEnd: 0.34 / 1.7,
+    reach: 0.82,
+    knockback: 0.22,
+    knockdown: false,
+    hitstop: 0.055,
+    heavy: false,
+  },
+  kick: {
+    id: 'kick',
+    motion: 'mae-geri',
+    label: '前蹴り',
+    sublabel: 'KICK',
+    keyHint: 'K',
+    damage: 18,
+    speed: 1.45,
+    duration: 0.76 / 1.45,
+    activeStart: 0.26 / 1.45,
+    activeEnd: 0.36 / 1.45,
+    reach: 1.06,
+    knockback: 0.4,
+    knockdown: false,
+    hitstop: 0.07,
+    heavy: false,
+  },
+  high: {
+    id: 'high',
+    motion: 'mawashi-geri',
+    label: '回し蹴り',
+    sublabel: 'ROUNDHOUSE',
+    keyHint: 'L',
+    damage: 30,
+    speed: 1.22,
+    duration: 0.98 / 1.22,
+    activeStart: 0.34 / 1.22,
+    activeEnd: 0.48 / 1.22,
+    reach: 1.2,
+    knockback: 0.75,
+    knockdown: true,
+    hitstop: 0.1,
+    heavy: true,
+  },
+};
+
+export const ATTACK_ORDER: AttackId[] = ['punch', 'kick', 'high'];
+
+export type EnemyKind = 'grunt' | 'boss';
+
+export interface EnemyDef {
+  kind: EnemyKind;
+  label: string;
+  hp: number;
+  damage: number;
+  speed: number;
+  /** Centre distance at which the enemy stops walking and starts attacking. */
+  attackRange: number;
+  /** Centre distance checked on the enemy's active frame. */
+  attackReach: number;
+  /** Seconds from attack start to the hit check (matches the strike key at 0.34s). */
+  attackActive: number;
+  /** Total attack animation length in seconds. */
+  attackDuration: number;
+  cooldownMin: number;
+  cooldownMax: number;
+  /** Flinch stun after taking a light hit. */
+  hurtTime: number;
+  /** Breathing room given to the player after an enemy flinches or gets up. */
+  recoverCooldown: number;
+  /** Time spent on the ground after a knockdown before getting back up. */
+  downTime: number;
+  /** Time before a defeated body is removed. */
+  defeatTime: number;
+  /** Visual scale applied to the rig root. */
+  scale: number;
+  halfWidth: number;
+}
+
+export const ENEMIES: Record<EnemyKind, EnemyDef> = {
+  grunt: {
+    kind: 'grunt',
+    label: '不良',
+    hp: 45,
+    damage: 6,
+    speed: 1.5,
+    attackRange: 0.95,
+    attackReach: 1.0,
+    attackActive: 0.34,
+    attackDuration: 0.72,
+    cooldownMin: 0.9,
+    cooldownMax: 1.8,
+    hurtTime: 0.34,
+    recoverCooldown: 0.45,
+    downTime: 1.4,
+    defeatTime: 1.3,
+    scale: 1.06,
+    halfWidth: 0.25,
+  },
+  boss: {
+    kind: 'boss',
+    label: '番長',
+    hp: 120,
+    damage: 12,
+    speed: 1.6,
+    attackRange: 1.02,
+    attackReach: 1.08,
+    attackActive: 0.34,
+    attackDuration: 0.72,
+    cooldownMin: 0.75,
+    cooldownMax: 1.3,
+    hurtTime: 0.28,
+    recoverCooldown: 0.36,
+    downTime: 1.1,
+    defeatTime: 1.6,
+    scale: 1.12,
+    halfWidth: 0.28,
+  },
+};
+
+export interface WaveDef {
+  id: string;
+  triggerX: number;
+  arenaLeft: number;
+  arenaRight: number;
+  boss: boolean;
+  enemies: Array<{ kind: EnemyKind; x: number }>;
+}
+
+export const WAVES: WaveDef[] = [
+  {
+    id: 'riverside-1',
+    triggerX: 2.5,
+    arenaLeft: 0,
+    arenaRight: 8,
+    boss: false,
+    enemies: [
+      { kind: 'grunt', x: 9.2 },
+      { kind: 'grunt', x: 10.8 },
+    ],
+  },
+  {
+    id: 'riverside-2',
+    triggerX: 10.0,
+    arenaLeft: 7.2,
+    arenaRight: 16,
+    boss: false,
+    enemies: [
+      { kind: 'grunt', x: 17.2 },
+      { kind: 'grunt', x: 18.8 },
+      { kind: 'grunt', x: 20.3 },
+    ],
+  },
+  {
+    id: 'riverside-boss',
+    triggerX: 18.0,
+    arenaLeft: 15.2,
+    arenaRight: 24,
+    boss: true,
+    enemies: [{ kind: 'boss', x: 25.2 }],
+  },
+];
+
+export const STAGE = {
+  minX: 0,
+  maxX: 24,
+  startX: 0.8,
+  playerSpeed: 2.6,
+  playerMaxHp: 100,
+  invulnTime: 0.9,
+  hurtTime: 0.38,
+  playerKnockback: 0.3,
+  /** Minimum gap kept between two living enemies that are not downed. */
+  enemySpacing: 0.78,
+  /** Camera view half-width used for clamping the camera. */
+  cameraMinX: 2.2,
+  cameraMaxX: 23.0,
+} as const;
