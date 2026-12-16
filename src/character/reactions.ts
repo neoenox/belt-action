@@ -9,7 +9,7 @@ function k(time: number, pose: Pose, easing?: EasingName): Keyframe {
 // ------------------------------------------------------------------ hurt (took a hit, recoils backwards, 0.42s)
 // Head snaps back -> the torso absorbs the blow while the knees give -> small forward rebound -> guard.
 const HURT_SNAP = stance(
-  [0, -0.075, -0.045],
+  [-0.03, -0.075, -0.05],
   {
     hips: d(0, -8, 0),
     spine: d(-8, -5, 3),
@@ -25,7 +25,7 @@ const HURT_SNAP = stance(
 );
 
 const HURT_ABSORB = stance(
-  [0, -0.085, -0.06],
+  [-0.04, -0.085, -0.066],
   {
     hips: d(0, -8, 0),
     spine: d(-4, -5, 2),
@@ -41,7 +41,7 @@ const HURT_ABSORB = stance(
 );
 
 const HURT_REBOUND = stance(
-  [0, -0.066, -0.035],
+  [-0.012, -0.066, -0.036],
   {
     hips: d(0, -10, 0),
     spine: d(-1, -5, 1),
@@ -58,7 +58,7 @@ const HURT_REBOUND = stance(
 
 // Recovery overshoots slightly forward/deep before easing back into the guard.
 const HURT_SETTLE = stance(
-  [0, -0.066, -0.004],
+  [0.012, -0.066, 0.002],
   {
     spine: d(4, -6, 0),
     chest: d(6, -8, 0),
@@ -110,7 +110,7 @@ const DOWN_STAGGER = guardPose(
     shinR: d(20, 0, 0),
     footR: d(-16, 0, 0),
   },
-  [0, -0.075, -0.045],
+  [-0.03, -0.075, -0.05],
 );
 
 const DOWN_SIT = guardPose(

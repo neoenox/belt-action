@@ -103,20 +103,20 @@ function k(time: number, value: Pose, easing?: EasingName): Keyframe {
 
 // ------------------------------------------------------------------ idle (fighting stance breathing, 3.2s loop)
 // Guard -> inhale (chest lifts, tiny rise) -> guard -> exhale / small weight shift -> guard.
-const IDLE_INHALE = stance([0.004, -0.052, 0.002], {
-  spine: d(1, -6, 0),
-  chest: d(2.5, -8, 0),
-  neck: d(1.5, 10, 0),
-  head: d(-4.5, 17, 1),
+const IDLE_INHALE = stance([-0.016, -0.054, -0.008], {
+  spine: d(1, -6, 1),
+  chest: d(2.5, -8, 1.5),
+  neck: d(1.5, 10, -0.5),
+  head: d(-4.5, 17, -0.8),
   armL: d(-25, 8, 8),
   forearmL: d(-101, 0, 4),
   armR: d(15, -4, -8),
   forearmR: d(-84, 0, 6),
 });
 
-const IDLE_SHIFT = stance([-0.006, -0.066, -0.004], {
-  spine: d(3, -6, -1),
-  chest: d(5, -8, -1.5),
+const IDLE_SHIFT = stance([0.02, -0.064, 0.012], {
+  spine: d(3.5, -6, -1),
+  chest: d(5.5, -8, -1.5),
   neck: d(2, 10, 0.5),
   head: d(-2, 16, 1.5),
   armL: d(-23, 8, 8),
@@ -355,11 +355,11 @@ const WALK: Motion = {
 // Coil -> load -> hips drive the punch -> full extension (impact) -> hold ->
 // recoil elbow-first -> settle back into guard.
 const PUNCH_COIL = stance(
-  [0, -0.068, -0.025],
+  [-0.028, -0.068, -0.028],
   {
     hips: d(0, -16, 0),
-    spine: d(2, -8, 0),
-    chest: d(3, -11, 0),
+    spine: d(2, -8, 1.5),
+    chest: d(3, -11, 2),
     neck: d(2, 13, 0),
     head: d(-3, 21, 1),
     armR: d(22, -4, -8),
@@ -371,11 +371,11 @@ const PUNCH_COIL = stance(
 );
 
 const PUNCH_LOAD = stance(
-  [0, -0.075, -0.035],
+  [-0.04, -0.075, -0.042],
   {
     hips: d(0, -20, 0),
-    spine: d(2, -10, 0),
-    chest: d(3, -14, 0),
+    spine: d(2, -10, 2),
+    chest: d(3, -14, 2.5),
     neck: d(2, 16, 0),
     head: d(-3, 26, 1),
     armR: d(26, -4, -8),
@@ -387,7 +387,7 @@ const PUNCH_LOAD = stance(
 );
 
 const PUNCH_DRIVE = stance(
-  [0, -0.07, 0.015],
+  [0.012, -0.07, 0.012],
   {
     hips: d(0, 4, 0),
     spine: d(3, 2, 0),
@@ -406,7 +406,7 @@ const PUNCH_DRIVE = stance(
 );
 
 const PUNCH_IMPACT = stance(
-  [0, -0.064, 0.075],
+  [0.04, -0.064, 0.072],
   {
     hips: d(0, 24, 0),
     spine: d(4, 10, 0),
@@ -427,7 +427,7 @@ const PUNCH_IMPACT = stance(
 
 // Follow-through: the shoulder pushes a touch further and the torso keeps turning.
 const PUNCH_FOLLOW = stance(
-  [0, -0.062, 0.088],
+  [0.048, -0.062, 0.086],
   {
     hips: d(0, 27, 0),
     spine: d(5, 11, 0),
@@ -453,12 +453,12 @@ const PUNCH_HOLD: Pose = {
     armR: d(-89, 2, -37),
     forearmR: d(-2, 0, 0),
   },
-  hipsPos: [0, -0.064, 0.084],
+  hipsPos: [0.046, -0.064, 0.082],
 };
 
 // Recoil: the elbow retracts first while the torso is still open.
 const PUNCH_RECOIL = stance(
-  [0, -0.068, 0.045],
+  [0.022, -0.068, 0.045],
   {
     hips: d(0, 12, 0),
     spine: d(3, 4, 0),
@@ -478,7 +478,7 @@ const PUNCH_RECOIL = stance(
 
 // Unwind overshoots slightly past the guard before settling.
 const PUNCH_UNWIND = stance(
-  [0, -0.065, 0.004],
+  [-0.01, -0.065, 0],
   {
     hips: d(0, -14, 0),
     spine: d(2, -7, 0),
@@ -494,7 +494,7 @@ const PUNCH_UNWIND = stance(
 );
 
 const PUNCH_SETTLE = stance(
-  [0, -0.062, 0.006],
+  [0.004, -0.062, 0.004],
   {
     spine: d(2, -4, 0),
     chest: d(4, -6, 0),
@@ -534,11 +534,11 @@ const GYAKU_ZUKI: Motion = {
 // knee drives out and the shin snaps straight (impact) -> hold -> fold back ->
 // knee lowers -> foot plants -> settle.
 const FRONT_SHIFT = stance(
-  [0.02, -0.05, -0.005],
+  [0.04, -0.05, -0.008],
   {
     hips: d(0, -6, 0),
-    spine: d(2, -4, 0),
-    chest: d(3, -6, 0),
+    spine: d(2, -4, -1.5),
+    chest: d(3, -6, -2),
     neck: d(2, 8, 0),
     head: d(-2, 13, 1),
     armL: d(-26, 8, 8),
@@ -554,7 +554,7 @@ const FRONT_SHIFT = stance(
 
 // Rear foot peels off: heel first, knee folds, toes clear the floor.
 const FRONT_LIFT = stance(
-  [0.025, -0.03, -0.008],
+  [0.05, -0.03, -0.01],
   {
     hips: d(0, 2, 0),
     spine: d(0, -2, 0),
@@ -573,11 +573,11 @@ const FRONT_LIFT = stance(
 );
 
 const FRONT_CHAMBER = stance(
-  [0.03, -0.005, -0.005],
+  [0.056, -0.005, -0.012],
   {
     hips: d(0, 6, 0),
-    spine: d(-3, -2, 0),
-    chest: d(-4, -4, 0),
+    spine: d(-3, -2, -2),
+    chest: d(-4, -4, -3),
     neck: d(2, 2, 0),
     head: d(1, 2, 0),
     armL: d(-34, 8, 14),
@@ -592,7 +592,7 @@ const FRONT_CHAMBER = stance(
 );
 
 const FRONT_DRIVE = stance(
-  [0.032, 0.0, 0.008],
+  [0.06, 0.0, 0.002],
   {
     hips: d(0, 8, 0),
     spine: d(-5, -2, 0),
@@ -611,11 +611,11 @@ const FRONT_DRIVE = stance(
 );
 
 const FRONT_SNAP = stance(
-  [0.034, 0.0, 0.024],
+  [0.06, 0.0, 0.016],
   {
     hips: d(0, 10, 0),
-    spine: d(-7, -3, 0),
-    chest: d(-6, -5, 0),
+    spine: d(-7, -3, -1.5),
+    chest: d(-6, -5, -2),
     neck: d(3, 0, 0),
     head: d(3, 2, 0),
     armL: d(-36, 8, 16),
@@ -643,11 +643,11 @@ const FRONT_HOLD: Pose = {
     shinR: d(0, 0, 0),
     footR: d(70, 0, 0),
   },
-  hipsPos: [0.034, -0.004, 0.03],
+  hipsPos: [0.06, -0.004, 0.022],
 };
 
 const FRONT_RETRACT = stance(
-  [0.03, -0.012, 0.008],
+  [0.052, -0.012, 0.006],
   {
     hips: d(0, 8, 0),
     spine: d(-3, -2, 0),
@@ -666,7 +666,7 @@ const FRONT_RETRACT = stance(
 );
 
 const FRONT_DESCEND = stance(
-  [0.018, -0.04, -0.004],
+  [0.032, -0.04, -0.004],
   {
     hips: d(0, 4, 0),
     spine: d(0, -4, 0),
@@ -686,7 +686,7 @@ const FRONT_DESCEND = stance(
 
 // The foot plants and the knees compress under the landing weight.
 const FRONT_PLANT = stance(
-  [0.006, -0.074, 0],
+  [0.008, -0.074, 0],
   {
     hips: d(0, -2, 0),
     spine: d(3, -5, 0),
@@ -706,7 +706,7 @@ const FRONT_PLANT = stance(
 
 // The landing rebounds a little before settling into the guard.
 const FRONT_SETTLE = stance(
-  [0.002, -0.055, 0],
+  [0.0, -0.055, 0],
   {
     spine: d(2, -6, 0),
     chest: d(4, -8, 0),
@@ -747,11 +747,11 @@ const MAE_GERI: Motion = {
 // leg sweeps across at head height (impact) -> follow through -> fold back ->
 // lower -> plant -> settle.
 const ROUND_COIL = stance(
-  [0.006, -0.078, -0.02],
+  [0.04, -0.078, -0.022],
   {
     hips: d(0, -16, 0),
-    spine: d(2, -9, 0),
-    chest: d(3, -12, 0),
+    spine: d(2, -9, -1.5),
+    chest: d(3, -12, -2),
     neck: d(2, 13, 0),
     head: d(-3, 22, 1),
     armL: d(-30, 8, 10),
@@ -763,7 +763,7 @@ const ROUND_COIL = stance(
 );
 
 const ROUND_RISE = stance(
-  [0.02, -0.04, -0.012],
+  [0.052, -0.04, -0.012],
   {
     hips: d(0, -8, 0),
     spine: d(1, -5, -2),
@@ -782,7 +782,7 @@ const ROUND_RISE = stance(
 );
 
 const ROUND_CHAMBER = stance(
-  [0.036, -0.012, 0],
+  [0.062, -0.012, -0.004],
   {
     hips: d(0, 14, 0),
     spine: d(0, 4, -6),
@@ -801,7 +801,7 @@ const ROUND_CHAMBER = stance(
 );
 
 const ROUND_TURN = stance(
-  [0.044, -0.008, 0.012],
+  [0.064, -0.008, 0.008],
   {
     hips: d(0, 44, 0),
     spine: d(0, 8, -9),
@@ -820,7 +820,7 @@ const ROUND_TURN = stance(
 );
 
 const ROUND_IMPACT = stance(
-  [0.05, -0.01, 0.02],
+  [0.066, -0.01, 0.016],
   {
     hips: d(0, 66, 0),
     spine: d(-1, 10, -13),
@@ -840,7 +840,7 @@ const ROUND_IMPACT = stance(
 
 // Follow-through: the leg keeps sweeping across and the torso keeps turning.
 const ROUND_FOLLOW = stance(
-  [0.054, -0.016, 0.026],
+  [0.07, -0.016, 0.02],
   {
     hips: d(0, 78, 0),
     spine: d(-1, 10, -14),
@@ -860,7 +860,7 @@ const ROUND_FOLLOW = stance(
 
 // After the sweep: the body is still turned while the leg starts folding back.
 const ROUND_AFTER = stance(
-  [0.046, -0.024, 0.016],
+  [0.062, -0.024, 0.014],
   {
     hips: d(0, 58, 0),
     spine: d(-1, 8, -10),
@@ -879,7 +879,7 @@ const ROUND_AFTER = stance(
 );
 
 const ROUND_RETRACT = stance(
-  [0.034, -0.028, 0.008],
+  [0.048, -0.028, 0.006],
   {
     hips: d(0, 30, 0),
     spine: d(1, 6, -6),
@@ -898,7 +898,7 @@ const ROUND_RETRACT = stance(
 );
 
 const ROUND_DESCEND = stance(
-  [0.02, -0.052, 0],
+  [0.03, -0.052, 0],
   {
     hips: d(0, 8, 0),
     spine: d(2, -3, -2),
@@ -918,7 +918,7 @@ const ROUND_DESCEND = stance(
 
 // The pivoting foot plants and the body compresses into the landing.
 const ROUND_PLANT = stance(
-  [0.006, -0.072, 0],
+  [0.008, -0.072, 0],
   {
     hips: d(0, -2, 0),
     spine: d(3, -5, 0),
@@ -938,7 +938,7 @@ const ROUND_PLANT = stance(
 
 // Small rebound up into the guard.
 const ROUND_SETTLE = stance(
-  [0.002, -0.056, 0],
+  [-0.004, -0.056, 0],
   {
     spine: d(2, -6, 0),
     chest: d(4, -8, 0),
