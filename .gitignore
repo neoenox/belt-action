@@ -3,4 +3,5 @@ dist
 *.local
 .DS_Store
 *.vrm
+!public/models/*.vrm
 dev-server.log
