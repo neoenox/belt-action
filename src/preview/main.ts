@@ -5,6 +5,7 @@ import { applyPose } from '../character/applyPose';
 import { buildPlayer } from '../character/buildPlayer';
 import { createMaterials } from '../character/materials';
 import { MOTIONS } from '../character/motions';
+import { REACTIONS } from '../character/reactions';
 import { createRig } from '../character/rig';
 import type { VrmPlayer } from '../character/vrmPlayer';
 import { createStage, type Stage } from './scene';
@@ -57,8 +58,10 @@ if (useVrm) {
 }
 
 // ------------------------------------------------------------------ animation playback
-const animator = new Animator(MOTIONS);
-const motionById = new Map<string, Motion>(MOTIONS.map((motion) => [motion.id, motion]));
+// Player actions plus hit reactions (hurt / down) so every authored motion can be previewed.
+const ALL_MOTIONS: Motion[] = [...MOTIONS, ...REACTIONS];
+const animator = new Animator(ALL_MOTIONS);
+const motionById = new Map<string, Motion>(ALL_MOTIONS.map((motion) => [motion.id, motion]));
 
 /** When set, the preview is frozen at a specific moment of a motion (dev debug / stills). */
 let frozen: { id: string; time: number } | null = null;
@@ -87,7 +90,7 @@ function selectMotion(id: string): void {
   ui.setActive(id);
 }
 
-const ui = createPreviewUI(nav, { motions: MOTIONS, onSelect: selectMotion });
+const ui = createPreviewUI(nav, { motions: ALL_MOTIONS, onSelect: selectMotion });
 
 selectMotion('idle');
 
@@ -100,7 +103,7 @@ function tick(delta: number): void {
   elapsed += delta;
 
   const pose = frozen
-    ? sampleMotion(motionById.get(frozen.id) ?? MOTIONS[0]!, frozen.time)
+    ? sampleMotion(motionById.get(frozen.id) ?? ALL_MOTIONS[0]!, frozen.time)
     : animator.update(delta);
 
   applyPose(rig, pose, { time: frozen ? 0 : elapsed });

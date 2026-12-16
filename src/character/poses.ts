@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 /** Joint names of the player rig. Keys are also the Object3D names in rig.ts. */
 export const JOINT_NAMES = [
   'hips',
@@ -42,6 +44,15 @@ export function pose(joints: Partial<Record<JointName, Vec3>>, hipsPos?: Vec3): 
   return hipsPos ? { joints, hipsPos } : { joints };
 }
 
+const qA = new THREE.Quaternion();
+const qB = new THREE.Quaternion();
+const tmpEuler = new THREE.Euler();
+
+/**
+ * Interpolate between poses. Joint rotations go through quaternion slerp
+ * (shortest arc, no Euler gimbal winding on multi-axis keys); the hips
+ * offset is plain linear interpolation.
+ */
 export function lerpPose(a: Pose, b: Pose, t: number): Pose {
   const joints: Partial<Record<JointName, Vec3>> = {};
   for (const name of JOINT_NAMES) {
@@ -50,11 +61,11 @@ export function lerpPose(a: Pose, b: Pose, t: number): Pose {
     if (!av && !bv) continue;
     const a0 = av ?? ZERO;
     const b0 = bv ?? ZERO;
-    joints[name] = [
-      a0[0] + (b0[0] - a0[0]) * t,
-      a0[1] + (b0[1] - a0[1]) * t,
-      a0[2] + (b0[2] - a0[2]) * t,
-    ];
+    qA.setFromEuler(tmpEuler.set(a0[0], a0[1], a0[2], 'XYZ'));
+    qB.setFromEuler(tmpEuler.set(b0[0], b0[1], b0[2], 'XYZ'));
+    qA.slerp(qB, t);
+    tmpEuler.setFromQuaternion(qA, 'XYZ');
+    joints[name] = [tmpEuler.x, tmpEuler.y, tmpEuler.z];
   }
   const ap = a.hipsPos ?? ZERO;
   const bp = b.hipsPos ?? ZERO;

@@ -4,8 +4,8 @@ import { d, pose, type JointName, type Pose, type Vec3 } from '../character/pose
 type Overrides = Partial<Record<JointName, Vec3>>;
 
 /**
- * Hunched delinquent stance: shoulders rolled forward, fists loose, left foot slightly forward.
- * Uses the shared character rig, so the same joint conventions apply as in motions.ts.
+ * Delinquent base stance: slouched shoulders, loose wide stance, fists hanging low.
+ * Shares the character rig (faces +Z, right side -X, Euler XYZ).
  */
 const BASE: Pose = pose(
   {
@@ -30,7 +30,7 @@ const BASE: Pose = pose(
   [0, -0.06, 0],
 );
 
-function e(overrides: Overrides = {}, hipsPos?: Vec3): Pose {
+function v(overrides: Overrides = {}, hipsPos?: Vec3): Pose {
   return { joints: { ...BASE.joints, ...overrides }, hipsPos: hipsPos ?? BASE.hipsPos };
 }
 
@@ -38,8 +38,8 @@ function k(time: number, value: Pose, easing?: EasingName): Keyframe {
   return easing ? { time, pose: value, easing } : { time, pose: value };
 }
 
-// ------------------------------------------------------------------ idle
-const IDLE_BOB = e(
+// ------------------------------------------------------------------ idle (loose bounce, 2.8s loop)
+const IDLE_BOB = v(
   {
     spine: d(9, 0, 0),
     chest: d(14, 0, 0),
@@ -49,16 +49,16 @@ const IDLE_BOB = e(
     armL: d(-26, 0, 19),
     forearmL: d(-75, 0, 0),
     legL: d(-12, 0, 10),
-    shinL: d(46, 0, 0),
-    footL: d(-34, 0, 0),
+    shinL: d(45, 0, 0),
+    footL: d(-33, 0, 0),
     legR: d(14, 0, -10),
-    shinR: d(25, 0, 0),
-    footR: d(-16, 0, 0),
+    shinR: d(24, 0, 0),
+    footR: d(-15, 0, 0),
   },
-  [0, -0.075, 0],
+  [0, -0.073, 0],
 );
 
-const IDLE_SWAY = e(
+const IDLE_SWAY = v(
   {
     spine: d(8, 0, 2),
     chest: d(12, 0, 3),
@@ -66,13 +66,13 @@ const IDLE_SWAY = e(
     armR: d(-14, 0, 18),
     armL: d(-27, 0, 19),
     legL: d(-12, 0, 10),
-    shinL: d(44, 0, 0),
-    footL: d(-32, 0, 0),
+    shinL: d(43, 0, 0),
+    footL: d(-31, 0, 0),
     legR: d(14, 0, -10),
-    shinR: d(24, 0, 0),
-    footR: d(-13, 0, 0),
+    shinR: d(23, 0, 0),
+    footR: d(-14, 0, 0),
   },
-  [0, -0.068, 0],
+  [0.006, -0.066, 0],
 );
 
 const ENEMY_IDLE: Motion = {
@@ -90,8 +90,8 @@ const ENEMY_IDLE: Motion = {
   ],
 };
 
-// ------------------------------------------------------------------ walk (swagger, in place)
-const WALK_LIFT_L = e(
+// ------------------------------------------------------------------ walk (swagger in place, 0.76s loop)
+const WALK_LIFT_L = v(
   {
     hips: d(0, 4, 0),
     spine: d(7, 0, -2),
@@ -109,10 +109,10 @@ const WALK_LIFT_L = e(
     armL: d(-34, 0, 18),
     forearmL: d(-82, 0, 0),
   },
-  [0, -0.02, 0],
+  [0, -0.012, 0],
 );
 
-const WALK_LIFT_R = e(
+const WALK_LIFT_R = v(
   {
     hips: d(0, -4, 0),
     spine: d(7, 0, 2),
@@ -130,10 +130,10 @@ const WALK_LIFT_R = e(
     armL: d(-24, 0, 18),
     forearmL: d(-72, 0, 0),
   },
-  [0, -0.02, 0],
+  [0, -0.012, 0],
 );
 
-const WALK_CONTACT_A = e(
+const WALK_CONTACT_A = v(
   {
     legL: d(-14, 0, 10),
     shinL: d(40, 0, 0),
@@ -144,33 +144,44 @@ const WALK_CONTACT_A = e(
   },
   [0, -0.05, 0],
 );
-const WALK_CONTACT_B = e({ chest: d(11, 2, 2) }, [0, -0.05, 0]);
+const WALK_CONTACT_B = v(
+  {
+    chest: d(11, 2, 2),
+    legL: d(-14, 0, 10),
+    shinL: d(40, 0, 0),
+    footL: d(-26, 0, 0),
+    legR: d(10, 0, -10),
+    shinR: d(24, 0, 0),
+    footR: d(-21, 0, 0),
+  },
+  [0, -0.05, 0],
+);
 
 const ENEMY_WALK: Motion = {
   id: 'walk',
   label: '歩き',
   sublabel: 'WALK',
-  duration: 0.72,
+  duration: 0.76,
   loop: true,
   keys: [
     k(0, WALK_LIFT_L, 'easeInOutSine'),
     k(0.18, WALK_CONTACT_A, 'easeInOutSine'),
-    k(0.36, WALK_LIFT_R, 'easeInOutSine'),
-    k(0.54, WALK_CONTACT_B, 'easeInOutSine'),
-    k(0.72, WALK_LIFT_L),
+    k(0.38, WALK_LIFT_R, 'easeInOutSine'),
+    k(0.56, WALK_CONTACT_B, 'easeInOutSine'),
+    k(0.76, WALK_LIFT_L),
   ],
 };
 
-// ------------------------------------------------------------------ attack (telegraphed right haymaker)
-const ATTACK_WINDUP = e(
+// ------------------------------------------------------------------ attack (telegraphed right lunge punch, 0.72s, strike at 0.34s)
+const ATTACK_WINDUP = v(
   {
-    hips: d(0, -14, 0),
-    spine: d(5, -8, 0),
-    chest: d(8, -12, 0),
+    hips: d(0, -12, 0),
+    spine: d(5, -7, 0),
+    chest: d(8, -11, 0),
     neck: d(-4, 10, 0),
-    head: d(-6, 26, 0),
-    armR: d(32, 0, -8),
-    forearmR: d(-72, 0, 0),
+    head: d(-6, 24, 0),
+    armR: d(30, 0, -8),
+    forearmR: d(-74, 0, 0),
     armL: d(-42, 0, 16),
     forearmL: d(-76, 0, 0),
     legL: d(-18, 0, 9),
@@ -183,15 +194,14 @@ const ATTACK_WINDUP = e(
   [0, -0.055, -0.02],
 );
 
-const ATTACK_STRIKE = e(
+const ATTACK_STRIKE = v(
   {
-    hips: d(0, 30, 0),
-    spine: d(6, 16, 0),
-    chest: d(10, 20, 0),
-    neck: d(-2, -22, 0),
-    head: d(-4, -42, 0),
-    // z rotation cancels the torso yaw so the fist travels straight along +Z.
-    armR: d(-86, 0, -62),
+    hips: d(0, 26, 0),
+    spine: d(6, 14, 0),
+    chest: d(10, 18, 0),
+    neck: d(-2, -20, 0),
+    head: d(-4, -38, 0),
+    armR: d(-86, 0, -56),
     forearmR: d(-6, 0, 0),
     armL: d(22, 0, 12),
     forearmL: d(-70, 0, 0),
@@ -208,8 +218,8 @@ const ATTACK_STRIKE = e(
 const ATTACK_HOLD: Pose = {
   joints: {
     ...ATTACK_STRIKE.joints,
-    chest: d(11, 21, 0),
-    armR: d(-88, 0, -62),
+    chest: d(11, 19, 0),
+    armR: d(-88, 0, -56),
   },
   hipsPos: [0, -0.058, 0.065],
 };
@@ -221,41 +231,47 @@ const ENEMY_ATTACK: Motion = {
   duration: 0.72,
   loop: false,
   keys: [
-    k(0, BASE, 'easeInOutQuad'),
-    k(0.2, ATTACK_WINDUP, 'easeOutCubic'),
-    k(0.34, ATTACK_STRIKE, 'easeOutQuart'),
-    k(0.46, ATTACK_HOLD, 'easeInOutCubic'),
+    k(0, BASE, 'easeInOutSine'),
+    k(0.2, ATTACK_WINDUP, 'easeInOutSine'),
+    k(0.34, ATTACK_STRIKE, 'easeInOutSine'),
+    k(0.46, ATTACK_HOLD, 'easeInOutSine'),
     k(0.72, BASE),
   ],
 };
 
-// ------------------------------------------------------------------ hurt (flinch)
-const HURT_RECOIL = e(
+// ------------------------------------------------------------------ hurt (flinch, 0.34s)
+const HURT_RECOIL = v(
   {
-    spine: d(-6, 0, 0),
-    chest: d(-10, 0, 0),
+    spine: d(-5, 0, 0),
+    chest: d(-9, 0, 0),
     neck: d(-2, 0, 0),
-    head: d(-14, 0, 0),
+    head: d(-13, 0, 0),
     armR: d(-10, 0, 30),
     forearmR: d(-50, 0, 0),
     armL: d(-20, 0, 34),
     forearmL: d(-62, 0, 0),
     legL: d(-20, 0, 9),
-    shinL: d(51, 0, 0),
-    footL: d(-31, 0, 0),
+    shinL: d(44, 0, 0),
+    footL: d(-24, 0, 0),
     legR: d(16, 0, -10),
     shinR: d(18, 0, 0),
-    footR: d(-17, 0, 0),
+    footR: d(-18, 0, 0),
   },
-  [0, -0.065, -0.04],
+  [0, -0.058, -0.04],
 );
-const HURT_SETTLE = e(
+const HURT_SETTLE = v(
   {
     spine: d(4, 0, 0),
     chest: d(6, 0, 0),
     head: d(-4, 0, 0),
     armR: d(-14, 0, 18),
     armL: d(-26, 0, 20),
+    legL: d(-14, 0, 9),
+    shinL: d(42, 0, 0),
+    footL: d(-28, 0, 0),
+    legR: d(15, 0, -10),
+    shinR: d(22, 0, 0),
+    footR: d(-16, 0, 0),
   },
   [0, -0.062, -0.01],
 );
@@ -267,62 +283,125 @@ const ENEMY_HURT: Motion = {
   duration: 0.34,
   loop: false,
   keys: [
-    k(0, BASE, 'easeOutCubic'),
-    k(0.07, HURT_RECOIL, 'easeOutCubic'),
-    k(0.2, HURT_SETTLE, 'easeInOutCubic'),
+    k(0, BASE, 'easeOutQuad'),
+    k(0.07, HURT_RECOIL, 'easeInOutSine'),
+    k(0.2, HURT_SETTLE, 'easeInOutSine'),
     k(0.34, BASE),
   ],
 };
 
-// ------------------------------------------------------------------ down (knocked out onto the back)
-const DOWN_STAGGER = e(
+// ------------------------------------------------------------------ down (falls onto the back, 0.95s)
+const DOWN_STAGGER = v(
   {
-    hips: d(-18, 0, 0),
-    spine: d(0, 0, 0),
-    chest: d(-2, 0, 0),
-    neck: d(-4, 0, 0),
-    head: d(-10, 0, 0),
-    armL: d(-40, 5, 34),
-    forearmL: d(-50, 0, 0),
-    armR: d(-26, -5, -24),
-    forearmR: d(-44, 0, 0),
-    legL: d(-34, 0, 9),
-    shinL: d(62, 0, 0),
-    footL: d(-10, 0, 0),
-    legR: d(14, 0, -13),
-    shinR: d(34, 0, 0),
-    footR: d(-18, 0, 0),
+    hips: d(-14, -6, 0),
+    spine: d(-6, -4, 0),
+    chest: d(-8, -5, 0),
+    neck: d(-3, 6, 0),
+    head: d(-10, 14, 0),
+    armL: d(-45, 8, 34),
+    forearmL: d(-44, 0, 0),
+    armR: d(-24, -8, -30),
+    forearmR: d(-40, 0, 0),
+    legL: d(-4, 0, 10),
+    shinL: d(46, 0, 0),
+    footL: d(-28, 0, 0),
+    legR: d(38, 0, -12),
+    shinR: d(20, 0, 0),
+    footR: d(-16, 0, 0),
   },
-  [0, -0.02, -0.04],
+  [0, -0.075, -0.045],
 );
 
-const DOWN_AIR = e(
+const DOWN_SIT = v(
   {
-    hips: d(-45, 0, 0),
-    spine: d(-2, 0, 0),
-    chest: d(-2, 0, 0),
-    neck: d(-2, 0, 0),
-    head: d(-8, 0, 0),
-    armL: d(-20, 10, 64),
+    hips: d(-34, -6, 0),
+    spine: d(-4, -4, 0),
+    chest: d(-4, -5, 0),
+    neck: d(-2, 6, 0),
+    head: d(-6, 14, 0),
+    armL: d(-32, 8, 50),
+    forearmL: d(-38, 0, 0),
+    armR: d(-18, -8, -44),
+    forearmR: d(-34, 0, 0),
+    legL: d(-10, 0, 10),
+    shinL: d(80, 0, 0),
+    footL: d(-36, 0, 0),
+    legR: d(24, 0, -12),
+    shinR: d(68, 0, 0),
+    footR: d(-58, 0, 0),
+  },
+  [0, -0.2, -0.07],
+);
+
+const DOWN_GROUND = v(
+  {
+    hips: d(-52, -6, 0),
+    spine: d(-3, -4, 0),
+    chest: d(-3, -5, 0),
+    neck: d(-2, 6, 0),
+    head: d(-6, 14, 0),
+    armL: d(-26, 8, 58),
+    forearmL: d(-36, 0, 0),
+    armR: d(-16, -8, -50),
+    forearmR: d(-32, 0, 0),
+    legL: d(-16, 0, 10),
+    shinL: d(113, 0, 0),
+    footL: d(-45, 0, 0),
+    legR: d(6, 0, -12),
+    shinR: d(114, 0, 0),
+    footR: d(-68, 0, 0),
+  },
+  [0, -0.38, -0.085],
+);
+
+const DOWN_KICK = v(
+  {
+    hips: d(-66, -6, 0),
+    spine: d(-2, -4, 0),
+    chest: d(-2, -5, 0),
+    neck: d(-2, 6, 0),
+    head: d(-6, 14, 0),
+    armL: d(-22, 8, 60),
+    forearmL: d(-35, 0, 0),
+    armR: d(-14, -8, -54),
+    forearmR: d(-31, 0, 0),
+    legL: d(-54, 0, 10),
+    shinL: d(70, 0, 0),
+    footL: d(15, 0, 0),
+    legR: d(-29, 0, -12),
+    shinR: d(140, 0, 0),
+    footR: d(-25, 0, 0),
+  },
+  [0, -0.46, -0.095],
+);
+
+const DOWN_AIR = v(
+  {
+    hips: d(-78, -6, 0),
+    spine: d(-1, -4, 0),
+    chest: d(-1, -5, 0),
+    neck: d(-2, 6, 0),
+    head: d(-6, 14, 0),
+    armL: d(-18, 8, 64),
     forearmL: d(-34, 0, 0),
-    armR: d(-14, -10, -58),
+    armR: d(-12, -8, -58),
     forearmR: d(-30, 0, 0),
-    legL: d(-40, 0, 10),
-    shinL: d(58, 0, 0),
-    footL: d(5, 0, 0),
-    legR: d(-28, 0, -12),
-    shinR: d(40, 0, 0),
-    footR: d(5, 0, 0),
+    legL: d(-44, 0, 10),
+    shinL: d(77, 0, 0),
+    footL: d(45, 0, 0),
+    legR: d(-47, 0, -12),
+    shinR: d(85, 0, 0),
+    footR: d(15, 0, 0),
   },
-  [0, -0.22, -0.07],
+  [0, -0.58, -0.105],
 );
 
-const DOWN_LIE = e(
+const DOWN_LIE = v(
   {
-    hips: d(-86, 0, 0),
-    spine: d(2, 0, 0),
-    chest: d(2, 0, 0),
-    neck: d(-8, 0, 0),
+    hips: d(-86, -5, 0),
+    spine: d(2, -4, 0),
+    chest: d(2, -6, 0),
+    neck: d(-8, 6, 0),
     head: d(-14, 8, 0),
     armL: d(-8, 24, 72),
     forearmL: d(-20, 0, 0),
@@ -338,6 +417,17 @@ const DOWN_LIE = e(
   [0, -0.705, -0.12],
 );
 
+const DOWN_BOUNCE: Pose = {
+  joints: {
+    ...DOWN_LIE.joints,
+    armL: d(-11, 24, 82),
+    armR: d(-9, -22, -74),
+    legL: d(-45, 0, 12),
+    shinL: d(98, 0, 0),
+  },
+  hipsPos: [0, -0.688, -0.12],
+};
+
 const ENEMY_DOWN: Motion = {
   id: 'down',
   label: 'ダウン',
@@ -345,12 +435,16 @@ const ENEMY_DOWN: Motion = {
   duration: 0.95,
   loop: false,
   keys: [
-    k(0, BASE, 'easeOutCubic'),
-    k(0.1, DOWN_STAGGER, 'easeInQuad'),
-    k(0.26, DOWN_AIR, 'easeInQuad'),
-    k(0.46, DOWN_LIE, 'easeOutCubic'),
+    k(0, BASE, 'easeInOutSine'),
+    k(0.10, DOWN_STAGGER, 'easeInQuad'),
+    k(0.22, DOWN_SIT, 'easeInQuad'),
+    k(0.32, DOWN_GROUND, 'easeInOutSine'),
+    k(0.40, DOWN_KICK, 'easeInOutSine'),
+    k(0.50, DOWN_AIR, 'easeInOutSine'),
+    k(0.59, DOWN_LIE, 'easeOutQuad'),
+    k(0.66, DOWN_BOUNCE, 'easeInOutSine'),
+    k(0.75, DOWN_LIE, 'easeInOutSine'),
     k(0.95, DOWN_LIE),
   ],
 };
-
 export const ENEMY_MOTIONS: Motion[] = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_HURT, ENEMY_DOWN];

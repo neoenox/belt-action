@@ -42,16 +42,29 @@ const loopMotion: Motion = {
 describe('lerpPose', () => {
   it('interpolates joint angles and hips position', () => {
     const mid = lerpPose(poseA, poseB, 0.5);
-    expect(mid.joints.armR).toEqual([1, 0, 0]);
-    expect(mid.joints.legL).toEqual([-1, 0, 0]);
-    expect(mid.hipsPos).toEqual([0.2, -0.1, 0]);
+    expect(mid.joints.armR?.[0]).toBeCloseTo(1);
+    expect(mid.joints.armR?.[1]).toBeCloseTo(0);
+    expect(mid.joints.armR?.[2]).toBeCloseTo(0);
+    expect(mid.joints.legL?.[0]).toBeCloseTo(-1);
+    expect(mid.hipsPos?.[0]).toBeCloseTo(0.2);
+    expect(mid.hipsPos?.[1]).toBeCloseTo(-0.1);
+  });
+
+  it('takes the shortest arc on multi-axis rotations (no Euler winding)', () => {
+    const from: Pose = { joints: { armR: [0, 0, 0] } };
+    const to: Pose = { joints: { armR: [Math.PI * 0.9, Math.PI * 0.9, 0] } };
+    const mid = lerpPose(from, to, 0.5);
+    // Component-wise lerp would give (81deg, 81deg, 0). The slerp midpoint
+    // takes the shortest arc, which decomposes with a large Z component.
+    expect(Math.abs(mid.joints.armR?.[2] ?? 0)).toBeGreaterThan(0.5);
+    expect(Math.hypot(mid.joints.armR?.[0] ?? 0, mid.joints.armR?.[1] ?? 0)).toBeLessThan(1.2);
   });
 
   it('treats joints missing from one side as rest (zero)', () => {
     const withHead: Pose = { joints: { head: [0.6, 0, 0] } };
     const mid = lerpPose(poseA, withHead, 0.5);
-    expect(mid.joints.head).toEqual([0.3, 0, 0]);
-    expect(mid.joints.armR).toEqual([0, 0, 0]);
+    expect(mid.joints.head?.[0]).toBeCloseTo(0.3);
+    expect(mid.joints.armR?.[0]).toBeCloseTo(0);
   });
 });
 
