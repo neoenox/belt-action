@@ -19,6 +19,8 @@ export interface GameView {
   render(): void;
   /** Swap the visible player model (e.g. a retargeted VRM). Null restores the built-in character. */
   setPlayerModel(model: { group: THREE.Group; retarget(rig: Rig, pose: import('../character/poses').Pose, dt: number, fistAmount?: number): void } | null): void;
+  /** Hide the built-in character while an external model (VRM) is loading, so it never flashes. */
+  setPlayerModelLoading(loading: boolean): void;
   /** Called when a new run starts: clears transient actors and snaps the camera. */
   reset(): void;
   resize(): void;
@@ -141,6 +143,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     time: 0,
   };
   let playerModel: { group: THREE.Group; retarget(rig: Rig, pose: import('../character/poses').Pose, dt: number, fistAmount?: number): void } | null = null;
+  let playerModelLoading = false;
+  const syncPlayerVisibility = (): void => {
+    playerRig.root.visible = !playerModel && !playerModelLoading;
+  };
 
   // ------------------------------------------------------------------ enemies, bars, sparks
   const enemies = new Map<number, EnemyActor>();
@@ -510,7 +516,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       if (playerModel) playerModel.group.removeFromParent();
       playerModel = model;
       if (playerModel) scene.add(playerModel.group);
-      playerRig.root.visible = !model;
+      syncPlayerVisibility();
+    },
+    setPlayerModelLoading(loading): void {
+      playerModelLoading = loading;
+      syncPlayerVisibility();
     },
     start(onFrame: () => void): void {
       renderer.setAnimationLoop(onFrame);

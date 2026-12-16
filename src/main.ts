@@ -30,10 +30,13 @@ try {
 // public/models/aaa.vrm exists; ?model=builtin forces the procedural character, ?model=vrm forces the VRM.
 const modelRequest = requestModel();
 if (modelRequest !== 'builtin') {
+  // Keep the built-in character hidden until we know whether the VRM is available.
+  view.setPlayerModelLoading(true);
   import('./character/vrmPlayer')
     .then((mod) => mod.loadVrmPlayer('/models/aaa.vrm'))
     .then((player) => view.setPlayerModel(player))
     .catch((error) => {
+      view.setPlayerModelLoading(false);
       if (modelRequest === 'vrm') {
         console.error('Failed to load VRM model', error);
         showFatalError('VRMモデルの読み込みに失敗しました（public/models/aaa.vrm を確認してください）。');

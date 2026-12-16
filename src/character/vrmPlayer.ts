@@ -91,8 +91,6 @@ for (const side of ['left', 'right'] as const) {
 }
 
 const TARGET_HEIGHT = 1.58;
-/** Yaw that turns the model's baked facing (+X in this file) to our +Z front. */
-const FACING_Y = -Math.PI / 2;
 
 type VrmLike = {
   scene: THREE.Group;
@@ -124,8 +122,8 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
 
   const group = new THREE.Group();
   group.name = 'vrm-player';
+  // The raw VRM and the built-in rig both face +Z, so no yaw correction is needed.
   const inner = new THREE.Group();
-  inner.rotation.y = FACING_Y;
   inner.add(gltf.scene);
   group.add(inner);
   group.updateMatrixWorld(true);
@@ -184,18 +182,17 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
       vrmDir = new THREE.Vector3(0, 1, 0).applyQuaternion(tmpQ).normalize();
     }
 
-    // Arm calibration lowers the T-pose arms to the sides. It is computed once
-    // from the upper arm (the first bone of each arm) and reused for the lower
-    // arm and hand so the whole arm chain shares the same reference frame.
+    // Arm calibration lowers the T-pose arms to the sides (shortest arc from
+    // the rest arm direction to our hanging-arm direction, i.e. a rotation
+    // about the front-back axis). It is computed once from the upper arm and
+    // reused for the lower arm and hand so the whole arm chain shares the same
+    // reference frame.
     const ourN = ourDir.clone().normalize();
     const side = boneName.startsWith('right') ? 'right' : boneName.startsWith('left') ? 'left' : null;
     const isArmBone = side !== null && (boneName.endsWith('UpperArm') || boneName.endsWith('LowerArm') || boneName.endsWith('Hand'));
     let calib = side ? armCalib.get(side) : undefined;
     if (isArmBone && !calib) {
-      const axis = new THREE.Vector3(-1, 0, 0);
-      const cross = new THREE.Vector3().crossVectors(vrmDir, ourN);
-      const angle = Math.atan2(axis.dot(cross), vrmDir.dot(ourN));
-      calib = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+      calib = new THREE.Quaternion().setFromUnitVectors(vrmDir, ourN);
       if (side) armCalib.set(side, calib);
     }
     refWorld.set(boneName, isArmBone && calib ? calib.clone().multiply(restWorld) : restWorld.clone());
@@ -261,7 +258,12 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
     parentRefWorldInv.set(boneName, parentRef.clone().invert());
   }
 
+  // Normalized world deltas are rotated +90deg about Y relative to the raw model,
+  // so our rig rotations are conjugated by the normalized rest world frame.
+  const frame = (restWorldMap.get('hips') ?? new THREE.Quaternion()).clone();
+  const frameInv = frame.clone().invert();
   const qDelta = new THREE.Quaternion();
+  const qTmp = new THREE.Quaternion();
   const qCurl = new THREE.Quaternion();
   const FLEX_AXIS = new THREE.Vector3(0, 0, -1);
   const THUMB_AXIS = new THREE.Vector3(0, -1, 0);
@@ -283,8 +285,9 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
         const pRefInv = parentRefWorldInv.get(boneName);
         const joint = rig.joints[jointName as keyof Rig['joints']];
         if (!node || !qRef || !pRef || !pRefInv || !joint) continue;
-        qDelta.copy(pRefInv).multiply(joint.quaternion).multiply(pRef);
-        node.quaternion.copy(qDelta).multiply(qRef);
+        qDelta.copy(frame).multiply(joint.quaternion).multiply(frameInv);
+        qTmp.copy(pRefInv).multiply(qDelta).multiply(pRef);
+        node.quaternion.copy(qTmp).multiply(qRef);
       }
       // Curl fingers into a fist. Flexion axis in normalized finger-local
       // space is -Z for the fingers; the thumb opposes about +Y instead.
@@ -299,12 +302,11 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
       }
       if (hipsNode) {
         const offset = pose.hipsPos ?? [0, 0, 0];
-        // Normalized hips positions land rotated -90deg about Y in the rendered
-        // frame, so our offset (left +X, up +Y, front +Z) maps to (z, y, -x).
+        // Normalized hips positions use the same axes as our rig (left +X, up +Y, front +Z).
         hipsNode.position.set(
-          hipsRestPos.x + offset[2] / scale,
+          hipsRestPos.x + offset[0] / scale,
           hipsRestPos.y + offset[1] / scale,
-          hipsRestPos.z - offset[0] / scale,
+          hipsRestPos.z + offset[2] / scale,
         );
       }
       vrm.update(Math.max(0, dt));

@@ -48,13 +48,14 @@ const useVrm = modelRequest !== 'builtin';
 let vrmStatus: 'off' | 'loading' | 'loaded' | 'missing' = useVrm ? 'loading' : 'off';
 let vrmPlayer: VrmPlayer | null = null;
 if (useVrm) {
+  // Hide the built-in character while the VRM loads so it never flashes first.
+  rig.root.visible = false;
   import('../character/vrmPlayer')
     .then((mod) => mod.loadVrmPlayer('/models/aaa.vrm'))
     .then((player) => {
       vrmPlayer = player;
       vrmStatus = 'loaded';
       scene.add(player.group);
-      rig.root.visible = false;
     })
     .catch((error) => {
       if (modelRequest === 'vrm') {
@@ -62,6 +63,7 @@ if (useVrm) {
         showFatalError('VRMモデルの読み込みに失敗しました（public/models/aaa.vrm を確認してください）。');
       } else {
         vrmStatus = 'missing';
+        rig.root.visible = true;
         console.info('VRM model not found; using the built-in character.', error);
       }
     });
