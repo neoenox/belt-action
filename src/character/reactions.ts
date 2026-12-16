@@ -1,6 +1,6 @@
 import type { EasingName, Keyframe, Motion } from './animation';
 import { guardPose, stance } from './motions';
-import { d, type Pose } from './poses';
+import { d, pose, type Pose } from './poses';
 
 function k(time: number, pose: Pose, easing?: EasingName): Keyframe {
   return easing ? { time, pose, easing } : { time, pose };
@@ -265,70 +265,100 @@ export const DOWN: Motion = {
 };
 
 // ------------------------------------------------------------------ getup (back to feet, 0.7s)
-// Lying -> roll onto the side -> hands plant and push -> crouch -> guard.
-const GETUP_ROLL = guardPose(
+// Roll onto the side -> plant both palms on the floor -> push the torso up off
+// the ground -> tuck a knee under -> stand. The arms act as struts: while the
+// hands are planted the shoulders stay low enough (about 0.45m) for the arms
+// to reach the floor, then the hands release as the body rises.
+const GETUP_ROLL = pose(
   {
-    hips: d(-62, -5, 32),
-    spine: d(6, -4, 10),
-    chest: d(8, -6, 12),
-    neck: d(-6, 6, 6),
-    head: d(-10, 14, 8),
-    armL: d(-46, 15, 30),
-    forearmL: d(-18, 0, 0),
-    armR: d(-20, -10, -32),
-    forearmR: d(-12, 0, 0),
-    handL: d(52, 0, 0),
-    handR: d(52, 0, 0),
-    legL: d(-62, 0, 14),
-    shinL: d(112, 0, 0),
-    footL: d(10, 0, 0),
-    legR: d(-35, 0, -14),
-    shinR: d(88, 0, 0),
-    footR: d(30, 0, 0),
+    hips: d(-46, -4, 34),
+    spine: d(5, -3, 7),
+    chest: d(6, -4, 9),
+    neck: d(-4, 5, 5),
+    head: d(-8, 12, 5),
+    armR: d(-52, -6, -24),
+    forearmR: d(-14, 0, 0),
+    handR: d(46, 0, 0),
+    armL: d(-30, 10, 30),
+    forearmL: d(-26, 0, 0),
+    handL: d(34, 0, 0),
+    legR: d(-32, 0, -12),
+    shinR: d(72, 0, 0),
+    footR: d(-18, 0, 0),
+    legL: d(-48, 0, 12),
+    shinL: d(94, 0, 0),
+    footL: d(14, 0, 0),
   },
-  [0, -0.6, -0.1],
+  [0, -0.62, -0.1],
 );
 
-const GETUP_PUSH = guardPose(
+// Hands-and-knees: torso near horizontal, arms straight down from the
+// shoulders so the palms land on the floor and carry the weight.
+const GETUP_PLANT = pose(
   {
-    hips: d(-28, -6, 6),
-    spine: d(8, -4, 2),
-    chest: d(10, -6, 2),
-    neck: d(-4, 8, 0),
-    head: d(-8, 16, 0),
-    armL: d(-48, 14, 18),
-    forearmL: d(-6, 0, 0),
-    armR: d(-22, -8, -26),
-    forearmR: d(-8, 0, 0),
-    handL: d(58, 0, 0),
-    handR: d(58, 0, 0),
-    legL: d(-78, 0, 10),
-    shinL: d(98, 0, 0),
-    footL: d(-14, 0, 0),
-    legR: d(-28, 0, -14),
-    shinR: d(108, 0, 0),
-    footR: d(-30, 0, 0),
+    hips: d(82, 0, 4),
+    spine: d(3, 0, 0),
+    chest: d(4, 0, 0),
+    neck: d(-4, 0, 0),
+    head: d(-8, 0, 0),
+    armR: d(-84, -4, -13),
+    forearmR: d(-28, 0, 0),
+    handR: d(90, 0, 0),
+    armL: d(-84, 4, 13),
+    forearmL: d(-28, 0, 0),
+    handL: d(90, 0, 0),
+    legR: d(-82, 0, -8),
+    shinR: d(82, 0, 0),
+    footR: d(0, 0, 0),
+    legL: d(-82, 0, 8),
+    shinL: d(82, 0, 0),
+    footL: d(0, 0, 0),
   },
-  [0.01, -0.4, -0.05],
+  [0, -0.53, 0.02],
+);
+
+// The push: hips drive up a little while the palms stay planted; the arms
+// straighten and the torso starts to lift off the floor.
+const GETUP_PUSH = pose(
+  {
+    hips: d(70, 0, 3),
+    spine: d(5, 0, 0),
+    chest: d(6, 0, 0),
+    neck: d(-4, 0, 0),
+    head: d(-8, 0, 0),
+    armR: d(-88, -4, -13),
+    forearmR: d(0, 0, 0),
+    handR: d(90, 0, 0),
+    armL: d(-88, 4, 13),
+    forearmL: d(0, 0, 0),
+    handL: d(90, 0, 0),
+    legR: d(-72, 0, -8),
+    shinR: d(74, 0, 0),
+    footR: d(-2, 0, 0),
+    legL: d(-72, 0, 8),
+    shinL: d(74, 0, 0),
+    footL: d(-2, 0, 0),
+  },
+  [0, -0.46, 0.02],
 );
 
 const GETUP_CROUCH = guardPose(
   {
-    hips: d(-4, -10, 0),
-    spine: d(12, -6, 0),
-    chest: d(10, -8, 0),
+    hips: d(-8, -8, 0),
+    spine: d(12, -4, 0),
+    chest: d(10, -6, 0),
     neck: d(-4, 10, 0),
     head: d(-6, 18, 1),
-    armL: d(-32, 8, 10),
-    forearmL: d(-55, 0, 4),
-    armR: d(-8, -4, -12),
-    forearmR: d(-72, 0, 6),
-    legL: d(-68, 0, 8),
-    shinL: d(82, 0, 0),
+    armR: d(-16, -6, -16),
+    forearmR: d(-60, 0, 4),
+    armL: d(-24, 8, 14),
+    forearmL: d(-56, 0, 4),
+    legR: d(12, 0, -12),
+    shinR: d(84, 0, 0),
+    footR: d(-48, 0, 0),
+    legL: d(-66, 0, 8),
+    shinL: d(80, 0, 0),
     footL: d(-14, 0, 0),
-    legR: d(8, 0, -12),
-    shinR: d(86, 0, 0),
-    footR: d(-44, 0, 0),
   },
   [0.01, -0.32, -0.02],
 );
@@ -341,9 +371,10 @@ export const GETUP: Motion = {
   loop: false,
   keys: [
     k(0, DOWN_REST, 'easeInOutSine'),
-    k(0.18, GETUP_ROLL, 'easeInOutSine'),
-    k(0.38, GETUP_PUSH, 'easeInOutSine'),
-    k(0.54, GETUP_CROUCH, 'easeInOutSine'),
+    k(0.14, GETUP_ROLL, 'easeInOutSine'),
+    k(0.26, GETUP_PLANT, 'easeInOutSine'),
+    k(0.4, GETUP_PUSH, 'easeInOutSine'),
+    k(0.56, GETUP_CROUCH, 'easeInOutSine'),
     k(0.7, guardPose()),
   ],
 };

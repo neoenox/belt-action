@@ -73,14 +73,25 @@ function selectMotion(id: string): void {
     return;
   }
 
+  const toIdle = (): void => {
+    ui.setActive('idle');
+    animator.play('idle', { blendDuration: 0.16 });
+  };
+  // Down and getup share a boundary pose (DOWN_REST), so they chain with no
+  // cross-fade: down settles on the floor and getup picks up from there.
+  const onComplete = motion.loop
+    ? undefined
+    : id === 'down'
+      ? () => {
+          ui.setActive('getup');
+          animator.play('getup', { blendDuration: 0, onComplete: toIdle });
+        }
+      : toIdle;
+
   animator.play(id, {
-    blendDuration: current ? 0.1 : 0,
-    onComplete: motion.loop
-      ? undefined
-      : () => {
-          ui.setActive('idle');
-          animator.play('idle', { blendDuration: 0.16 });
-        },
+    // getup starts lying down; snap straight to it instead of morphing from standing.
+    blendDuration: id === 'getup' ? 0 : current ? 0.1 : 0,
+    onComplete,
   });
   ui.setActive(id);
 }
@@ -102,12 +113,16 @@ function tick(delta: number): void {
     : animator.update(delta);
 
   applyPose(rig, pose);
-  const fistAmount = (() => {
-    const id = frozen?.id ?? animator.currentMotion?.id;
-    return id === 'hurt' ? 0.75 : id === 'down' ? 0.55 : id === 'walk' ? 0.85 : id === 'idle' ? 0.85 : 1;
-  })();
   const exprId = frozen?.id ?? animator.currentMotion?.id;
   const exprTime = frozen ? frozen.time : animator.currentTime;
+  const fistAmount = (() => {
+    const id = exprId;
+    if (id === 'hurt') return 0.75;
+    if (id === 'down') return 0.55;
+    if (id === 'walk' || id === 'idle') return 0.85;
+    if (id === 'getup') return exprTime < 0.48 ? 0 : 1;
+    return 1;
+  })();
   const expressions = ((): Record<string, number> => {
     switch (exprId) {
       case 'gyaku-zuki':
