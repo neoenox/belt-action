@@ -30,36 +30,17 @@ function frontLeg(y: number, thigh: number, z = 5): JointOverrides {
   };
 }
 
-// Rear (right) leg toe-contact table: hip height (m) -> [legX, shinX, footX, ] with the
-// heel raised and the ball of the foot planted on the floor.
-const REAR_TABLE: Array<[number, number, number, number]> = [
-  [-0.03, 24, 4, 10],
-  [-0.04, 32, -12, 12],
-  [-0.05, 24, 10, 4],
-  [-0.06, 32, -4, 4],
-  [-0.07, 32, -4, 4],
-  [-0.08, 32, -4, 4],
-];
-
-/** Rear (right) leg with the toe planted and heel raised to match hip height `y`. */
-function rearLeg(y: number, z = -10): JointOverrides {
-  const table = REAR_TABLE;
-  const clamped = Math.min(Math.max(y, table[table.length - 1]![0]), table[0]![0]);
-  let leg = table[0]![1];
-  let shin = table[0]![2];
-  let foot = table[0]![3];
-  for (let i = 0; i < table.length - 1; i++) {
-    const a = table[i]!;
-    const b = table[i + 1]!;
-    if (clamped <= a[0] && clamped >= b[0]) {
-      const t = (clamped - a[0]) / (b[0] - a[0]);
-      leg = a[1] + (b[1] - a[1]) * t;
-      shin = a[2] + (b[2] - a[2]) * t;
-      foot = a[3] + (b[3] - a[3]) * t;
-      break;
-    }
-  }
-  return { legR: d(leg, 0, z), shinR: d(shin, 0, 0), footR: d(foot, 0, 0) };
+/** Rear (right) leg planted flat behind, thigh `back` degrees backward; shin angle
+ *  solved so the sole stays on the floor at hip height `y` (same flat-foot math as frontLeg). */
+function rearLeg(y: number, z = -10, back = 34): JointOverrides {
+  const drop = y + FLAT_DROP;
+  const cosAbs = (drop - 0.41 * Math.cos((back * Math.PI) / 180)) / 0.39;
+  const absShin = (Math.acos(Math.min(1, Math.max(-1, cosAbs))) * 180) / Math.PI;
+  return {
+    legR: d(back, 0, z),
+    shinR: d(absShin - back, 0, 0),
+    footR: d(-absShin, 0, 0),
+  };
 }
 
 const GUARD_BODY: JointOverrides = {
@@ -77,7 +58,7 @@ const GUARD_BODY: JointOverrides = {
 };
 
 /** Stance pose: guard body + overrides, lead leg planted flat and rear toe grounded for hip height y. */
-export function stance(pos: Vec3, overrides: JointOverrides = {}, thigh = -19, rearZ = -10): Pose {
+export function stance(pos: Vec3, overrides: JointOverrides = {}, thigh = -38, rearZ = -10): Pose {
   const y = pos[1];
   return {
     joints: {
@@ -90,7 +71,7 @@ export function stance(pos: Vec3, overrides: JointOverrides = {}, thigh = -19, r
   };
 }
 
-const GUARD: Pose = stance([0.01, -0.05, 0.002]);
+const GUARD: Pose = stance([0.008, -0.088, 0.01]);
 
 /** A stance (guard) based pose with a few joints overridden. */
 export function guardPose(overrides: JointOverrides = {}, hipsPos?: Vec3): Pose {
@@ -102,7 +83,7 @@ function k(time: number, value: Pose, easing?: EasingName): Keyframe {
 
 // ------------------------------------------------------------------ idle (fighting stance breathing, 3.2s loop)
 // Guard -> inhale (chest lifts, tiny rise) -> guard -> exhale / small weight shift -> guard.
-const IDLE_INHALE = stance([-0.016, -0.05, -0.008], {
+const IDLE_INHALE = stance([-0.016, -0.082, -0.008], {
   spine: d(0.5, -6, 1),
   chest: d(1, -8, 1.5),
   neck: d(1.5, 10, -0.5),
@@ -114,7 +95,7 @@ const IDLE_INHALE = stance([-0.016, -0.05, -0.008], {
 });
 
 // Exhale: the chest drops, shoulders settle and the stance sinks a touch.
-const IDLE_EXHALE = stance([-0.004, -0.072, -0.002], {
+const IDLE_EXHALE = stance([-0.004, -0.094, -0.002], {
   spine: d(4.5, -6, 0.5),
   chest: d(7.5, -8, 0.8),
   neck: d(3, 10, -0.3),
@@ -125,7 +106,7 @@ const IDLE_EXHALE = stance([-0.004, -0.072, -0.002], {
   forearmR: d(-94, 0, 6),
 });
 
-const IDLE_SHIFT = stance([0.02, -0.064, 0.012], {
+const IDLE_SHIFT = stance([0.02, -0.084, 0.012], {
   spine: d(3.5, -6, -1),
   chest: d(5.5, -8, -1.5),
   neck: d(2, 10, 0.5),
