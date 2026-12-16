@@ -3,7 +3,7 @@ import { Animator, type Motion } from '../character/animation';
 import { applyPose } from '../character/applyPose';
 import { buildPlayer } from '../character/buildPlayer';
 import { createMaterials, type PlayerMaterials } from '../character/materials';
-import { MOTIONS } from '../character/motions';
+import { MOTIONS, WALK_GROUND_SPEED } from '../character/motions';
 import { REACTIONS } from '../character/reactions';
 import { createRig, type Rig } from '../character/rig';
 import { buildEnemy } from '../enemy/buildEnemy';
@@ -322,6 +322,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     } else if (state.phase === 'playing' && p.action === 'walk') {
       id = 'walk';
       key = 'walk';
+      // Play the walk in sync with the ground speed so the planted foot does not skid.
+      speed = STAGE.playerSpeed / WALK_GROUND_SPEED;
       blend = 0.13;
     }
 

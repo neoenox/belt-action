@@ -203,7 +203,7 @@ export const STAGE = {
   minX: 0,
   maxX: 24,
   startX: 0.8,
-  playerSpeed: 2.6,
+  playerSpeed: 1.9,
   playerMaxHp: 100,
   invulnTime: 0.9,
   hurtTime: 0.38,
