@@ -147,17 +147,6 @@ const IDLE_EXHALE = relaxed(
   [0, -0.004, 0],
 );
 
-// Weight settles onto the left foot; the pelvis tips and the gaze drifts.
-const IDLE_SHIFT = relaxed(
-  {
-    hips: d(0, -2, -0.6),
-    spine: d(1, -1, -0.4),
-    chest: d(2, -2, -0.5),
-    neck: d(0, 3, 0.2),
-    head: d(-1, 4, 0.2),
-  },
-  [0.005, -0.002, 0],
-);
 
 const IDLE: Motion = {
   id: 'idle',
@@ -170,7 +159,6 @@ const IDLE: Motion = {
     k(0.8, IDLE_INHALE, 'easeInOutSine'),
     k(1.6, RELAXED, 'easeInOutSine'),
     k(2.0, IDLE_EXHALE, 'easeInOutSine'),
-    k(2.4, IDLE_SHIFT, 'easeInOutSine'),
     k(2.8, RELAXED, 'easeInOutSine'),
     k(3.2, RELAXED),
   ],
