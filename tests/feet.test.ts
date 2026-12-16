@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { sampleMotion } from '../src/character/animation';
 import { applyPose } from '../src/character/applyPose';
+import { groundFeet } from '../src/character/grounding';
 import { MOTIONS } from '../src/character/motions';
+import { REACTIONS } from '../src/character/reactions';
 import { createRig } from '../src/character/rig';
 
 // Geometry-only check (no WebGL needed): attach a synthetic foot matching the
@@ -34,12 +36,16 @@ function lowestVertexY(object: THREE.Object3D): number {
 }
 function lowestFootY(pose: Parameters<typeof applyPose>[1]): { left: number; right: number } {
   applyPose(rig, pose);
+  groundFeet(rig);
   rig.root.updateMatrixWorld(true);
   return { left: lowestVertexY(rig.joints.footL), right: lowestVertexY(rig.joints.footR) };
 }
 
 describe('ground contact', () => {
-  for (const motion of MOTIONS) {
+  // Reactions legitimately go airborne (knockdown flight, rising onto the feet),
+  // so the both-feet-off-ground gap check only applies to grounded actions.
+  const groundedIds = new Set(MOTIONS.map((m) => m.id));
+  for (const motion of [...MOTIONS, ...REACTIONS]) {
     it(`${motion.id}: keeps a foot grounded without deep floor penetration`, () => {
       let worstSink = 0;
       let worstGap = 0;
@@ -63,7 +69,7 @@ describe('ground contact', () => {
         `feet[${motion.id}] sink=${(worstSink * 100).toFixed(1)}cm @${sinkInfo} | gap=${(worstGap * 100).toFixed(1)}cm @${gapInfo}`,
       );
       expect(worstSink).toBeLessThan(0.02);
-      expect(worstGap).toBeLessThan(0.04);
+      if (groundedIds.has(motion.id)) expect(worstGap).toBeLessThan(0.04);
     });
   }
 });

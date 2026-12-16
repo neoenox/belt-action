@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Animator, type Motion } from '../character/animation';
 import { applyPose } from '../character/applyPose';
+import { groundFeet } from '../character/grounding';
 import { createMaterials, type PlayerMaterials } from '../character/materials';
 import { MOTIONS, WALK_GROUND_SPEED } from '../character/motions';
 import type { Pose } from '../character/poses';
@@ -334,6 +335,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     applyPose(player.rig, pose);
     player.root.position.set(p.x, 0, PLAYER_Z);
     player.root.rotation.y = p.facing === 1 ? Math.PI / 2 : -Math.PI / 2;
+    groundFeet(player.rig, 0, dt);
     if (playerModel) {
       playerModel.group.position.copy(player.root.position);
       playerModel.group.rotation.copy(player.root.rotation);
@@ -398,6 +400,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     applyPose(actor.rig, pose);
     actor.root.position.set(enemy.x, 0, actor.zOffset);
     actor.root.rotation.y = enemy.facing === 1 ? Math.PI / 2 : -Math.PI / 2;
+    groundFeet(actor.rig, 0, dt);
 
     // Hit flash (white-hot emissive on all toon materials of this enemy).
     const flashing = enemy.flash > 0 && enemy.action !== 'defeated';

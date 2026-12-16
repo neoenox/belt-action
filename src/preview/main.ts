@@ -2,6 +2,7 @@ import './preview.css';
 import * as THREE from 'three';
 import { Animator, sampleMotion, type Motion } from '../character/animation';
 import { applyPose } from '../character/applyPose';
+import { groundFeet } from '../character/grounding';
 import { createMaterials } from '../character/materials';
 import { MOTIONS } from '../character/motions';
 import { REACTIONS } from '../character/reactions';
@@ -113,6 +114,7 @@ function tick(delta: number): void {
     : animator.update(delta);
 
   applyPose(rig, pose);
+  groundFeet(rig, 0, delta);
   const exprId = frozen?.id ?? animator.currentMotion?.id;
   const exprTime = frozen ? frozen.time : animator.currentTime;
   const fistAmount = (() => {
