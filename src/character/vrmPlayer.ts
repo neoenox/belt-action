@@ -80,15 +80,28 @@ const VRM_CHILD: Partial<Record<string, VRMHumanBoneName>> = {
 
 const FINGER_BONES: Array<[string, number]> = [];
 for (const side of ['left', 'right'] as const) {
-  FINGER_BONES.push([side + 'ThumbProximal', 0.7], [side + 'ThumbDistal', 0.5]);
+  FINGER_BONES.push([side + 'ThumbProximal', 0.5], [side + 'ThumbDistal', 0.6]);
   for (const finger of ['Index', 'Middle', 'Ring', 'Little'] as const) {
     FINGER_BONES.push(
-      [side + finger + 'Proximal', 0.9],
-      [side + finger + 'Intermediate', 1.0],
-      [side + finger + 'Distal', 0.6],
+      [side + finger + 'Proximal', 0.95],
+      [side + finger + 'Intermediate', 1.05],
+      [side + finger + 'Distal', 0.7],
     );
   }
 }
+
+// Local-space curl axes in the normalized finger bones (T-pose, palms down).
+// Fingers of the right hand point -X and curl toward the palm (-Y) about +Z;
+// the left hand mirrors that about -Z. The thumb swings across the palm about
+// the palm normal (+/-Y).
+const FINGER_FLEX_AXIS = {
+  right: new THREE.Vector3(0, 0, 1),
+  left: new THREE.Vector3(0, 0, -1),
+};
+const THUMB_FLEX_AXIS = {
+  right: new THREE.Vector3(0, -1, 0),
+  left: new THREE.Vector3(0, 1, 0),
+};
 
 const TARGET_HEIGHT = 1.58;
 
@@ -265,8 +278,6 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
   const qDelta = new THREE.Quaternion();
   const qTmp = new THREE.Quaternion();
   const qCurl = new THREE.Quaternion();
-  const FLEX_AXIS = new THREE.Vector3(0, 0, -1);
-  const THUMB_AXIS = new THREE.Vector3(0, -1, 0);
 
   return {
     group,
@@ -289,14 +300,14 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
         qTmp.copy(pRefInv).multiply(qDelta).multiply(pRef);
         node.quaternion.copy(qTmp).multiply(qRef);
       }
-      // Curl fingers into a fist. Flexion axis in normalized finger-local
-      // space is -Z for the fingers; the thumb opposes about +Y instead.
+      // Curl fingers into a fist with per-hand axes (see FINGER_FLEX_AXIS).
       const fist = Math.min(1, Math.max(0, fistAmount));
       for (const [boneName, curl] of FINGER_BONES) {
         const node = fingerNodes.get(boneName);
         const rest = fingerRestLocal.get(boneName);
         if (!node || !rest) continue;
-        const axis = boneName.includes('Thumb') ? THUMB_AXIS : FLEX_AXIS;
+        const side = boneName.startsWith('right') ? 'right' : 'left';
+        const axis = boneName.includes('Thumb') ? THUMB_FLEX_AXIS[side] : FINGER_FLEX_AXIS[side];
         qCurl.setFromAxisAngle(axis, curl * fist);
         node.quaternion.copy(rest).multiply(qCurl);
       }

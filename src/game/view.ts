@@ -337,7 +337,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     if (playerModel) {
       playerModel.group.position.copy(player.root.position);
       playerModel.group.rotation.copy(player.root.rotation);
-      playerModel.retarget(player.rig, pose, dt, p.action === 'hurt' ? 0.35 : p.action === 'down' ? 0.25 : 1);
+      playerModel.retarget(player.rig, pose, dt, p.action === 'hurt' ? 0.75 : p.action === 'down' ? 0.55 : 1);
     }
   }
 

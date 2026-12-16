@@ -1,5 +1,5 @@
 import type { EasingName, Keyframe, Motion } from './animation';
-import { guardPose } from './motions';
+import { guardPose, stance } from './motions';
 import { d, type Pose } from './poses';
 
 function k(time: number, pose: Pose, easing?: EasingName): Keyframe {
@@ -8,80 +8,67 @@ function k(time: number, pose: Pose, easing?: EasingName): Keyframe {
 
 // ------------------------------------------------------------------ hurt (took a hit, recoils backwards, 0.42s)
 // Head snaps back -> the torso absorbs the blow while the knees give -> small forward rebound -> guard.
-const HURT_SNAP = guardPose(
+const HURT_SNAP = stance(
+  [0, -0.075, -0.045],
   {
     hips: d(0, -8, 0),
-    spine: d(-8, -6, 2),
-    chest: d(-13, -8, 5),
+    spine: d(-8, -5, 3),
+    chest: d(-12, -7, 6),
     neck: d(-5, 8, 2),
-    head: d(-11, 22, 4),
-    armL: d(-50, 6, 24),
-    forearmL: d(-52, 0, 0),
-    armR: d(4, 4, 14),
-    forearmR: d(-56, 0, -8),
-    legL: d(-20, 0, 8),
-    shinL: d(50, 0, 0),
-    footL: d(-30, 0, 0),
-    legR: d(24, 0, -10),
-    shinR: d(20, 0, 0),
-    footR: d(-12, 0, 0),
+    head: d(-11, 20, 4),
+    armL: d(-38, 10, 28),
+    forearmL: d(-58, 0, 4),
+    armR: d(4, -8, -18),
+    forearmR: d(-54, 0, 6),
   },
-  [0, -0.092, -0.035],
+  -18,
 );
 
-const HURT_ABSORB = guardPose(
+const HURT_ABSORB = stance(
+  [0, -0.085, -0.06],
   {
-    hips: d(0, -9, 0),
-    spine: d(-5, -6, 2),
-    chest: d(-8, -8, 3),
+    hips: d(0, -8, 0),
+    spine: d(-4, -5, 2),
+    chest: d(-7, -7, 4),
     neck: d(-4, 8, 1),
-    head: d(-8, 22, 3),
-    armL: d(-46, 6, 22),
-    forearmL: d(-58, 0, 0),
-    armR: d(8, 4, 12),
-    forearmR: d(-60, 0, -8),
-    legL: d(-20, 0, 8),
-    shinL: d(52, 0, 0),
-    footL: d(-32, 0, 0),
-    legR: d(25, 0, -10),
-    shinR: d(18, 0, 0),
-    footR: d(-10, 0, 0),
+    head: d(-8, 20, 3),
+    armL: d(-34, 10, 24),
+    forearmL: d(-62, 0, 4),
+    armR: d(8, -8, -14),
+    forearmR: d(-58, 0, 6),
   },
-  [0, -0.098, -0.05],
+  -18,
 );
 
-const HURT_REBOUND = guardPose(
+const HURT_REBOUND = stance(
+  [0, -0.066, -0.035],
   {
-    spine: d(0, -6, 1),
-    chest: d(-1, -8, 2),
+    hips: d(0, -10, 0),
+    spine: d(-1, -5, 1),
+    chest: d(-1, -7, 2),
     neck: d(0, 8, 1),
-    head: d(-5, 22, 2),
-    armL: d(-42, 6, 17),
-    forearmL: d(-69, 0, 0),
-    armR: d(12, 4, 11),
-    forearmR: d(-68, 0, -8),
-    legL: d(-21, 0, 8),
-    shinL: d(51, 0, 0),
-    footL: d(-30, 0, 0),
-    legR: d(26, 0, -10),
-    shinR: d(16, 0, 0),
-    footR: d(-9, 0, 0),
+    head: d(-5, 19, 2),
+    armL: d(-27, 8, 16),
+    forearmL: d(-84, 0, 4),
+    armR: d(12, -5, -10),
+    forearmR: d(-74, 0, 6),
   },
-  [0, -0.091, -0.03],
+  -19,
 );
 
-const HURT_SETTLE = guardPose(
+const HURT_SETTLE = stance(
+  [0, -0.06, -0.008],
   {
-    spine: d(2, -6, 0),
-    chest: d(4, -9, 0),
+    spine: d(2, -5, 0),
+    chest: d(4, -7, 0),
     neck: d(2, 8, 0),
-    head: d(-2, 22, 0),
-    armL: d(-41, 6, 14),
-    forearmL: d(-73, 0, 0),
-    armR: d(16, 4, 10),
-    forearmR: d(-74, 0, -6),
+    head: d(-3, 15, 1),
+    armL: d(-24, 8, 9),
+    forearmL: d(-97, 0, 4),
+    armR: d(15, -4, -8),
+    forearmR: d(-83, 0, 6),
   },
-  [0, -0.086, -0.004],
+  -20,
 );
 
 export const HURT: Motion = {
