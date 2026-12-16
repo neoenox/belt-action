@@ -3,3 +3,4 @@ dist
 *.local
 .DS_Store
 *.vrm
+dev-server.log
