@@ -117,7 +117,7 @@ function tick(delta: number): void {
       case 'mawashi-geri':
         return { angry: exprTime < 0.24 ? 0.35 : 0.75, aa: exprTime >= 0.34 && exprTime <= 0.48 ? 0.45 : 0 };
       case 'hurt':
-        return { surprised: 0.8, sad: 0.35, oh: 0.45 };
+        return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };
       case 'down':
         return { sad: 0.55, blink: Math.min(1, Math.max(0, (exprTime - 0.35) * 4)) };
       case 'getup':

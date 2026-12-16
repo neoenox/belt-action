@@ -344,7 +344,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
           const angry = p.attack.id === 'high' ? 0.7 : p.attack.id === 'kick' ? 0.6 : 0.55;
           return { angry, aa: inWindow ? 0.45 : 0.1 };
         }
-        if (p.action === 'hurt') return { surprised: 0.75, sad: 0.3, oh: 0.45 };
+        if (p.action === 'hurt') return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };
         if (p.action === 'walk') return { relaxed: 0.25 };
         return { relaxed: 0.4 };
       })();
