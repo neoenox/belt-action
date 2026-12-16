@@ -4,6 +4,7 @@ import { createHud } from './game/hud';
 import { createInput } from './game/input';
 import { createGame, drainEvents, startGame, stepGame, type InputState } from './game/sim';
 import { createGameView, type GameView } from './game/view';
+import { requestModel } from './character/modelSource';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage');
 if (!canvas) throw new Error('Game canvas (#stage) was not found');
@@ -25,12 +26,21 @@ try {
   throw error;
 }
 
-// Optional: drive a local VRM model (author-owned, personal use) with ?model=vrm.
-if (new URLSearchParams(window.location.search).get('model') === 'vrm') {
+// Local VRM model (author-owned, personal use, gitignored). Used automatically when
+// public/models/aaa.vrm exists; ?model=builtin forces the procedural character, ?model=vrm forces the VRM.
+const modelRequest = requestModel();
+if (modelRequest !== 'builtin') {
   import('./character/vrmPlayer')
     .then((mod) => mod.loadVrmPlayer('/models/aaa.vrm'))
     .then((player) => view.setPlayerModel(player))
-    .catch((error) => console.error('Failed to load VRM model', error));
+    .catch((error) => {
+      if (modelRequest === 'vrm') {
+        console.error('Failed to load VRM model', error);
+        showFatalError('VRMモデルの読み込みに失敗しました（public/models/aaa.vrm を確認してください）。');
+      } else {
+        console.info('VRM model not found; using the built-in character.', error);
+      }
+    });
 }
 
 const state = createGame();
