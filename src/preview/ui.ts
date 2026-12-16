@@ -8,6 +8,8 @@ export interface PreviewUI {
 export interface PreviewUIOptions {
   motions: Motion[];
   onSelect(id: string): void;
+  /** Number-key shortcuts (1..N). Disable for secondary rows like the enemy dummy. */
+  keyboard?: boolean;
 }
 
 /** Builds the motion buttons inside the nav element and wires keyboard shortcuts 1-5. */
@@ -39,7 +41,7 @@ export function createPreviewUI(nav: HTMLElement, options: PreviewUIOptions): Pr
     buttons.set(motion.id, button);
   });
 
-  const onKeyDown = (event: KeyboardEvent): void => {
+  const onKeyDown = options.keyboard === false ? null : (event: KeyboardEvent): void => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
@@ -51,7 +53,7 @@ export function createPreviewUI(nav: HTMLElement, options: PreviewUIOptions): Pr
       options.onSelect(motion.id);
     }
   };
-  window.addEventListener('keydown', onKeyDown);
+  if (onKeyDown) window.addEventListener('keydown', onKeyDown);
 
   return {
     setActive(id: string): void {
@@ -62,7 +64,7 @@ export function createPreviewUI(nav: HTMLElement, options: PreviewUIOptions): Pr
       }
     },
     dispose(): void {
-      window.removeEventListener('keydown', onKeyDown);
+      if (onKeyDown) window.removeEventListener('keydown', onKeyDown);
       for (const button of buttons.values()) button.remove();
       buttons.clear();
     },

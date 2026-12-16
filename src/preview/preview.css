@@ -149,7 +149,9 @@ body {
   right: 0;
   bottom: clamp(16px, 3.6vh, 36px);
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   padding: 0 clamp(12px, 3vw, 24px);
   pointer-events: none;
 }
@@ -266,6 +268,39 @@ body {
 
 .motion[aria-pressed="true"] .motion__sub {
   color: rgba(255, 250, 242, 0.7);
+}
+
+/* Enemy row: slightly different tint so it reads as the opponent's moveset. */
+.enemies {
+  background: rgba(255, 240, 235, 0.6);
+}
+.enemies .motion[aria-pressed="true"] {
+  background: #8a4a3a;
+}
+
+/* Combo row: compact action buttons. */
+.combos {
+  padding: 5px;
+  gap: 3px;
+}
+.combos .motion {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 13px;
+}
+.combos .motion__label {
+  font-size: 12.5px;
+}
+.combos .motion__sub {
+  font-size: 8px;
+}
+.combos .combo {
+  background: rgba(38, 55, 97, 0.05);
+}
+.combos .combo:hover {
+  background: rgba(38, 55, 97, 0.1);
 }
 
 .fatal {
