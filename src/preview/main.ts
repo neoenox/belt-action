@@ -10,7 +10,8 @@ import { createRig } from '../character/rig';
 import type { VrmPlayer } from '../character/vrmPlayer';
 import { buildEnemy } from '../enemy/buildEnemy';
 import { ENEMY_MOTIONS } from '../enemy/enemyMotions';
-import { ENEMIES } from '../game/rules';
+import { ATTACKS, ENEMIES, STAGE, type AttackId } from '../game/rules';
+import { createHitFx, type HitKind } from './hitFx';
 import { createStage, type Stage } from './scene';
 import { createPreviewUI } from './ui';
 
@@ -65,7 +66,7 @@ const motionById = new Map<string, Motion>(ALL_MOTIONS.map((motion) => [motion.i
 /** When set, the preview is frozen at a specific moment of a motion (dev debug / stills). */
 let frozen: { id: string; time: number } | null = null;
 
-function selectMotion(id: string): void {
+function selectMotion(id: string, speed = 1): void {
   const motion = motionById.get(id);
   if (!motion) return;
   frozen = null;
@@ -95,10 +96,75 @@ function selectMotion(id: string): void {
   animator.play(id, {
     // getup starts lying down; snap straight to it instead of morphing from standing.
     blendDuration: id === 'getup' ? 0 : current ? 0.1 : 0,
+    speed,
     onComplete,
   });
   ui.setActive(id);
 }
+
+// ------------------------------------------------------------------ combo timings
+// Contact times and playback speeds come from the same rules the game uses,
+// so the viewer shows the real active windows instead of hand-tuned delays.
+type ComboName = 'punch' | 'kick' | 'high' | 'enemy-attack';
+type HitTarget = 'enemy' | 'player';
+
+interface Combo {
+  label: string;
+  sub: string;
+  player: string;
+  playerSpeed: number;
+  /** Seconds from combo start to contact (same clock as the game simulation). */
+  contact: number;
+  target: HitTarget;
+  reaction: string;
+  reactionSpeed: number;
+  /** Enemy distance in metres at contact. */
+  distance: number;
+  fx: HitKind;
+  knockback: number;
+  hitstop: number;
+}
+
+const HURT_SPEED = (REACTIONS.find((m) => m.id === 'hurt')?.duration ?? 0.42) / STAGE.hurtTime;
+
+function playerCombo(attackId: AttackId, label: string, sub: string): Combo {
+  const a = ATTACKS[attackId];
+  return {
+    label,
+    sub,
+    player: a.motion,
+    playerSpeed: a.speed,
+    // ATTACKS timings are already real seconds (clip time / speed) in the game.
+    contact: a.activeStart,
+    target: 'enemy',
+    reaction: a.knockdown ? 'down' : 'hurt',
+    reactionSpeed: a.knockdown ? 1 : HURT_SPEED,
+    distance: a.reach - 0.07,
+    fx: a.heavy ? 'heavy' : 'light',
+    knockback: a.knockback,
+    hitstop: a.hitstop,
+  };
+}
+
+const COMBOS: Record<ComboName, Combo> = {
+  punch: playerCombo('punch', 'パンチ被弾', 'JAB → HURT'),
+  kick: playerCombo('kick', '蹴り被弾', 'MAE-GERI → HURT'),
+  high: playerCombo('high', 'ハイキック', 'MAWASHI → DOWN'),
+  'enemy-attack': {
+    label: '敵の攻撃',
+    sub: 'ATTACK → HURT',
+    player: 'idle',
+    playerSpeed: 1,
+    contact: ENEMIES.grunt.attackActive,
+    target: 'player',
+    reaction: 'hurt',
+    reactionSpeed: HURT_SPEED,
+    distance: ENEMIES.grunt.attackReach - 0.08,
+    fx: 'enemy',
+    knockback: STAGE.playerKnockback,
+    hitstop: 0.06,
+  },
+};
 
 const ui = createPreviewUI(nav, { motions: ALL_MOTIONS, onSelect: selectMotion });
 
@@ -110,22 +176,16 @@ if (enemyNav) {
   enemyUi = createPreviewUI(enemyNav, { motions: ENEMY_MOTIONS, onSelect: (id) => enemyPlay(id), keyboard: false });
 }
 if (comboNav) {
-  const COMBO_LABELS: Record<string, { label: string; sub: string }> = {
-    punch: { label: 'パンチ被弾', sub: 'JAB → HURT' },
-    kick: { label: '蹴り被弾', sub: 'MAE-GERI → HURT' },
-    high: { label: 'ハイキック', sub: 'MAWASHI → DOWN' },
-    'enemy-attack': { label: '敵の攻撃', sub: 'ATTACK → HURT' },
-  };
-  for (const [name, meta] of Object.entries(COMBO_LABELS)) {
+  for (const [name, c] of Object.entries(COMBOS) as Array<[ComboName, Combo]>) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'motion combo';
     const label = document.createElement('span');
     label.className = 'motion__label';
-    label.textContent = meta.label;
+    label.textContent = c.label;
     const sub = document.createElement('span');
     sub.className = 'motion__sub';
-    sub.textContent = meta.sub;
+    sub.textContent = `${c.sub} · ${c.contact.toFixed(2)}s`;
     button.append(label, sub);
     button.addEventListener('click', () => combo(name));
     comboNav.append(button);
@@ -149,7 +209,7 @@ const enemyMotionById = new Map<string, Motion>(ENEMY_MOTIONS.map((m) => [m.id, 
 const enemyAnimator = new Animator(ENEMY_MOTIONS);
 let enemyFrozen: { id: string; time: number } | null = null;
 
-function enemyPlay(id: string, blendDuration = 0.1): void {
+function enemyPlay(id: string, blendDuration = 0.1, speed = 1): void {
   const motion = enemyMotionById.get(id);
   if (!motion) return;
   enemyFrozen = null;
@@ -162,7 +222,7 @@ function enemyPlay(id: string, blendDuration = 0.1): void {
     : id === 'down'
       ? () => enemyAnimator.play('getup', { blendDuration: 0, onComplete: toIdle })
       : toIdle;
-  enemyAnimator.play(id, { blendDuration, onComplete });
+  enemyAnimator.play(id, { blendDuration, speed, onComplete });
   enemyUi?.setActive(id);
 }
 
@@ -172,21 +232,48 @@ function schedule(delay: number, fn: () => void): void {
   scheduled.push({ at: elapsed + delay, fn });
 }
 
+// Hit feedback mirroring the game: spark, contact freeze and knockback.
+const hitFx = createHitFx(scene, camera);
+let hitstop = 0;
+let enemyBaseZ = 1.0;
+let enemyKnock = 0;
+let playerKnock = 0;
+let lastHit: { combo: ComboName; contact: number } | null = null;
+
 enemyPlay('idle', 0);
 
-/** Prebuilt fight combos: [player motion, enemy reaction delay, enemy motion]. */
-const COMBOS: Record<string, { player: string; enemy: Array<{ at: number; id: string }> }> = {
-  punch: { player: 'gyaku-zuki', enemy: [{ at: 0.24, id: 'hurt' }] },
-  kick: { player: 'mae-geri', enemy: [{ at: 0.34, id: 'hurt' }] },
-  high: { player: 'mawashi-geri', enemy: [{ at: 0.4, id: 'down' }] },
-  'enemy-attack': { player: 'idle', enemy: [{ at: 0, id: 'attack' }, { at: 0.62, id: 'hurt' }] },
-};
-function combo(name: string): void {
+/** Play a scripted exchange: an attack followed by the target's reaction at contact.
+ * `contactOffset` shifts the hit moment for side-by-side tuning (seconds). */
+function combo(name: ComboName, contactOffset = 0): void {
   const c = COMBOS[name];
   if (!c) return;
   scheduled.length = 0;
-  selectMotion(c.player);
-  for (const e of c.enemy) schedule(e.at, () => enemyPlay(e.id, e.id === 'hurt' ? 0.04 : 0.05));
+  hitstop = 0;
+  hitFx.reset();
+  enemyKnock = 0;
+  playerKnock = 0;
+  enemyBaseZ = c.distance;
+  enemyRig.root.position.z = c.distance;
+  lastHit = null;
+  enemyPlay('idle', 0);
+  selectMotion(c.player, c.playerSpeed);
+  schedule(c.contact + contactOffset, () => {
+    lastHit = { combo: name, contact: c.contact + contactOffset };
+    hitFx.spawn(
+      c.target === 'enemy' ? 0.06 : -0.06,
+      c.fx === 'heavy' ? 1.34 : 1.1,
+      c.target === 'enemy' ? c.distance * 0.55 : 0.12,
+      c.fx,
+    );
+    hitstop = c.hitstop;
+    if (c.target === 'enemy') {
+      enemyKnock = c.knockback;
+      enemyPlay(c.reaction, c.reaction === 'hurt' ? 0.04 : 0.05, c.reactionSpeed);
+    } else {
+      playerKnock = c.knockback;
+      selectMotion(c.reaction, c.reactionSpeed);
+    }
+  });
 }
 
 // ------------------------------------------------------------------ frame loop
@@ -203,50 +290,67 @@ function tick(delta: number): void {
     }
   }
 
-  const pose = frozen
-    ? sampleMotion(motionById.get(frozen.id) ?? ALL_MOTIONS[0]!, frozen.time)
-    : animator.update(delta);
+  // Knockback decays independently of animation time (and keeps running during hitstop).
+  const decay = Math.exp(-delta * 9);
+  enemyKnock *= decay;
+  playerKnock *= decay;
+  enemyRig.root.position.z = enemyBaseZ + enemyKnock;
+  rig.root.position.z = -playerKnock;
+  vrmPlayer?.group.position.copy(rig.root.position);
+  vrmPlayer?.group.rotation.copy(rig.root.rotation);
 
-  applyPose(rig, pose);
-  groundFeet(rig, 0, delta);
-  const exprId = frozen?.id ?? animator.currentMotion?.id;
-  const exprTime = frozen ? frozen.time : animator.currentTime;
-  const fistAmount = (() => {
-    const id = exprId;
-    if (id === 'hurt') return 0.75;
-    if (id === 'down') return 0.55;
-    if (id === 'walk' || id === 'idle') return 0.85;
-    if (id === 'getup') return exprTime < 0.48 ? 0 : 1;
-    return 1;
-  })();
-  const expressions = ((): Record<string, number> => {
-    switch (exprId) {
-      case 'gyaku-zuki':
-        return { angry: exprTime < 0.17 ? 0.3 : exprTime < 0.34 ? 0.7 : 0.45, aa: exprTime >= 0.22 && exprTime <= 0.34 ? 0.45 : 0 };
-      case 'mae-geri':
-        return { angry: exprTime < 0.2 ? 0.35 : 0.65, aa: exprTime >= 0.26 && exprTime <= 0.36 ? 0.4 : 0 };
-      case 'mawashi-geri':
-        return { angry: exprTime < 0.24 ? 0.35 : 0.75, aa: exprTime >= 0.34 && exprTime <= 0.48 ? 0.45 : 0 };
-      case 'hurt':
-        return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };
-      case 'down':
-        return { sad: 0.55, blink: Math.min(1, Math.max(0, (exprTime - 0.35) * 4)) };
-      case 'getup':
-        return { sad: Math.max(0, 0.45 - exprTime * 0.5), relaxed: Math.min(0.35, exprTime * 0.5), blink: exprTime < 0.2 ? 0.5 : 0 };
-      case 'walk':
-        return { relaxed: 0.25 };
-      default:
-        return { relaxed: 0.4 };
-    }
-  })();
-  vrmPlayer?.retarget(rig, pose, frozen ? 0 : delta, fistAmount, expressions);
+  const stopped = hitstop > 0;
+  if (stopped) {
+    // Contact freeze: hold both poses exactly as they are during the hit window.
+    hitstop = Math.max(0, hitstop - delta);
+  } else {
+    hitFx.update(delta);
 
-  // Enemy dummy: same sample -> applyPose -> groundFeet pipeline as the game.
-  const enemyPose = enemyFrozen
-    ? sampleMotion(enemyMotionById.get(enemyFrozen.id) ?? ENEMY_MOTIONS[0]!, enemyFrozen.time)
-    : enemyAnimator.update(delta);
-  applyPose(enemyRig, enemyPose);
-  groundFeet(enemyRig, 0, delta);
+    const pose = frozen
+      ? sampleMotion(motionById.get(frozen.id) ?? ALL_MOTIONS[0]!, frozen.time)
+      : animator.update(delta);
+
+    applyPose(rig, pose);
+    groundFeet(rig, 0, delta);
+    const exprId = frozen?.id ?? animator.currentMotion?.id;
+    const exprTime = frozen ? frozen.time : animator.currentTime;
+    const fistAmount = (() => {
+      const id = exprId;
+      if (id === 'hurt') return 0.75;
+      if (id === 'down') return 0.55;
+      if (id === 'walk' || id === 'idle') return 0.85;
+      if (id === 'getup') return exprTime < 0.48 ? 0 : 1;
+      return 1;
+    })();
+    const expressions = ((): Record<string, number> => {
+      switch (exprId) {
+        case 'gyaku-zuki':
+          return { angry: exprTime < 0.17 ? 0.3 : exprTime < 0.34 ? 0.7 : 0.45, aa: exprTime >= 0.22 && exprTime <= 0.34 ? 0.45 : 0 };
+        case 'mae-geri':
+          return { angry: exprTime < 0.2 ? 0.35 : 0.65, aa: exprTime >= 0.26 && exprTime <= 0.36 ? 0.4 : 0 };
+        case 'mawashi-geri':
+          return { angry: exprTime < 0.24 ? 0.35 : 0.75, aa: exprTime >= 0.34 && exprTime <= 0.48 ? 0.45 : 0 };
+        case 'hurt':
+          return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };
+        case 'down':
+          return { sad: 0.55, blink: Math.min(1, Math.max(0, (exprTime - 0.35) * 4)) };
+        case 'getup':
+          return { sad: Math.max(0, 0.45 - exprTime * 0.5), relaxed: Math.min(0.35, exprTime * 0.5), blink: exprTime < 0.2 ? 0.5 : 0 };
+        case 'walk':
+          return { relaxed: 0.25 };
+        default:
+          return { relaxed: 0.4 };
+      }
+    })();
+    vrmPlayer?.retarget(rig, pose, frozen ? 0 : delta, fistAmount, expressions);
+
+    // Enemy dummy: same sample -> applyPose -> groundFeet pipeline as the game.
+    const enemyPose = enemyFrozen
+      ? sampleMotion(enemyMotionById.get(enemyFrozen.id) ?? ENEMY_MOTIONS[0]!, enemyFrozen.time)
+      : enemyAnimator.update(delta);
+    applyPose(enemyRig, enemyPose);
+    groundFeet(enemyRig, 0, delta);
+  }
 
   controls.update();
   renderer.render(scene, camera);
@@ -293,9 +397,19 @@ if (import.meta.env.DEV) {
       enemyFrozen = null;
       enemyAnimator.play('idle', { blendDuration: 0 });
     },
-    /** Run a scripted fight combo (punch / kick / high / enemy-attack). */
-    combo(name: keyof typeof COMBOS): void {
-      combo(name);
+    /** Run a scripted fight combo (punch / kick / high / enemy-attack).
+     * Optional second argument shifts the contact by that many seconds. */
+    combo(name: ComboName, contactOffset = 0): void {
+      combo(name, contactOffset);
+    },
+    /** Contact timings and distances derived from the game rules. */
+    get timings(): Record<ComboName, Combo> {
+      return COMBOS;
+    },
+    /** Set the enemy's resting distance in metres (also the spark position). */
+    distance(z: number): void {
+      enemyBaseZ = z;
+      enemyRig.root.position.z = z + enemyKnock;
     },
     /** Advance playback deterministically (seconds), independent of requestAnimationFrame. */
     advance(seconds: number, step = 1 / 60): void {
@@ -315,6 +429,9 @@ if (import.meta.env.DEV) {
         frozen: frozen ? { ...frozen } : null,
         activeButton: nav.querySelector('.motion[aria-pressed="true"]')?.getAttribute('data-motion') ?? null,
         enemy: enemyAnimator.currentMotion?.id ?? null,
+        hitstop: Number(hitstop.toFixed(3)),
+        distance: Number(enemyBaseZ.toFixed(3)),
+        lastHit: lastHit ? { ...lastHit } : null,
         vrm: vrmStatus,
         cameraPos: camera.position.toArray().map((n) => Number(n.toFixed(3))),
         cameraTarget: controls.target.toArray().map((n) => Number(n.toFixed(3))),

@@ -93,6 +93,28 @@ npm run build
 npm run preview
 ```
 
+## ビューワーでの当たり確認
+
+`viewer.html` の上段「コンボ」から、正拳／前蹴り／回し蹴り／敵の攻撃を再生できます。
+コンボの当たり時刻・間合い・再生速度は `src/game/rules.ts` から導出しているため、
+ゲーム本体と同じタイミングで判定・リアクションが入ります。
+
+- 当たり時刻: プレイヤー技は `activeStart`（= クリップ時刻 / 再生速度）、敵の攻撃は `attackActive`
+- 再生速度: 技ごとの `speed`（正拳 1.7 / 前蹴り 1.45 / 回し蹴り 1.22）
+- 当たり演出: 火花（通常／大技／被弾）、ヒットストップ、ノックバック
+- コンボボタンの副題に当たり時刻（秒）を表示
+
+dev ビルドでは `window.__playerPreview` から微調整できます。
+
+```js
+__playerPreview.timings            // 各コンボの当たり時刻・間合い・速度
+__playerPreview.combo('kick')      // ゲームと同じタイミングで再生
+__playerPreview.combo('kick', 0.05) // 当たりを 0.05 秒後ろにずらして比較
+__playerPreview.advance(1 / 60)    // 1 フレームずつ進めて当たり瞬間を止める
+__playerPreview.state              // lastHit / hitstop / distance / 現在のモーション
+__playerPreview.distance(0.9)      // 敵との距離を変更
+```
+
 ## 開発用デバッグフック（dev ビルドのみ）
 
 - ビューア: `window.__playerPreview`（freeze / advance / play / camera / state）
