@@ -50,8 +50,6 @@ const REST_POSITIONS: Record<JointName, readonly [number, number, number]> = {
 export interface Rig {
   root: THREE.Group;
   joints: Record<JointName, THREE.Object3D>;
-  /** Three-segment ponytail chain under the head (for secondary sway). */
-  pony: [THREE.Object3D, THREE.Object3D, THREE.Object3D];
 }
 
 export function createRig(): Rig {
@@ -71,19 +69,5 @@ export function createRig(): Rig {
     joints[name].position.set(rest[0], rest[1], rest[2]);
     parent.add(joints[name]);
   }
-
-  const pony1 = new THREE.Object3D();
-  pony1.name = 'pony1';
-  pony1.position.set(0, 0.196, -0.124);
-  const pony2 = new THREE.Object3D();
-  pony2.name = 'pony2';
-  pony2.position.set(0, -0.14, 0);
-  const pony3 = new THREE.Object3D();
-  pony3.name = 'pony3';
-  pony3.position.set(0, -0.15, 0);
-  pony1.add(pony2);
-  pony2.add(pony3);
-  joints.head.add(pony1);
-
-  return { root, joints, pony: [pony1, pony2, pony3] };
+  return { root, joints };
 }

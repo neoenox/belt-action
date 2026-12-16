@@ -4,7 +4,6 @@ import { createHud } from './game/hud';
 import { createInput } from './game/input';
 import { createGame, drainEvents, startGame, stepGame, type InputState } from './game/sim';
 import { createGameView, type GameView } from './game/view';
-import { requestModel } from './character/modelSource';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage');
 if (!canvas) throw new Error('Game canvas (#stage) was not found');
@@ -26,25 +25,15 @@ try {
   throw error;
 }
 
-// Local VRM model (author-owned, personal use, gitignored). Used automatically when
-// public/models/aaa.vrm exists; ?model=builtin forces the procedural character, ?model=vrm forces the VRM.
-const modelRequest = requestModel();
-if (modelRequest !== 'builtin') {
-  // Keep the built-in character hidden until we know whether the VRM is available.
-  view.setPlayerModelLoading(true);
-  import('./character/vrmPlayer')
-    .then((mod) => mod.loadVrmPlayer('/models/aaa.vrm'))
-    .then((player) => view.setPlayerModel(player))
-    .catch((error) => {
-      view.setPlayerModelLoading(false);
-      if (modelRequest === 'vrm') {
-        console.error('Failed to load VRM model', error);
-        showFatalError('VRMモデルの読み込みに失敗しました（public/models/aaa.vrm を確認してください）。');
-      } else {
-        console.info('VRM model not found; using the built-in character.', error);
-      }
-    });
-}
+// Local VRM model (author-owned, personal use, gitignored) is the only player model.
+// The built-in procedural character was removed; a missing VRM is a fatal error.
+import('./character/vrmPlayer')
+  .then((mod) => mod.loadVrmPlayer('/models/aaa.vrm'))
+  .then((player) => view.setPlayerModel(player))
+  .catch((error) => {
+    console.error('Failed to load VRM model', error);
+    showFatalError('VRMモデルの読み込みに失敗しました（public/models/aaa.vrm を確認してください）。');
+  });
 
 const state = createGame();
 const input = createInput(window);

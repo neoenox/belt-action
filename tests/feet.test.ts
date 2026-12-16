@@ -2,15 +2,20 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { sampleMotion } from '../src/character/animation';
 import { applyPose } from '../src/character/applyPose';
-import { buildPlayer } from '../src/character/buildPlayer';
-import { createMaterials } from '../src/character/materials';
 import { MOTIONS } from '../src/character/motions';
 import { createRig } from '../src/character/rig';
 
-// Geometry-only check (no WebGL needed): build the rig once and measure the
-// true lowest vertex of each foot (foot mesh + outline) for sampled poses.
+// Geometry-only check (no WebGL needed): attach a synthetic foot matching the
+// former built-in foot's sole envelope (capsule bottom at -0.071m below the foot
+// joint) and measure its true lowest vertex for sampled poses. The player model
+// itself is now VRM-only, so pose grounding is verified against the rig.
 const rig = createRig();
-buildPlayer(rig, createMaterials());
+const footGeometry = new THREE.CapsuleGeometry(0.041, 0.092, 4, 10);
+footGeometry.rotateX(Math.PI / 2);
+footGeometry.translate(0, -0.03, 0.068);
+for (const foot of [rig.joints.footL, rig.joints.footR]) {
+  foot.add(new THREE.Mesh(footGeometry.clone()));
+}
 const vertex = new THREE.Vector3();
 
 function lowestVertexY(object: THREE.Object3D): number {
@@ -27,9 +32,8 @@ function lowestVertexY(object: THREE.Object3D): number {
   });
   return min;
 }
-
-function lowestFootY(pose: Parameters<typeof applyPose>[1], time: number): { left: number; right: number } {
-  applyPose(rig, pose, { time, sway: 0 });
+function lowestFootY(pose: Parameters<typeof applyPose>[1]): { left: number; right: number } {
+  applyPose(rig, pose);
   rig.root.updateMatrixWorld(true);
   return { left: lowestVertexY(rig.joints.footL), right: lowestVertexY(rig.joints.footR) };
 }
@@ -44,7 +48,7 @@ describe('ground contact', () => {
       const samples = 240;
       for (let i = 0; i < samples; i++) {
         const time = (i / samples) * motion.duration;
-        const { left, right } = lowestFootY(sampleMotion(motion, time), time);
+        const { left, right } = lowestFootY(sampleMotion(motion, time));
         const lowest = Math.min(left, right);
         if (-lowest > worstSink) {
           worstSink = -lowest;

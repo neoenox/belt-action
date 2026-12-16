@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { Animator, type Motion } from '../character/animation';
 import { applyPose } from '../character/applyPose';
-import { buildPlayer } from '../character/buildPlayer';
 import { createMaterials, type PlayerMaterials } from '../character/materials';
 import { MOTIONS, WALK_GROUND_SPEED } from '../character/motions';
+import type { Pose } from '../character/poses';
 import { REACTIONS } from '../character/reactions';
 import { createRig, type Rig } from '../character/rig';
 import { buildEnemy } from '../enemy/buildEnemy';
@@ -12,15 +12,19 @@ import { ENEMIES, STAGE, type EnemyKind } from './rules';
 import type { EnemyState, GameEvent, GameState } from './sim';
 import { createGameStage, type GameStage } from './stage';
 
+/** The VRM player model driven from the invisible pose rig. */
+export interface PlayerModel {
+  group: THREE.Group;
+  retarget(rig: Rig, pose: Pose, dt: number, fistAmount?: number): void;
+}
+
 export interface GameView {
   /** Starts the render loop calling onFrame once per animation frame. */
   start(onFrame: () => void): void;
   update(state: GameState, dt: number, events: GameEvent[]): void;
   render(): void;
-  /** Swap the visible player model (e.g. a retargeted VRM). Null restores the built-in character. */
-  setPlayerModel(model: { group: THREE.Group; retarget(rig: Rig, pose: import('../character/poses').Pose, dt: number, fistAmount?: number): void } | null): void;
-  /** Hide the built-in character while an external model (VRM) is loading, so it never flashes. */
-  setPlayerModelLoading(loading: boolean): void;
+  /** Attach the VRM player model (replaces any previously attached model). */
+  setPlayerModel(model: PlayerModel): void;
   /** Called when a new run starts: clears transient actors and snaps the camera. */
   reset(): void;
   resize(): void;
@@ -129,12 +133,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   scene.add(fill);
 
   // ------------------------------------------------------------------ player
-  const playerMats = createMaterials();
+  // Invisible pose rig: motions are applied to it and retargeted onto the VRM.
   const playerRig = createRig();
-  buildPlayer(playerRig, playerMats);
   playerRig.root.rotation.y = Math.PI / 2;
   playerRig.root.position.set(STAGE.startX, 0, PLAYER_Z);
-  scene.add(playerRig.root);
   const player: PlayerActor = {
     root: playerRig.root,
     rig: playerRig,
@@ -142,11 +144,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     key: '',
     time: 0,
   };
-  let playerModel: { group: THREE.Group; retarget(rig: Rig, pose: import('../character/poses').Pose, dt: number, fistAmount?: number): void } | null = null;
-  let playerModelLoading = false;
-  const syncPlayerVisibility = (): void => {
-    playerRig.root.visible = !playerModel && !playerModelLoading;
-  };
+  let playerModel: PlayerModel | null = null;
 
   // ------------------------------------------------------------------ enemies, bars, sparks
   const enemies = new Map<number, EnemyActor>();
@@ -333,13 +331,13 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     }
     player.time += dt;
     const pose = player.animator.update(dt);
-    applyPose(player.rig, pose, { time: player.time });
+    applyPose(player.rig, pose);
     player.root.position.set(p.x, 0, PLAYER_Z);
     player.root.rotation.y = p.facing === 1 ? Math.PI / 2 : -Math.PI / 2;
     if (playerModel) {
       playerModel.group.position.copy(player.root.position);
       playerModel.group.rotation.copy(player.root.rotation);
-      playerModel.retarget(player.rig, pose, dt, p.action === 'hurt' ? 0.75 : p.action === 'down' ? 0.55 : 1);
+      playerModel.retarget(player.rig, pose, dt, p.action === 'hurt' ? 0.75 : p.action === 'down' ? 0.55 : p.action === 'walk' ? 0.3 : p.action === 'idle' ? 0.9 : 1);
     }
   }
 
@@ -381,7 +379,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     }
     actor.time += dt;
     const pose = actor.animator.update(dt);
-    applyPose(actor.rig, pose, { time: actor.time, sway: 0 });
+    applyPose(actor.rig, pose);
     actor.root.position.set(enemy.x, 0, actor.zOffset);
     actor.root.rotation.y = enemy.facing === 1 ? Math.PI / 2 : -Math.PI / 2;
 
@@ -517,12 +515,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     setPlayerModel(model): void {
       if (playerModel) playerModel.group.removeFromParent();
       playerModel = model;
-      if (playerModel) scene.add(playerModel.group);
-      syncPlayerVisibility();
-    },
-    setPlayerModelLoading(loading): void {
-      playerModelLoading = loading;
-      syncPlayerVisibility();
+      scene.add(playerModel.group);
     },
     start(onFrame: () => void): void {
       renderer.setAnimationLoop(onFrame);

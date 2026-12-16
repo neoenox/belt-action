@@ -98,8 +98,8 @@ const WALK_LIFT_L = v(
     chest: d(11, -4, -3),
     neck: d(-5, 4, 0),
     head: d(-8, 4, 0),
-    legL: d(-46, 0, 10),
-    shinL: d(64, 0, 0),
+    legL: d(-34, 0, 10),
+    shinL: d(50, 0, 0),
     footL: d(-6, 0, 0),
     legR: d(0, 0, -8),
     shinR: d(8, 0, 0),
@@ -109,7 +109,7 @@ const WALK_LIFT_L = v(
     armL: d(-34, 0, 18),
     forearmL: d(-82, 0, 0),
   },
-  [0, -0.012, 0],
+  [-0.025, -0.012, 0],
 );
 
 const WALK_LIFT_R = v(
@@ -119,8 +119,8 @@ const WALK_LIFT_R = v(
     chest: d(11, 4, 3),
     neck: d(-5, -4, 0),
     head: d(-8, -4, 0),
-    legR: d(-46, 0, -10),
-    shinR: d(64, 0, 0),
+    legR: d(-34, 0, -10),
+    shinR: d(50, 0, 0),
     footR: d(-6, 0, 0),
     legL: d(0, 0, 8),
     shinL: d(8, 0, 0),
@@ -130,7 +130,7 @@ const WALK_LIFT_R = v(
     armL: d(-24, 0, 18),
     forearmL: d(-72, 0, 0),
   },
-  [0, -0.012, 0],
+  [0.025, -0.012, 0],
 );
 
 const WALK_CONTACT_A = v(
@@ -191,7 +191,7 @@ const ATTACK_WINDUP = v(
     shinR: d(20, 0, 0),
     footR: d(-17, 0, 0),
   },
-  [0, -0.055, -0.02],
+  [-0.03, -0.055, -0.02],
 );
 
 const ATTACK_STRIKE = v(
@@ -212,8 +212,20 @@ const ATTACK_STRIKE = v(
     shinR: d(8, 0, 0),
     footR: d(2, 0, 0),
   },
-  [0, -0.055, 0.055],
+  [0.035, -0.055, 0.06],
 );
+
+// Follow-through: the punch drives a touch further before settling.
+const ATTACK_FOLLOW: Pose = {
+  joints: {
+    ...ATTACK_STRIKE.joints,
+    hips: d(0, 28, 0),
+    chest: d(11, 19, 0),
+    armR: d(-90, 0, -58),
+    forearmR: d(-3, 0, 0),
+  },
+  hipsPos: [0.048, -0.058, 0.075],
+};
 
 const ATTACK_HOLD: Pose = {
   joints: {
@@ -221,7 +233,7 @@ const ATTACK_HOLD: Pose = {
     chest: d(11, 19, 0),
     armR: d(-88, 0, -56),
   },
-  hipsPos: [0, -0.058, 0.065],
+  hipsPos: [0.046, -0.058, 0.072],
 };
 
 const ENEMY_ATTACK: Motion = {
@@ -234,7 +246,8 @@ const ENEMY_ATTACK: Motion = {
     k(0, BASE, 'easeInOutSine'),
     k(0.2, ATTACK_WINDUP, 'easeInOutSine'),
     k(0.34, ATTACK_STRIKE, 'easeInOutSine'),
-    k(0.46, ATTACK_HOLD, 'easeInOutSine'),
+    k(0.41, ATTACK_FOLLOW, 'easeInOutSine'),
+    k(0.48, ATTACK_HOLD, 'easeInOutSine'),
     k(0.72, BASE),
   ],
 };
