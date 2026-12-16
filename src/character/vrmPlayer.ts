@@ -155,6 +155,7 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
   }
 
   const tmpQ = new THREE.Quaternion();
+  const armCalib = new Map<string, THREE.Quaternion>();
   for (const [jointName, boneName] of MAPPING) {
     const node = vrm.humanoid.getNormalizedBoneNode(boneName);
     if (!node) continue;
@@ -183,22 +184,21 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
       vrmDir = new THREE.Vector3(0, 1, 0).applyQuaternion(tmpQ).normalize();
     }
 
-    // Arm calibration must rotate about the forward (+Z) axis so the T-pose
-    // arms lower to the sides without twisting the forward direction sideways
-    // (a shortest-arc rotation would send punches/kicks sideways).
+    // Arm calibration lowers the T-pose arms to the sides. It is computed once
+    // from the upper arm (the first bone of each arm) and reused for the lower
+    // arm and hand so the whole arm chain shares the same reference frame.
     const ourN = ourDir.clone().normalize();
-    const calib = new THREE.Quaternion();
-    const isArmBone =
-      boneName === 'rightUpperArm' || boneName === 'rightLowerArm' || boneName === 'leftUpperArm' || boneName === 'leftLowerArm';
-    if (isArmBone) {
-      // Normalized space front is -X (arms rest along +/-Z). Rotate about the
-      // front axis so T-pose arms lower without twisting forward sideways.
+    const side = boneName.startsWith('right') ? 'right' : boneName.startsWith('left') ? 'left' : null;
+    const isArmBone = side !== null && (boneName.endsWith('UpperArm') || boneName.endsWith('LowerArm') || boneName.endsWith('Hand'));
+    let calib = side ? armCalib.get(side) : undefined;
+    if (isArmBone && !calib) {
       const axis = new THREE.Vector3(-1, 0, 0);
       const cross = new THREE.Vector3().crossVectors(vrmDir, ourN);
       const angle = Math.atan2(axis.dot(cross), vrmDir.dot(ourN));
-      calib.setFromAxisAngle(axis, angle);
+      calib = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+      if (side) armCalib.set(side, calib);
     }
-    refWorld.set(boneName, calib.multiply(restWorld));
+    refWorld.set(boneName, isArmBone && calib ? calib.clone().multiply(restWorld) : restWorld.clone());
   }
 
   // Finger bones (normalized), with their rest local rotations.
@@ -249,17 +249,16 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
     return result;
   };
   const refLocal = new Map<string, THREE.Quaternion>();
-  const basisB = new Map<string, THREE.Quaternion>();
-  const basisBInv = new Map<string, THREE.Quaternion>();
+  const parentRefWorld = new Map<string, THREE.Quaternion>();
+  const parentRefWorldInv = new Map<string, THREE.Quaternion>();
   for (const [, boneName] of MAPPING) {
     const node = nodes.get(boneName);
     const ref = refWorld.get(boneName);
-    const rest = restWorldMap.get(boneName);
-    if (!node || !ref || !rest || !node.parent) continue;
+    if (!node || !ref || !node.parent) continue;
     const parentRef = refWorldOf(node.parent);
     refLocal.set(boneName, parentRef.clone().invert().multiply(ref));
-    basisB.set(boneName, rest.clone().invert());
-    basisBInv.set(boneName, rest.clone());
+    parentRefWorld.set(boneName, parentRef.clone());
+    parentRefWorldInv.set(boneName, parentRef.clone().invert());
   }
 
   const qDelta = new THREE.Quaternion();
@@ -274,18 +273,18 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
     rawBones: rawNodes,
     restWorld: restWorldMap,
     retarget(rig: Rig, pose: Pose, dt: number, fistAmount = 1): void {
-      // Per-bone local transfer: q_new = q_ref_local * (B * delta_local * B^-1),
-      // where delta_local is the built-in joint's local rotation (identity at rest)
-      // and B maps built-in local axes onto normalized local axes for this bone.
+      // Per-bone local transfer. The normalized bone's world orientation becomes
+      // Q_our_world_joint * refWorld_bone, so the delta is conjugated by the
+      // parent's reference world frame: q_local = (P^-1 * L * P) * q_ref_local.
       for (const [jointName, boneName] of MAPPING) {
         const node = nodes.get(boneName);
         const qRef = refLocal.get(boneName);
-        const b = basisB.get(boneName);
-        const bInv = basisBInv.get(boneName);
+        const pRef = parentRefWorld.get(boneName);
+        const pRefInv = parentRefWorldInv.get(boneName);
         const joint = rig.joints[jointName as keyof Rig['joints']];
-        if (!node || !qRef || !b || !bInv || !joint) continue;
-        qDelta.copy(b).multiply(joint.quaternion).multiply(bInv);
-        node.quaternion.copy(qRef).multiply(qDelta);
+        if (!node || !qRef || !pRef || !pRefInv || !joint) continue;
+        qDelta.copy(pRefInv).multiply(joint.quaternion).multiply(pRef);
+        node.quaternion.copy(qDelta).multiply(qRef);
       }
       // Curl fingers into a fist. Flexion axis in normalized finger-local
       // space is -Z for the fingers; the thumb opposes about +Y instead.
@@ -300,12 +299,12 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
       }
       if (hipsNode) {
         const offset = pose.hipsPos ?? [0, 0, 0];
-        // Our axes (front +Z, left +X) -> normalized axes (front -X, left +Z):
-        // (x, y, z) -> (-z, y, x).
+        // Normalized hips positions land rotated -90deg about Y in the rendered
+        // frame, so our offset (left +X, up +Y, front +Z) maps to (z, y, -x).
         hipsNode.position.set(
-          hipsRestPos.x - offset[2] / scale,
+          hipsRestPos.x + offset[2] / scale,
           hipsRestPos.y + offset[1] / scale,
-          hipsRestPos.z + offset[0] / scale,
+          hipsRestPos.z - offset[0] / scale,
         );
       }
       vrm.update(Math.max(0, dt));
