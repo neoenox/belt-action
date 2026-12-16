@@ -114,6 +114,18 @@ const IDLE_INHALE = stance([-0.016, -0.054, -0.008], {
   forearmR: d(-84, 0, 6),
 });
 
+// Exhale: the chest drops, shoulders settle and the stance sinks a touch.
+const IDLE_EXHALE = stance([-0.004, -0.07, -0.002], {
+  spine: d(3.5, -6, 0.5),
+  chest: d(6, -8, 0.8),
+  neck: d(2.5, 10, -0.3),
+  head: d(-1.5, 17, -0.5),
+  armL: d(-21, 8, 8),
+  forearmL: d(-96, 0, 4),
+  armR: d(19, -4, -8),
+  forearmR: d(-92, 0, 6),
+});
+
 const IDLE_SHIFT = stance([0.02, -0.064, 0.012], {
   spine: d(3.5, -6, -1),
   chest: d(5.5, -8, -1.5),
@@ -135,7 +147,9 @@ const IDLE: Motion = {
     k(0, GUARD, 'easeInOutSine'),
     k(0.8, IDLE_INHALE, 'easeInOutSine'),
     k(1.6, GUARD, 'easeInOutSine'),
+    k(2.0, IDLE_EXHALE, 'easeInOutSine'),
     k(2.4, IDLE_SHIFT, 'easeInOutSine'),
+    k(2.8, GUARD, 'easeInOutSine'),
     k(3.2, GUARD),
   ],
 };
@@ -145,12 +159,12 @@ const IDLE: Motion = {
 // The pelvis shifts over the supporting foot (and the torso leans with it), the
 // planted foot moves back at a constant speed (no skid), arms swing compactly
 // and lag slightly behind the legs.
-const WALK_CONTACT_L = stance([0.012, -0.048, 0], {
-  hips: d(0, -3, 0),
-  spine: d(2, 2, 0),
-  chest: d(3, 3.5, 0),
-  neck: d(1, -1, 0),
-  head: d(-3, -1.5, 0.5),
+const WALK_CONTACT_L = stance([0.012, -0.05, 0], {
+  hips: d(0, -5, -2),
+  spine: d(2, 3.5, 1),
+  chest: d(3, 5, 1.5),
+  neck: d(1, -2, -1),
+  head: d(-3, -2.5, 0),
   armL: d(12, 4, 8),
   forearmL: d(-32, 0, 0),
   armR: d(-20, -2, -9),
@@ -165,9 +179,9 @@ const WALK_CONTACT_L = stance([0.012, -0.048, 0], {
 
 // Heel lowers onto the floor; weight starts moving over the lead leg.
 const WALK_DOWN_L = stance([0.032, -0.046, 0.001], {
-  hips: d(0, -2, 0),
-  spine: d(2, 1.3, -0.8),
-  chest: d(3, 2.4, -1),
+  hips: d(0, -3, -2.2),
+  spine: d(2, 2.2, 1.2),
+  chest: d(3, 3.7, 1.8),
   neck: d(1, -0.7, 0.4),
   head: d(-3, -1, 0.3),
   armL: d(11, 4, 8),
@@ -184,9 +198,9 @@ const WALK_DOWN_L = stance([0.032, -0.046, 0.001], {
 
 // Weight is fully over the left leg; the lead knee flexes a little.
 const WALK_LOAD_L = stance([0.044, -0.05, 0.002], {
-  hips: d(0, -1, 0),
-  spine: d(2, 0.6, -1.4),
-  chest: d(3, 1.2, -1.8),
+  hips: d(0, -2, -2.5),
+  spine: d(2, 1, 1.4),
+  chest: d(3, 1.7, 2),
   neck: d(1, -0.3, 0.7),
   head: d(-3, -0.5, 0.2),
   armL: d(8, 4, 8),
@@ -202,11 +216,11 @@ const WALK_LOAD_L = stance([0.044, -0.05, 0.002], {
 });
 
 // Mid-stance over the left foot: the pelvis is highest and stays over the foot.
-const WALK_PASS_L = stance([0.046, -0.028, 0.004], {
-  hips: d(0, 0, 0),
-  spine: d(2, 0, -1.5),
-  chest: d(3, 0, -2),
-  neck: d(1, 0, 0.8),
+const WALK_PASS_L = stance([0.046, -0.024, 0.004], {
+  hips: d(0, 0, -2.5),
+  spine: d(2, 0, 1.5),
+  chest: d(3, 0, 2),
+  neck: d(1, 0, -0.8),
   head: d(-3, 0, 0),
   armL: d(-2, 4, 8),
   forearmL: d(-46, 0, 0),
@@ -222,9 +236,9 @@ const WALK_PASS_L = stance([0.046, -0.028, 0.004], {
 
 // The left heel peels off behind while the right leg reaches forward.
 const WALK_REACH_L = stance([0.034, -0.045, 0.002], {
-  hips: d(0, 1.5, 0),
-  spine: d(2, -1, -0.6),
-  chest: d(3, -1.7, -0.8),
+  hips: d(0, 2, -1.2),
+  spine: d(2, -1.7, 0.6),
+  chest: d(3, -2.9, 0.9),
   neck: d(1, 0.5, 0.3),
   head: d(-3, 0.7, -0.2),
   armL: d(-13, 3, 8),
@@ -239,12 +253,12 @@ const WALK_REACH_L = stance([0.034, -0.045, 0.002], {
   footR: d(-10, 0, 0),
 });
 
-const WALK_CONTACT_R = stance([-0.012, -0.048, 0], {
-  hips: d(0, 3, 0),
-  spine: d(2, -2, 0),
-  chest: d(3, -3.5, 0),
-  neck: d(1, 1, 0),
-  head: d(-3, 1.5, -0.5),
+const WALK_CONTACT_R = stance([-0.012, -0.05, 0], {
+  hips: d(0, 5, 2),
+  spine: d(2, -3.5, -1),
+  chest: d(3, -5, -1.5),
+  neck: d(1, 2, 1),
+  head: d(-3, 2.5, 0),
   armL: d(-20, 2, 9),
   forearmL: d(-58, 0, -4),
   armR: d(12, -4, -8),
@@ -258,9 +272,9 @@ const WALK_CONTACT_R = stance([-0.012, -0.048, 0], {
 });
 
 const WALK_DOWN_R = stance([-0.032, -0.046, 0.001], {
-  hips: d(0, 2, 0),
-  spine: d(2, -1.3, 0.8),
-  chest: d(3, -2.4, 1),
+  hips: d(0, 3, 2.2),
+  spine: d(2, -2.2, -1.2),
+  chest: d(3, -3.7, -1.8),
   neck: d(1, 0.7, -0.4),
   head: d(-3, 1, -0.3),
   armL: d(-18, 2, 9),
@@ -276,9 +290,9 @@ const WALK_DOWN_R = stance([-0.032, -0.046, 0.001], {
 });
 
 const WALK_LOAD_R = stance([-0.044, -0.05, 0.002], {
-  hips: d(0, 1, 0),
-  spine: d(2, -0.6, 1.4),
-  chest: d(3, -1.2, 1.8),
+  hips: d(0, 2, 2.5),
+  spine: d(2, -1, -1.4),
+  chest: d(3, -1.7, -2),
   neck: d(1, 0.3, -0.7),
   head: d(-3, 0.5, -0.2),
   armL: d(-14, 2, 9),
@@ -293,11 +307,11 @@ const WALK_LOAD_R = stance([-0.044, -0.05, 0.002], {
   footR: d(-14, 0, 0),
 });
 
-const WALK_PASS_R = stance([-0.046, -0.028, 0.004], {
-  hips: d(0, 0, 0),
-  spine: d(2, 0, 1.5),
-  chest: d(3, 0, 2),
-  neck: d(1, 0, -0.8),
+const WALK_PASS_R = stance([-0.046, -0.024, 0.004], {
+  hips: d(0, 0, 2.5),
+  spine: d(2, 0, -1.5),
+  chest: d(3, 0, -2),
+  neck: d(1, 0, 0.8),
   head: d(-3, 0, 0),
   armL: d(-2, 2, 9),
   forearmL: d(-45, 0, -4),
@@ -312,9 +326,9 @@ const WALK_PASS_R = stance([-0.046, -0.028, 0.004], {
 });
 
 const WALK_REACH_R = stance([-0.034, -0.045, 0.002], {
-  hips: d(0, -1.5, 0),
-  spine: d(2, 1, 0.6),
-  chest: d(3, 1.7, 0.8),
+  hips: d(0, -2, 1.2),
+  spine: d(2, 1.7, -0.6),
+  chest: d(3, 2.9, -0.9),
   neck: d(1, -0.5, -0.3),
   head: d(-3, -0.7, 0.2),
   armL: d(7, 3, 9),
@@ -415,9 +429,10 @@ const PUNCH_IMPACT = stance(
     head: d(-3, -26, 0),
     armR: d(-86, 2, -36),
     forearmR: d(-4, 0, 0),
-    handR: d(0, 0, 0),
-    armL: d(18, 4, 10),
-    forearmL: d(-102, 0, 4),
+    handR: d(0, -35, 0),
+    armL: d(26, 4, 8),
+    forearmL: d(-88, 0, 4),
+    legL: d(-26, 18, 5),
     legR: d(34, 0, -8),
     shinR: d(6, 0, 0),
     footR: d(8, 0, 0),
@@ -436,8 +451,10 @@ const PUNCH_FOLLOW = stance(
     head: d(-3, -28, 0),
     armR: d(-90, 2, -37),
     forearmR: d(-1, 0, 0),
-    armL: d(21, 4, 10),
-    forearmL: d(-105, 0, 4),
+    handR: d(0, -40, 0),
+    armL: d(29, 4, 8),
+    forearmL: d(-85, 0, 4),
+    legL: d(-27, 22, 5),
     legR: d(35, 0, -8),
     shinR: d(5, 0, 0),
     footR: d(9, 0, 0),
@@ -573,7 +590,7 @@ const FRONT_LIFT = stance(
 );
 
 const FRONT_CHAMBER = stance(
-  [0.056, -0.005, -0.012],
+  [0.056, 0.045, -0.012],
   {
     hips: d(0, 6, 0),
     spine: d(-3, -2, -2),
@@ -587,12 +604,13 @@ const FRONT_CHAMBER = stance(
     legR: d(-82, 0, -4),
     shinR: d(108, 0, 0),
     footR: d(14, 0, 0),
+    footL: d(22, 0, 0),
   },
   -3,
 );
 
 const FRONT_DRIVE = stance(
-  [0.06, 0.0, 0.002],
+  [0.06, 0.05, 0.002],
   {
     hips: d(0, 8, 0),
     spine: d(-5, -2, 0),
@@ -606,12 +624,13 @@ const FRONT_DRIVE = stance(
     legR: d(-92, 0, -2),
     shinR: d(62, 0, 0),
     footR: d(34, 0, 0),
+    footL: d(24, 0, 0),
   },
   0,
 );
 
 const FRONT_SNAP = stance(
-  [0.06, 0.0, 0.016],
+  [0.06, 0.05, 0.016],
   {
     hips: d(0, 10, 0),
     spine: d(-7, -3, -1.5),
@@ -625,6 +644,7 @@ const FRONT_SNAP = stance(
     legR: d(-102, 0, 0),
     shinR: d(3, 0, 0),
     footR: d(72, 0, 0),
+    footL: d(24, 0, 0),
   },
   0,
 );
@@ -643,11 +663,11 @@ const FRONT_HOLD: Pose = {
     shinR: d(0, 0, 0),
     footR: d(70, 0, 0),
   },
-  hipsPos: [0.06, -0.004, 0.022],
+  hipsPos: [0.06, 0.046, 0.022],
 };
 
 const FRONT_RETRACT = stance(
-  [0.052, -0.012, 0.006],
+  [0.052, 0.03, 0.006],
   {
     hips: d(0, 8, 0),
     spine: d(-3, -2, 0),
@@ -661,6 +681,7 @@ const FRONT_RETRACT = stance(
     legR: d(-84, 0, -2),
     shinR: d(86, 0, 0),
     footR: d(28, 0, 0),
+    footL: d(16, 0, 0),
   },
   0,
 );
@@ -782,7 +803,7 @@ const ROUND_RISE = stance(
 );
 
 const ROUND_CHAMBER = stance(
-  [0.062, -0.012, -0.004],
+  [0.062, 0.045, -0.004],
   {
     hips: d(0, 14, 0),
     spine: d(0, 4, -6),
@@ -796,12 +817,13 @@ const ROUND_CHAMBER = stance(
     legR: d(-70, 0, -56),
     shinR: d(112, 0, 0),
     footR: d(10, 0, 0),
+    footL: d(22, 0, 0),
   },
   1,
 );
 
 const ROUND_TURN = stance(
-  [0.064, -0.008, 0.008],
+  [0.064, 0.055, 0.008],
   {
     hips: d(0, 44, 0),
     spine: d(0, 8, -9),
@@ -815,12 +837,13 @@ const ROUND_TURN = stance(
     legR: d(-100, 0, -30),
     shinR: d(40, 0, 0),
     footR: d(30, 0, 0),
+    footL: d(26, 0, 0),
   },
   1,
 );
 
 const ROUND_IMPACT = stance(
-  [0.066, -0.01, 0.016],
+  [0.066, 0.06, 0.016],
   {
     hips: d(0, 66, 0),
     spine: d(-1, 10, -13),
@@ -834,13 +857,14 @@ const ROUND_IMPACT = stance(
     legR: d(-120, 0, -22),
     shinR: d(3, 0, 0),
     footR: d(80, 0, 0),
+    footL: d(28, 0, 0),
   },
   2,
 );
 
 // Follow-through: the leg keeps sweeping across and the torso keeps turning.
 const ROUND_FOLLOW = stance(
-  [0.07, -0.016, 0.02],
+  [0.07, 0.055, 0.02],
   {
     hips: d(0, 78, 0),
     spine: d(-1, 10, -14),
@@ -854,13 +878,14 @@ const ROUND_FOLLOW = stance(
     legR: d(-104, 0, 8),
     shinR: d(20, 0, 0),
     footR: d(46, 0, 0),
+    footL: d(26, 0, 0),
   },
   2,
 );
 
 // After the sweep: the body is still turned while the leg starts folding back.
 const ROUND_AFTER = stance(
-  [0.062, -0.024, 0.014],
+  [0.062, 0.04, 0.014],
   {
     hips: d(0, 58, 0),
     spine: d(-1, 8, -10),
@@ -874,12 +899,13 @@ const ROUND_AFTER = stance(
     legR: d(-92, 0, -8),
     shinR: d(52, 0, 0),
     footR: d(30, 0, 0),
+    footL: d(20, 0, 0),
   },
   -2,
 );
 
 const ROUND_RETRACT = stance(
-  [0.048, -0.028, 0.006],
+  [0.048, 0.03, 0.006],
   {
     hips: d(0, 30, 0),
     spine: d(1, 6, -6),

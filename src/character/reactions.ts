@@ -16,10 +16,10 @@ const HURT_SNAP = stance(
     chest: d(-12, -7, 6),
     neck: d(-5, 8, 2),
     head: d(-11, 20, 4),
-    armL: d(-38, 10, 28),
-    forearmL: d(-58, 0, 4),
-    armR: d(4, -8, -18),
-    forearmR: d(-54, 0, 6),
+    armL: d(-30, 10, 30),
+    forearmL: d(-32, 0, 4),
+    armR: d(10, -8, -20),
+    forearmR: d(-30, 0, 6),
   },
   -18,
 );
@@ -32,10 +32,10 @@ const HURT_ABSORB = stance(
     chest: d(-7, -7, 4),
     neck: d(-4, 8, 1),
     head: d(-8, 20, 3),
-    armL: d(-34, 10, 24),
-    forearmL: d(-62, 0, 4),
-    armR: d(8, -8, -14),
-    forearmR: d(-58, 0, 6),
+    armL: d(-28, 10, 26),
+    forearmL: d(-40, 0, 4),
+    armR: d(12, -8, -16),
+    forearmR: d(-38, 0, 6),
   },
   -18,
 );
@@ -228,6 +228,22 @@ const DOWN_BOUNCE: Pose = {
   hipsPos: [0, -0.688, -0.12],
 };
 
+// Legs sprawl out loosely once the bounce settles.
+const DOWN_REST: Pose = {
+  joints: {
+    ...DOWN_LIE.joints,
+    armL: d(-6, 24, 66),
+    armR: d(-4, -22, -60),
+    legL: d(-30, 0, 12),
+    shinL: d(82, 0, 0),
+    footL: d(20, 0, 0),
+    legR: d(-14, 0, -14),
+    shinR: d(40, 0, 0),
+    footR: d(48, 0, 0),
+  },
+  hipsPos: [0, -0.7, -0.12],
+};
+
 export const DOWN: Motion = {
   id: 'down',
   label: 'ダウン',
@@ -243,8 +259,8 @@ export const DOWN: Motion = {
     k(0.50, DOWN_AIR, 'easeInOutSine'),
     k(0.59, DOWN_LIE, 'easeOutQuad'),
     k(0.66, DOWN_BOUNCE, 'easeInOutSine'),
-    k(0.75, DOWN_LIE, 'easeInOutSine'),
-    k(0.95, DOWN_LIE),
+    k(0.75, DOWN_REST, 'easeInOutSine'),
+    k(0.95, DOWN_REST),
   ],
 };
 
