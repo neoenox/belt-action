@@ -104,7 +104,7 @@ function tick(delta: number): void {
   applyPose(rig, pose);
   const fistAmount = (() => {
     const id = frozen?.id ?? animator.currentMotion?.id;
-    return id === 'hurt' ? 0.75 : id === 'down' ? 0.55 : id === 'walk' ? 0.3 : id === 'idle' ? 0.25 : 1;
+    return id === 'hurt' ? 0.75 : id === 'down' ? 0.55 : id === 'walk' ? 0.3 : id === 'idle' ? 0.6 : 1;
   })();
   vrmPlayer?.retarget(rig, pose, frozen ? 0 : delta, fistAmount);
   controls.update();
