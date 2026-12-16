@@ -30,16 +30,26 @@ function frontLeg(y: number, thigh: number, z = 5): JointOverrides {
   };
 }
 
-/** Rear (right) leg planted flat behind, thigh `back` degrees backward; shin angle
- *  solved so the sole stays on the floor at hip height `y` (same flat-foot math as frontLeg). */
-function rearLeg(y: number, z = -10, back = 34): JointOverrides {
+/** Rear (right) leg planted flat behind with a natural knee bend (shin flexes
+ *  backward from the thigh). The thigh angle is solved so the sole stays on the
+ *  floor at hip height `y`: 0.41*cos(T) + 0.39*cos(T+flex) = y + FLAT_DROP. */
+function rearLeg(y: number, z = -10): JointOverrides {
   const drop = y + FLAT_DROP;
-  const cosAbs = (drop - 0.41 * Math.cos((back * Math.PI) / 180)) / 0.39;
-  const absShin = (Math.acos(Math.min(1, Math.max(-1, cosAbs))) * 180) / Math.PI;
+  const flex = 14;
+  let bestT = 0;
+  let bestErr = Infinity;
+  for (let t = 40; t >= 0; t -= 0.25) {
+    const vert = 0.41 * Math.cos((t * Math.PI) / 180) + 0.39 * Math.cos(((t + flex) * Math.PI) / 180);
+    const err = Math.abs(vert - drop);
+    if (err < bestErr) {
+      bestErr = err;
+      bestT = t;
+    }
+  }
   return {
-    legR: d(back, 0, z),
-    shinR: d(absShin - back, 0, 0),
-    footR: d(-absShin, 0, 0),
+    legR: d(bestT, 0, z),
+    shinR: d(flex, 0, 0),
+    footR: d(-(bestT + flex), 0, 0),
   };
 }
 

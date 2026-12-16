@@ -264,4 +264,84 @@ export const DOWN: Motion = {
   ],
 };
 
-export const REACTIONS: Motion[] = [HURT, DOWN];
+// ------------------------------------------------------------------ getup (back to feet, 0.7s)
+// Lying -> roll onto the side -> hands plant and push -> crouch -> guard.
+const GETUP_ROLL = guardPose(
+  {
+    hips: d(-62, -5, 32),
+    spine: d(6, -4, 10),
+    chest: d(8, -6, 12),
+    neck: d(-6, 6, 6),
+    head: d(-10, 14, 8),
+    armL: d(-20, 20, 55),
+    forearmL: d(-30, 0, 0),
+    armR: d(-38, -8, -35),
+    forearmR: d(-25, 0, 0),
+    legL: d(-62, 0, 14),
+    shinL: d(112, 0, 0),
+    footL: d(10, 0, 0),
+    legR: d(-35, 0, -14),
+    shinR: d(88, 0, 0),
+    footR: d(30, 0, 0),
+  },
+  [0, -0.6, -0.1],
+);
+
+const GETUP_PUSH = guardPose(
+  {
+    hips: d(-28, -6, 6),
+    spine: d(16, -4, 3),
+    chest: d(18, -6, 3),
+    neck: d(-8, 8, 0),
+    head: d(-12, 16, 0),
+    armL: d(-58, 12, 18),
+    forearmL: d(-22, 0, 0),
+    armR: d(-30, -6, -18),
+    forearmR: d(-30, 0, 0),
+    legL: d(-78, 0, 10),
+    shinL: d(98, 0, 0),
+    footL: d(-14, 0, 0),
+    legR: d(-28, 0, -14),
+    shinR: d(108, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  [0.01, -0.4, -0.05],
+);
+
+const GETUP_CROUCH = guardPose(
+  {
+    hips: d(-4, -10, 0),
+    spine: d(12, -6, 0),
+    chest: d(10, -8, 0),
+    neck: d(-4, 10, 0),
+    head: d(-6, 18, 1),
+    armL: d(-32, 8, 10),
+    forearmL: d(-55, 0, 4),
+    armR: d(-8, -4, -12),
+    forearmR: d(-72, 0, 6),
+    legL: d(-68, 0, 8),
+    shinL: d(82, 0, 0),
+    footL: d(-14, 0, 0),
+    legR: d(8, 0, -12),
+    shinR: d(86, 0, 0),
+    footR: d(-44, 0, 0),
+  },
+  [0.01, -0.32, -0.02],
+);
+
+export const GETUP: Motion = {
+  id: 'getup',
+  label: '起き上がり',
+  sublabel: 'GETUP',
+  duration: 0.7,
+  loop: false,
+  keys: [
+    k(0, DOWN_REST, 'easeInOutSine'),
+    k(0.18, GETUP_ROLL, 'easeInOutSine'),
+    k(0.38, GETUP_PUSH, 'easeInOutSine'),
+    k(0.54, GETUP_CROUCH, 'easeInOutSine'),
+    k(0.7, guardPose()),
+  ],
+};
+
+export const REACTIONS: Motion[] = [HURT, DOWN, GETUP];

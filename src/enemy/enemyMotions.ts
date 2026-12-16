@@ -460,4 +460,83 @@ const ENEMY_DOWN: Motion = {
     k(0.95, DOWN_LIE),
   ],
 };
-export const ENEMY_MOTIONS: Motion[] = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_HURT, ENEMY_DOWN];
+// ------------------------------------------------------------------ getup (back to feet, 0.66s)
+const GETUP_ROLL = v(
+  {
+    hips: d(-62, -5, 32),
+    spine: d(6, -4, 10),
+    chest: d(8, -6, 12),
+    neck: d(-6, 6, 6),
+    head: d(-10, 14, 8),
+    armL: d(-25, 20, 58),
+    forearmL: d(-28, 0, 0),
+    armR: d(-42, -8, -38),
+    forearmR: d(-22, 0, 0),
+    legL: d(-58, 0, 14),
+    shinL: d(108, 0, 0),
+    footL: d(12, 0, 0),
+    legR: d(-32, 0, -14),
+    shinR: d(84, 0, 0),
+    footR: d(28, 0, 0),
+  },
+  [0, -0.6, -0.1],
+);
+
+const GETUP_PUSH = v(
+  {
+    hips: d(-28, -6, 6),
+    spine: d(12, -4, 3),
+    chest: d(14, -6, 3),
+    neck: d(-6, 8, 0),
+    head: d(-10, 14, 0),
+    armL: d(-52, 12, 20),
+    forearmL: d(-20, 0, 0),
+    armR: d(-26, -6, -16),
+    forearmR: d(-32, 0, 0),
+    legL: d(-72, 0, 10),
+    shinL: d(94, 0, 0),
+    footL: d(-16, 0, 0),
+    legR: d(-24, 0, -14),
+    shinR: d(104, 0, 0),
+    footR: d(-32, 0, 0),
+  },
+  [0.01, -0.4, -0.05],
+);
+
+const GETUP_CROUCH = v(
+  {
+    hips: d(-4, -10, 0),
+    spine: d(10, -6, 0),
+    chest: d(12, -8, 0),
+    neck: d(-4, 10, 0),
+    head: d(-6, 18, 0),
+    armL: d(-30, 8, 12),
+    forearmL: d(-52, 0, 0),
+    armR: d(-6, -4, -14),
+    forearmR: d(-70, 0, 0),
+    legL: d(-64, 0, 8),
+    shinL: d(78, 0, 0),
+    footL: d(-14, 0, 0),
+    legR: d(10, 0, -12),
+    shinR: d(82, 0, 0),
+    footR: d(-42, 0, 0),
+  },
+  [0.01, -0.32, -0.02],
+);
+
+const ENEMY_GETUP: Motion = {
+  id: 'getup',
+  label: '起き上がり',
+  sublabel: 'GETUP',
+  duration: 0.66,
+  loop: false,
+  keys: [
+    k(0, DOWN_LIE, 'easeInOutSine'),
+    k(0.16, GETUP_ROLL, 'easeInOutSine'),
+    k(0.36, GETUP_PUSH, 'easeInOutSine'),
+    k(0.52, GETUP_CROUCH, 'easeInOutSine'),
+    k(0.66, BASE),
+  ],
+};
+
+export const ENEMY_MOTIONS: Motion[] = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP];

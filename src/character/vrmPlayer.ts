@@ -12,7 +12,11 @@ export interface VrmPlayer {
   height: number;
   /** Copy the pose currently written on the given rig onto the VRM skeleton.
    * fistAmount 0..1 curls the fingers into a fist (karate hands are mostly fists). */
-  retarget(rig: Rig, pose: Pose, dt: number, fistAmount?: number): void;
+  retarget(rig: Rig, pose: Pose, dt: number, fistAmount?: number, expressions?: Record<string, number>): void;
+  /** Expression (preset/custom) names available on this model. */
+  expressionNames: string[];
+  /** Set facial expression weights by name (others reset to 0). */
+  setExpressions(values: Record<string, number>): void;
   /** Normalized bone nodes (debug/inspection). */
   bones: Map<string, THREE.Object3D>;
   /** Raw (rendered) bone nodes (debug/inspection). */
@@ -107,6 +111,11 @@ const TARGET_HEIGHT = 1.58;
 
 type VrmLike = {
   scene: THREE.Group;
+  expressionManager?: {
+    setValue(name: string, weight: number): void;
+    resetValues(): void;
+    expressions: Array<{ name: string }>;
+  };
   humanoid: {
     getNormalizedBoneNode(n: VRMHumanBoneName): THREE.Object3D | null;
     getRawBoneNode(n: VRMHumanBoneName): THREE.Object3D | null;
@@ -130,6 +139,16 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
   const gltf = await loader.loadAsync(url);
   const vrm = gltf.userData.vrm as VrmLike | undefined;
   if (!vrm) throw new Error('Not a VRM file: ' + url);
+
+  const expressionManager = vrm.expressionManager;
+  const expressionNames = expressionManager ? expressionManager.expressions.map((expr) => expr.name) : [];
+  const applyExpressions = (values?: Record<string, number>): void => {
+    if (!expressionManager) return;
+    expressionManager.resetValues();
+    if (values) {
+      for (const [name, weight] of Object.entries(values)) expressionManager.setValue(name, weight);
+    }
+  };
 
   VRMUtils.removeUnnecessaryJoints(gltf.scene);
 
@@ -285,7 +304,7 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
     bones: nodes,
     rawBones: rawNodes,
     restWorld: restWorldMap,
-    retarget(rig: Rig, pose: Pose, dt: number, fistAmount = 1): void {
+    retarget(rig: Rig, pose: Pose, dt: number, fistAmount = 1, expressions?: Record<string, number>): void {
       // Per-bone local transfer. The normalized bone's world orientation becomes
       // Q_our_world_joint * refWorld_bone, so the delta is conjugated by the
       // parent's reference world frame: q_local = (P^-1 * L * P) * q_ref_local.
@@ -320,7 +339,12 @@ export async function loadVrmPlayer(url: string): Promise<VrmPlayer> {
           hipsRestPos.z + offset[2] / scale,
         );
       }
+      applyExpressions(expressions);
       vrm.update(Math.max(0, dt));
+    },
+    expressionNames,
+    setExpressions(values: Record<string, number>): void {
+      applyExpressions(values);
     },
     update(dt: number): void {
       vrm.update(Math.max(0, dt));

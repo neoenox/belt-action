@@ -26,7 +26,7 @@ export interface PlayerState {
   invuln: number;
 }
 
-export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hurt' | 'down' | 'defeated';
+export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hurt' | 'down' | 'getup' | 'defeated';
 
 export interface EnemyState {
   id: number;
@@ -152,7 +152,7 @@ function startPlayerAttack(state: GameState, attackId: AttackId): void {
 function resolvePlayerHits(state: GameState, attack: AttackDef): void {
   const player = state.player;
   for (const enemy of state.enemies) {
-    if (enemy.hp <= 0 || enemy.action === 'down' || enemy.action === 'defeated' || enemy.removed) continue;
+    if (enemy.hp <= 0 || enemy.action === 'down' || enemy.action === 'getup' || enemy.action === 'defeated' || enemy.removed) continue;
     if (player.hitIds.includes(enemy.id)) continue;
     const ahead = (enemy.x - player.x) * player.facing;
     if (ahead < -0.15 || ahead > attack.reach) continue;
@@ -322,6 +322,14 @@ function updateEnemies(state: GameState, dt: number): void {
     if (enemy.action === 'down') {
       enemy.actionTime += dt;
       if (enemy.actionTime >= def.downTime) {
+        enemy.action = 'getup';
+        enemy.actionTime = 0;
+      }
+      continue;
+    }
+    if (enemy.action === 'getup') {
+      enemy.actionTime += dt;
+      if (enemy.actionTime >= def.getupTime) {
         enemy.action = 'wait';
         enemy.actionTime = 0;
         enemy.cooldown = def.recoverCooldown;

@@ -108,6 +108,8 @@ export interface EnemyDef {
   recoverCooldown: number;
   /** Time spent on the ground after a knockdown before getting back up. */
   downTime: number;
+  /** Seconds spent rising from down to a standing pose. */
+  getupTime: number;
   /** Time before a defeated body is removed. */
   defeatTime: number;
   /** Visual scale applied to the rig root. */
@@ -131,6 +133,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     hurtTime: 0.34,
     recoverCooldown: 0.45,
     downTime: 1.4,
+    getupTime: 0.66,
     defeatTime: 1.3,
     scale: 1.06,
     halfWidth: 0.25,
@@ -150,6 +153,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     hurtTime: 0.28,
     recoverCooldown: 0.5,
     downTime: 1.1,
+    getupTime: 0.66,
     defeatTime: 1.6,
     scale: 1.12,
     halfWidth: 0.28,

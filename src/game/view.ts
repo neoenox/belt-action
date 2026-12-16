@@ -15,7 +15,7 @@ import { createGameStage, type GameStage } from './stage';
 /** The VRM player model driven from the invisible pose rig. */
 export interface PlayerModel {
   group: THREE.Group;
-  retarget(rig: Rig, pose: Pose, dt: number, fistAmount?: number): void;
+  retarget(rig: Rig, pose: Pose, dt: number, fistAmount?: number, expressions?: Record<string, number>): void;
 }
 
 export interface GameView {
@@ -337,7 +337,18 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     if (playerModel) {
       playerModel.group.position.copy(player.root.position);
       playerModel.group.rotation.copy(player.root.rotation);
-      playerModel.retarget(player.rig, pose, dt, p.action === 'hurt' ? 0.75 : p.action === 'down' ? 0.55 : p.action === 'walk' ? 0.85 : p.action === 'idle' ? 0.85 : 1);
+      const expressions = ((): Record<string, number> => {
+        if (p.action === 'down') return { sad: 0.55, blink: 1 };
+        if (p.action === 'attack' && p.attack) {
+          const inWindow = p.actionTime >= p.attack.activeStart && p.actionTime <= p.attack.activeEnd;
+          const angry = p.attack.id === 'high' ? 0.7 : p.attack.id === 'kick' ? 0.6 : 0.55;
+          return { angry, aa: inWindow ? 0.45 : 0.1 };
+        }
+        if (p.action === 'hurt') return { surprised: 0.75, sad: 0.3, oh: 0.45 };
+        if (p.action === 'walk') return { relaxed: 0.25 };
+        return { relaxed: 0.4 };
+      })();
+      playerModel.retarget(player.rig, pose, dt, p.action === 'hurt' ? 0.75 : p.action === 'down' ? 0.55 : p.action === 'walk' ? 0.85 : p.action === 'idle' ? 0.85 : 1, expressions);
     }
   }
 
@@ -362,6 +373,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         id = 'hurt';
         key = 'hurt';
         blend = 0.04;
+        break;
+      case 'getup':
+        id = 'getup';
+        key = 'getup';
+        blend = 0.06;
         break;
       case 'down':
       case 'defeated':

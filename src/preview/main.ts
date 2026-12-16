@@ -106,7 +106,29 @@ function tick(delta: number): void {
     const id = frozen?.id ?? animator.currentMotion?.id;
     return id === 'hurt' ? 0.75 : id === 'down' ? 0.55 : id === 'walk' ? 0.85 : id === 'idle' ? 0.85 : 1;
   })();
-  vrmPlayer?.retarget(rig, pose, frozen ? 0 : delta, fistAmount);
+  const exprId = frozen?.id ?? animator.currentMotion?.id;
+  const exprTime = frozen ? frozen.time : animator.currentTime;
+  const expressions = ((): Record<string, number> => {
+    switch (exprId) {
+      case 'gyaku-zuki':
+        return { angry: exprTime < 0.17 ? 0.3 : exprTime < 0.34 ? 0.7 : 0.45, aa: exprTime >= 0.22 && exprTime <= 0.34 ? 0.45 : 0 };
+      case 'mae-geri':
+        return { angry: exprTime < 0.2 ? 0.35 : 0.65, aa: exprTime >= 0.26 && exprTime <= 0.36 ? 0.4 : 0 };
+      case 'mawashi-geri':
+        return { angry: exprTime < 0.24 ? 0.35 : 0.75, aa: exprTime >= 0.34 && exprTime <= 0.48 ? 0.45 : 0 };
+      case 'hurt':
+        return { surprised: 0.8, sad: 0.35, oh: 0.45 };
+      case 'down':
+        return { sad: 0.55, blink: Math.min(1, Math.max(0, (exprTime - 0.35) * 4)) };
+      case 'getup':
+        return { sad: Math.max(0, 0.45 - exprTime * 0.5), relaxed: Math.min(0.35, exprTime * 0.5), blink: exprTime < 0.2 ? 0.5 : 0 };
+      case 'walk':
+        return { relaxed: 0.25 };
+      default:
+        return { relaxed: 0.4 };
+    }
+  })();
+  vrmPlayer?.retarget(rig, pose, frozen ? 0 : delta, fistAmount, expressions);
   controls.update();
   renderer.render(scene, camera);
 }
