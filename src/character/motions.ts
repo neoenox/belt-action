@@ -413,7 +413,7 @@ const PUNCH_LOAD = stance(
 );
 
 const PUNCH_DRIVE = stance(
-  [0.012, -0.07, 0.012],
+  [0.012, -0.07, 0.03],
   {
     hips: d(0, 4, 0),
     spine: d(3, 2, 0),
@@ -653,7 +653,7 @@ const FRONT_SNAP = stance(
     forearmL: d(-84, 0, 4),
     armR: d(26, -4, -14),
     forearmR: d(-76, 0, 6),
-    legR: d(-102, 0, 0),
+    legR: d(-112, 0, 0),
     shinR: d(3, 0, 0),
     footR: d(72, 0, 0),
     footL: d(24, 0, 0),
@@ -671,7 +671,7 @@ const FRONT_HOLD: Pose = {
     forearmL: d(-82, 0, 4),
     armR: d(27, -4, -15),
     forearmR: d(-74, 0, 6),
-    legR: d(-106, 0, 0),
+    legR: d(-116, 0, 0),
     shinR: d(0, 0, 0),
     footR: d(70, 0, 0),
   },
@@ -866,7 +866,7 @@ const ROUND_IMPACT = stance(
     forearmL: d(-42, 0, 4),
     armR: d(34, 0, -20),
     forearmR: d(-48, 0, 4),
-    legR: d(-120, 0, -22),
+    legR: d(-135, 0, -22),
     shinR: d(3, 0, 0),
     footR: d(80, 0, 0),
     footL: d(28, 0, 0),
@@ -887,7 +887,7 @@ const ROUND_FOLLOW = stance(
     forearmL: d(-46, 0, 4),
     armR: d(38, 0, -24),
     forearmR: d(-52, 0, 4),
-    legR: d(-104, 0, 8),
+    legR: d(-122, 0, 8),
     shinR: d(20, 0, 0),
     footR: d(46, 0, 0),
     footL: d(26, 0, 0),
