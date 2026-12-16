@@ -56,17 +56,18 @@ const HURT_REBOUND = stance(
   -19,
 );
 
+// Recovery overshoots slightly forward/deep before easing back into the guard.
 const HURT_SETTLE = stance(
-  [0, -0.06, -0.008],
+  [0, -0.066, -0.004],
   {
-    spine: d(2, -5, 0),
-    chest: d(4, -7, 0),
-    neck: d(2, 8, 0),
-    head: d(-3, 15, 1),
-    armL: d(-24, 8, 9),
-    forearmL: d(-97, 0, 4),
-    armR: d(15, -4, -8),
-    forearmR: d(-83, 0, 6),
+    spine: d(4, -6, 0),
+    chest: d(6, -8, 0),
+    neck: d(2, 9, 0),
+    head: d(-1, 17, 1),
+    armL: d(-26, 8, 7),
+    forearmL: d(-103, 0, 4),
+    armR: d(18, -4, -8),
+    forearmR: d(-89, 0, 6),
   },
   -20,
 );
