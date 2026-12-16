@@ -81,41 +81,73 @@ function k(time: number, value: Pose, easing?: EasingName): Keyframe {
   return easing ? { time, pose: value, easing } : { time, pose: value };
 }
 
-// ------------------------------------------------------------------ idle (fighting stance breathing, 3.2s loop)
-// Guard -> inhale (chest lifts, tiny rise) -> guard -> exhale / small weight shift -> guard.
-const IDLE_INHALE = stance([-0.016, -0.082, -0.008], {
-  spine: d(0.5, -6, 1),
-  chest: d(1, -8, 1.5),
-  neck: d(1.5, 10, -0.5),
-  head: d(-5.5, 17, -0.8),
-  armL: d(-27, 8, 8),
-  forearmL: d(-106, 0, 4),
-  armR: d(14, -4, -8),
-  forearmR: d(-82, 0, 6),
-});
+// ------------------------------------------------------------------ idle (natural standing, 3.2s loop)
+// Relaxed upright stance: feet together under the body, arms hanging loose.
+// Relaxed -> inhale (chest lifts a touch) -> relaxed -> exhale sink -> small
+// weight shift onto one foot -> relaxed. Fighting poses (attacks/hurt) still
+// start from GUARD.
+const RELAXED_JOINTS: JointOverrides = {
+  hips: d(0, -2, 0),
+  spine: d(1, -2, 0),
+  chest: d(2, -3, 0),
+  neck: d(0, 3, 0),
+  head: d(-1, 4, 0),
+  armL: d(-4, 2, 10),
+  forearmL: d(-12, 0, 2),
+  handL: d(0, 0, 0),
+  armR: d(-2, -2, -10),
+  forearmR: d(-10, 0, -2),
+  handR: d(0, 0, 0),
+  legL: d(-3, 0, 6),
+  shinL: d(4, 0, 0),
+  footL: d(-1, 0, 0),
+  legR: d(3, 0, -6),
+  shinR: d(1, 0, 0),
+  footR: d(-4, 0, 0),
+};
 
-// Exhale: the chest drops, shoulders settle and the stance sinks a touch.
-const IDLE_EXHALE = stance([-0.004, -0.094, -0.002], {
-  spine: d(4.5, -6, 0.5),
-  chest: d(7.5, -8, 0.8),
-  neck: d(3, 10, -0.3),
-  head: d(-1, 17, -0.5),
-  armL: d(-19, 8, 8),
-  forearmL: d(-92, 0, 4),
-  armR: d(20, -4, -8),
-  forearmR: d(-94, 0, 6),
-});
+function relaxed(overrides: JointOverrides = {}, hipsPos: Vec3 = [0, 0, 0]): Pose {
+  return { joints: { ...RELAXED_JOINTS, ...overrides }, hipsPos };
+}
 
-const IDLE_SHIFT = stance([0.02, -0.084, 0.012], {
-  spine: d(3.5, -6, -1),
-  chest: d(5.5, -8, -1.5),
-  neck: d(2, 10, 0.5),
-  head: d(-2, 16, 1.5),
-  armL: d(-23, 8, 8),
-  forearmL: d(-99, 0, 4),
-  armR: d(17, -4, -8),
-  forearmR: d(-88, 0, 6),
-});
+const RELAXED = relaxed();
+
+const IDLE_INHALE = relaxed(
+  {
+    spine: d(0, -2, 0),
+    chest: d(1, -3, 0),
+    neck: d(-1, 3, 0),
+    head: d(-2, 4, 0),
+    armL: d(-6, 2, 12),
+    armR: d(-4, -2, -12),
+  },
+  [0, 0.004, 0],
+);
+
+// Exhale: the chest drops and the knees soften a touch.
+const IDLE_EXHALE = relaxed(
+  {
+    spine: d(2.5, -2, 0),
+    chest: d(4, -3, 0),
+    neck: d(1, 3, 0),
+    head: d(0, 4, 0),
+    armL: d(-2, 2, 9),
+    armR: d(0, -2, -9),
+  },
+  [0, -0.004, 0],
+);
+
+// Weight settles onto the left foot; the pelvis tips and the gaze drifts.
+const IDLE_SHIFT = relaxed(
+  {
+    hips: d(0, -2, -1.5),
+    spine: d(1, -1, -1),
+    chest: d(2, -2, -1.2),
+    neck: d(0, 5, 0.5),
+    head: d(-1, 8, 0.5),
+  },
+  [0.012, -0.002, 0],
+);
 
 const IDLE: Motion = {
   id: 'idle',
@@ -124,15 +156,15 @@ const IDLE: Motion = {
   duration: 3.2,
   loop: true,
   keys: [
-    k(0, GUARD, 'easeInOutSine'),
+    k(0, RELAXED, 'easeInOutSine'),
     k(0.8, IDLE_INHALE, 'easeInOutSine'),
-    k(1.6, GUARD, 'easeInOutSine'),
+    k(1.6, RELAXED, 'easeInOutSine'),
     k(2.0, IDLE_EXHALE, 'easeInOutSine'),
     k(2.4, IDLE_SHIFT, 'easeInOutSine'),
-    k(3.2, GUARD),
+    k(2.8, RELAXED, 'easeInOutSine'),
+    k(3.2, RELAXED),
   ],
 };
-
 // ------------------------------------------------------------------ walk (natural walk in place with weight shift, 0.72s loop)
 // Cycle 0.72s, stance foot travels 0.68m in 0.36s -> natural ground speed 1.9 m/s.
 // The pelvis shifts over the supporting foot (and the torso leans with it), the
