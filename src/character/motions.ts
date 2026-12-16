@@ -35,7 +35,7 @@ function frontLeg(y: number, thigh: number, z = 5): JointOverrides {
 const REAR_TABLE: Array<[number, number, number, number]> = [
   [-0.03, 24, 4, 10],
   [-0.04, 32, -12, 12],
-  [-0.05, 32, -8, 8],
+  [-0.05, 24, 10, 4],
   [-0.06, 32, -4, 4],
   [-0.07, 32, -4, 4],
   [-0.08, 32, -4, 4],
@@ -64,8 +64,8 @@ function rearLeg(y: number, z = -10): JointOverrides {
 
 const GUARD_BODY: JointOverrides = {
   hips: d(0, -8, 0),
-  spine: d(5, -6, 0),
-  chest: d(7, -8, 0),
+  spine: d(3, -6, 0),
+  chest: d(5, -8, 0),
   neck: d(2, 10, 0),
   head: d(-8, 17, 1),
   armL: d(-24, 8, 8),
@@ -77,7 +77,7 @@ const GUARD_BODY: JointOverrides = {
 };
 
 /** Stance pose: guard body + overrides, lead leg planted flat and rear toe grounded for hip height y. */
-export function stance(pos: Vec3, overrides: JointOverrides = {}, thigh = -16, rearZ = -10): Pose {
+export function stance(pos: Vec3, overrides: JointOverrides = {}, thigh = -19, rearZ = -10): Pose {
   const y = pos[1];
   return {
     joints: {
@@ -90,7 +90,7 @@ export function stance(pos: Vec3, overrides: JointOverrides = {}, thigh = -16, r
   };
 }
 
-const GUARD: Pose = stance([0.012, -0.04, 0.004]);
+const GUARD: Pose = stance([0.01, -0.05, 0.002]);
 
 /** A stance (guard) based pose with a few joints overridden. */
 export function guardPose(overrides: JointOverrides = {}, hipsPos?: Vec3): Pose {
