@@ -1,4 +1,3 @@
-import type { AttackId } from './rules';
 import type { InputState } from './sim';
 
 export interface GameInput {
@@ -10,16 +9,13 @@ export interface GameInput {
   dispose(): void;
 }
 
-const ATTACK_KEYS: Record<string, AttackId> = {
-  KeyJ: 'punch',
-  KeyK: 'kick',
-  KeyL: 'high',
-};
+/** One attack button; the simulation chains punch -> kick -> high. */
+const ATTACK_KEYS = new Set(['KeyJ']);
 
-/** Keyboard input: A/D or arrows to move, J/K/L to attack, Enter/R for start/retry. */
+/** Keyboard input: A/D or arrows to move, J to attack (chained combo), Enter/R for start/retry. */
 export function createInput(target: Window = window): GameInput {
   const down = new Set<string>();
-  let pendingAttack: AttackId | null = null;
+  let pendingAttack: InputState['attack'] = null;
   let primaryPressed = false;
 
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -28,9 +24,8 @@ export function createInput(target: Window = window): GameInput {
     // Let focused buttons handle Enter/Space natively (avoid double triggers).
     if (el && el.tagName === 'BUTTON' && (event.code === 'Enter' || event.code === 'Space')) return;
 
-    const attack = ATTACK_KEYS[event.code];
-    if (attack) {
-      if (!event.repeat) pendingAttack = attack;
+    if (ATTACK_KEYS.has(event.code)) {
+      if (!event.repeat) pendingAttack = 'combo';
       event.preventDefault();
       return;
     }

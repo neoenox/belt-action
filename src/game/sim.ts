@@ -1,10 +1,11 @@
-import { ATTACKS, ENEMIES, STAGE, WAVES, type AttackDef, type AttackId, type EnemyDef, type EnemyKind } from './rules';
+import { ATTACKS, COMBO_CHAIN, COMBO_WINDOW, ENEMIES, STAGE, WAVES, type AttackDef, type AttackId, type EnemyDef, type EnemyKind } from './rules';
 
 export interface InputState {
   left: boolean;
   right: boolean;
-  /** Edge-triggered attack request (consumed by the simulation step that receives it). */
-  attack: AttackId | null;
+  /** Edge-triggered attack request (consumed by the simulation step that receives it).
+   *  `'combo'` asks the simulation for the next hit of the one-button chain. */
+  attack: AttackId | 'combo' | null;
 }
 
 export const NO_INPUT: InputState = { left: false, right: false, attack: null };
@@ -24,6 +25,10 @@ export interface PlayerState {
   /** Enemy ids already struck by the current swing. */
   hitIds: number[];
   invuln: number;
+  /** One-button combo: next chain index, window left to continue, queued press. */
+  comboStep: number;
+  comboTimer: number;
+  comboQueued: boolean;
 }
 
 export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hurt' | 'down' | 'getup' | 'defeated';
@@ -87,6 +92,9 @@ function createPlayer(): PlayerState {
     attackSerial: 0,
     hitIds: [],
     invuln: 0,
+    comboStep: 0,
+    comboTimer: 0,
+    comboQueued: false,
   };
 }
 
@@ -138,8 +146,7 @@ function clampPlayerX(state: GameState): void {
   player.x = Math.min(Math.max(player.x, minX), maxX);
 }
 
-function startPlayerAttack(state: GameState, attackId: AttackId): void {
-  const player = state.player;
+function startPlayerAttack(state: GameState, attackId: AttackId): void {  const player = state.player;
   const attack = ATTACKS[attackId];
   player.action = 'attack';
   player.actionTime = 0;
@@ -147,6 +154,16 @@ function startPlayerAttack(state: GameState, attackId: AttackId): void {
   player.hitIds = [];
   player.attackSerial += 1;
   state.events.push({ type: 'player-attack', attack: attackId, facing: player.facing, x: player.x });
+}
+
+/** Next hit of the one-button chain; restarts at punch when the window lapsed. */
+function startComboAttack(state: GameState): void {
+  const player = state.player;
+  if (player.comboTimer <= 0) player.comboStep = 0;
+  const attackId = COMBO_CHAIN[player.comboStep % COMBO_CHAIN.length] ?? 'punch';
+  player.comboStep = (player.comboStep + 1) % COMBO_CHAIN.length;
+  player.comboTimer = COMBO_WINDOW;
+  startPlayerAttack(state, attackId);
 }
 
 function resolvePlayerHits(state: GameState, attack: AttackDef): void {
@@ -193,6 +210,9 @@ function applyEnemyHit(state: GameState, enemy: EnemyState, def: EnemyDef): void
   player.invuln = STAGE.invulnTime;
   player.attack = null;
   player.hitIds = [];
+  player.comboQueued = false;
+  player.comboStep = 0;
+  player.comboTimer = 0;
   const dir = enemy.facing; // enemy faces the player, so this pushes the player away from it
   player.x += dir * STAGE.playerKnockback;
   player.facing = dir === 1 ? -1 : 1;
@@ -219,10 +239,13 @@ function applyEnemyHit(state: GameState, enemy: EnemyState, def: EnemyDef): void
 function updatePlayer(state: GameState, input: InputState, dt: number): void {
   const player = state.player;
   player.invuln = Math.max(0, player.invuln - dt);
+  player.comboTimer = Math.max(0, player.comboTimer - dt);
 
   if (player.action === 'attack') {
     player.actionTime += dt;
     const attack = player.attack;
+    // Buffer the next combo press so a mash during a swing still chains.
+    if (input.attack === 'combo') player.comboQueued = true;
     if (attack && player.actionTime >= attack.activeStart && player.actionTime <= attack.activeEnd + 1e-9) {
       resolvePlayerHits(state, attack);
     }
@@ -231,6 +254,10 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
       player.actionTime = 0;
       player.attack = null;
       player.hitIds = [];
+      if (player.comboQueued) {
+        player.comboQueued = false;
+        startComboAttack(state);
+      }
     }
   } else if (player.action === 'hurt') {
     player.actionTime += dt;
@@ -241,7 +268,8 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   } else if (player.action === 'down') {
     player.actionTime += dt;
   } else if (input.attack) {
-    startPlayerAttack(state, input.attack);
+    if (input.attack === 'combo') startComboAttack(state);
+    else startPlayerAttack(state, input.attack);
   } else {
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (dir !== 0) {
