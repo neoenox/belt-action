@@ -29,6 +29,8 @@ export interface PlayerState {
   comboStep: number;
   comboTimer: number;
   comboQueued: boolean;
+  /** Attack press received while the world was frozen (hitstop); consumed next update. */
+  bufferedAttack: InputState['attack'];
 }
 
 export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hurt' | 'down' | 'getup' | 'defeated';
@@ -95,6 +97,7 @@ function createPlayer(): PlayerState {
     comboStep: 0,
     comboTimer: 0,
     comboQueued: false,
+    bufferedAttack: null,
   };
 }
 
@@ -240,13 +243,18 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   const player = state.player;
   player.invuln = Math.max(0, player.invuln - dt);
   player.comboTimer = Math.max(0, player.comboTimer - dt);
+  // A press buffered during hitstop counts as this frame's attack input.
+  const attackInput = input.attack ?? player.bufferedAttack;
+  player.bufferedAttack = null;
 
   if (player.action === 'attack') {
+    const previousTime = player.actionTime;
     player.actionTime += dt;
     const attack = player.attack;
     // Buffer the next combo press so a mash during a swing still chains.
-    if (input.attack === 'combo') player.comboQueued = true;
-    if (attack && player.actionTime >= attack.activeStart && player.actionTime <= attack.activeEnd + 1e-9) {
+    if (attackInput === 'combo') player.comboQueued = true;
+    // Interval overlap, not a point check: a coarse dt must not jump over the window.
+    if (attack && previousTime <= attack.activeEnd + 1e-9 && player.actionTime >= attack.activeStart) {
       resolvePlayerHits(state, attack);
     }
     if (attack && player.actionTime >= attack.duration) {
@@ -267,9 +275,9 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     }
   } else if (player.action === 'down') {
     player.actionTime += dt;
-  } else if (input.attack) {
-    if (input.attack === 'combo') startComboAttack(state);
-    else startPlayerAttack(state, input.attack);
+  } else if (attackInput) {
+    if (attackInput === 'combo') startComboAttack(state);
+    else startPlayerAttack(state, attackInput);
   } else {
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (dir !== 0) {
@@ -454,6 +462,8 @@ export function stepGame(state: GameState, input: InputState, dt: number): void 
 
   if (state.hitstop > 0) {
     state.hitstop = Math.max(0, state.hitstop - dt);
+    // Keep the press instead of dropping it: it fires when the freeze ends.
+    if (input.attack) state.player.bufferedAttack = input.attack;
     return;
   }
 

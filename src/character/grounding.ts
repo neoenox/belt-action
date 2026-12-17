@@ -167,8 +167,10 @@ export function groundFeet(rig: Rig, groundY = 0, dt = 1 / 60): void {
     const st = state[side];
 
     const clearance = soleY(ankle, groundY);
-    // Hysteresis band: engage deep in the floor, release once clearly clear.
-    const target = clearance < CLEARANCE ? 1 : clearance > CLEARANCE + HYSTERESIS ? 0 : st.w;
+    // Continuous demand: full correction once the sole is at the clearance, fading
+    // linearly to zero at the top of the hysteresis band. Crossing zero penetration
+    // never steps the target, which the exponential approach then smooths further.
+    const target = Math.min(1, Math.max(0, (CLEARANCE + HYSTERESIS - clearance) / HYSTERESIS));
     const rate = target > st.w ? RATE_IN : RATE_OUT;
     st.w += (target - st.w) * (1 - Math.exp(-rate * dt));
     // Never let the blend lag a real penetration: weight enough to keep the
