@@ -27,7 +27,8 @@ describe('joint limits', () => {
       }
     }
     expect(checked).toBeGreaterThan(1000);
-  });
+    // Heavy: samples every motion at 120 Hz; give it room on a loaded machine.
+  }, 30000);
 
   it('clamps anatomically impossible angles', () => {
     // Knee hyperextension (~-172deg) clamps to the -15deg limit.

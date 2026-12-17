@@ -1,4 +1,4 @@
-import type { EasingName, Keyframe, Motion } from './animation';
+import { defineMotion, type EasingName, type Keyframe, type Motion } from './animation';
 import { d, type JointName, type Pose, type Vec3 } from './poses';
 
 export type JointOverrides = Partial<Record<JointName, Vec3>>;
@@ -148,7 +148,7 @@ const IDLE_EXHALE = relaxed(
 );
 
 
-const IDLE: Motion = {
+const IDLE = defineMotion({
   id: 'idle',
   label: '待機',
   sublabel: 'IDLE',
@@ -162,7 +162,7 @@ const IDLE: Motion = {
     k(2.8, RELAXED, 'easeInOutSine'),
     k(3.2, RELAXED),
   ],
-};
+});
 // ------------------------------------------------------------------ walk (feminine walk in place, 0.72s loop)
 // Cycle 0.72s, stance foot travels 0.68m in 0.36s -> natural ground speed 1.9 m/s.
 // The pelvis shifts over the supporting foot with a soft lateral sway and pelvic
@@ -354,7 +354,7 @@ const WALK_REACH_R = stance([-0.034, 0.0, 0.002], {
 
 export const WALK_GROUND_SPEED = 1.9;
 
-const WALK: Motion = {
+const WALK = defineMotion({
   id: 'walk',
   label: '歩き',
   sublabel: 'WALK',
@@ -373,7 +373,7 @@ const WALK: Motion = {
     k(0.63, WALK_REACH_R, 'easeInOutSine'),
     k(0.72, WALK_CONTACT_L),
   ],
-};
+});
 // ------------------------------------------------------------------ gyaku-zuki (right reverse punch, 0.62s, impact 0.22-0.34)
 // Coil -> load -> hips drive the punch -> full extension (impact) -> hold ->
 // recoil elbow-first -> settle back into guard.
@@ -534,7 +534,7 @@ const PUNCH_SETTLE = stance(
   -20,
 );
 
-const GYAKU_ZUKI: Motion = {
+const GYAKU_ZUKI = defineMotion({
   id: 'gyaku-zuki',
   label: '正拳',
   sublabel: 'GYAKU-ZUKI',
@@ -553,7 +553,7 @@ const GYAKU_ZUKI: Motion = {
     k(0.56, PUNCH_SETTLE, 'easeInOutSine'),
     k(0.62, GUARD),
   ],
-};
+});
 
 // ------------------------------------------------------------------ mae-geri (right front kick, 0.76s, impact 0.26-0.36)
 // Shift weight to the left leg -> rear foot lifts -> knee chambers high ->
@@ -750,7 +750,7 @@ const FRONT_SETTLE = stance(
   -19,
 );
 
-const MAE_GERI: Motion = {
+const MAE_GERI = defineMotion({
   id: 'mae-geri',
   label: '前蹴り',
   sublabel: 'MAE-GERI',
@@ -770,7 +770,7 @@ const MAE_GERI: Motion = {
     k(0.71, FRONT_SETTLE, 'easeInOutSine'),
     k(0.76, GUARD),
   ],
-};
+});
 
 // ------------------------------------------------------------------ mawashi-geri (right high roundhouse, 0.98s, impact 0.34-0.48)
 // Coil -> rise onto the pivot leg -> knee chambers out -> hips whip through ->
@@ -987,7 +987,7 @@ const ROUND_SETTLE = stance(
   -19,
 );
 
-const MAWASHI_GERI: Motion = {
+const MAWASHI_GERI = defineMotion({
   id: 'mawashi-geri',
   label: '回し蹴り',
   sublabel: 'MAWASHI-GERI',
@@ -1008,6 +1008,9 @@ const MAWASHI_GERI: Motion = {
     k(0.92, ROUND_SETTLE, 'easeInOutSine'),
     k(0.98, GUARD),
   ],
-};
+});
 
-export const MOTIONS: Motion[] = [IDLE, WALK, GYAKU_ZUKI, MAE_GERI, MAWASHI_GERI];
+export const MOTIONS = [IDLE, WALK, GYAKU_ZUKI, MAE_GERI, MAWASHI_GERI] satisfies Motion[];
+
+/** Every player motion id, derived from the authored motions. */
+export type PlayerMotionId = (typeof MOTIONS)[number]['id'];
