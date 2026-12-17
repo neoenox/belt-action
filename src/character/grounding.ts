@@ -95,8 +95,10 @@ function solveSide(rig: Rig, side: Side, clearance: number): IkSolution | null {
   _target.copy(_ankle);
   _target.y += Math.max(0, CLEARANCE - clearance);
 
-  const l1 = knee.position.length(); // thigh segment (leg -> shin rest offset)
-  const l2 = ankle.position.length(); // shin segment (shin -> foot rest offset)
+  // World segment lengths: the rig root may be scaled (enemies are 1.06x/1.12x),
+  // so local rest offsets would make the cosine law disagree with the world target.
+  const l1 = _hip.distanceTo(_knee); // thigh segment (hip -> knee)
+  const l2 = _knee.distanceTo(_ankle); // shin segment (knee -> ankle)
   // Tight margins: with zero lift the target IS the authored ankle, so the
   // solve must reproduce the authored pose almost exactly (a wide margin
   // would bend a straight leg and lift the foot off the floor).

@@ -208,7 +208,7 @@ const enemyMats = createMaterials();
 buildEnemy(enemyRig, enemyMats, 'grunt');
 enemyRig.root.scale.setScalar(ENEMIES.grunt.scale);
 enemyRig.root.position.set(0, 0, 1.0);
-enemyRig.root.rotation.y = Math.PI; // face the player (-Z)
+enemyRig.root.rotation.y = Math.PI; // face the player (-Z), as in the game
 scene.add(enemyRig.root);
 
 const enemyMotionById = new Map<string, Motion>(ENEMY_MOTIONS.map((m) => [m.id, m]));
