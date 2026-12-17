@@ -425,15 +425,15 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
     lathe(
       [
         [0.0, 0.182],
-        [0.07, 0.175],
-        [0.125, 0.162],
-        [0.158, 0.142],
-        [0.172, 0.105],
-        [0.169, 0.03],
-        [0.159, -0.05],
-        [0.153, -0.13],
-        [0.156, -0.19],
-        [0.142, -0.212],
+        [0.08, 0.178],
+        [0.13, 0.168],
+        [0.165, 0.15],
+        [0.18, 0.112],
+        [0.176, 0.03],
+        [0.162, -0.05],
+        [0.155, -0.13],
+        [0.157, -0.19],
+        [0.144, -0.212],
         [0.1, -0.224],
         [0.0, -0.227],
       ],
@@ -677,16 +677,16 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
       arm,
       lathe(
         [
-          [0.0, 0.058],
-          [0.032, 0.052],
-          [0.054, 0.038],
-          [0.069, 0.014],
-          [0.077, -0.02],
-          [0.072, -0.08],
-          [0.059, -0.15],
-          [0.054, -0.2],
-          [0.053, -0.235],
-          [0.056, -0.252],
+          [0.0, 0.066],
+          [0.036, 0.062],
+          [0.06, 0.054],
+          [0.075, 0.034],
+          [0.082, 0.004],
+          [0.079, -0.06],
+          [0.066, -0.15],
+          [0.056, -0.2],
+          [0.054, -0.235],
+          [0.057, -0.252],
           [0.05, -0.258],
           [0.0, -0.26],
         ],
@@ -695,8 +695,8 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
       jacket,
     );
     // Shoulder seam.
-    const shoulderSeam = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.004, 5, 20), jacketShade);
-    shoulderSeam.position.set(0, 0.004, 0);
+    const shoulderSeam = new THREE.Mesh(new THREE.TorusGeometry(0.079, 0.004, 5, 20), jacketShade);
+    shoulderSeam.position.set(0, 0.008, 0);
     shoulderSeam.rotation.x = Math.PI / 2;
     arm.add(shoulderSeam);
 
