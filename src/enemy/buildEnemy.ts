@@ -145,91 +145,149 @@ function paintFace(palette: EnemyPalette, boss: boolean): THREE.CanvasTexture {
   ctx.fillRect(0, 0, W, H * 0.3);
 
   const eyeY = H * 0.5;
-  const eyeDX = W * 0.24;
-  const eyeW = W * 0.21;
-  const eyeH = H * 0.15;
+  const eyeDX = W * 0.245;
+  const eyeW = W * 0.225;
+  const eyeH = H * 0.135;
 
   for (const side of [-1, 1]) {
     const cx = W / 2 + side * eyeDX;
-    // Sclera.
-    ctx.fillStyle = '#f8f3ec';
+    const inner = cx - side * eyeW * 0.5;
+    const outer = cx + side * eyeW * 0.5;
+
+    // Sharp, slanted eye opening: inner corner low, outer corner raised.
     ctx.beginPath();
-    ctx.ellipse(cx, eyeY, eyeW * 0.5, eyeH * 0.52, 0, 0, Math.PI * 2);
+    ctx.moveTo(outer, eyeY - eyeH * 0.08);
+    ctx.quadraticCurveTo(cx + side * eyeW * 0.08, eyeY - eyeH * 0.72, inner, eyeY + eyeH * 0.22);
+    ctx.quadraticCurveTo(cx, eyeY + eyeH * 0.44, outer, eyeY - eyeH * 0.08);
+    ctx.closePath();
+    ctx.fillStyle = '#efe6da';
     ctx.fill();
-    // Iris.
+
+    // Iris, pupil and lid shadow, clipped to the eye opening.
+    ctx.save();
+    ctx.clip();
     ctx.fillStyle = '#241f2e';
     ctx.beginPath();
-    ctx.ellipse(cx + side * eyeW * 0.07, eyeY + eyeH * 0.04, eyeW * 0.26, eyeH * 0.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - side * eyeW * 0.04, eyeY + eyeH * 0.03, eyeW * 0.29, eyeH * 0.44, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Iris lower glow.
     ctx.fillStyle = '#5c527a';
     ctx.beginPath();
-    ctx.ellipse(cx + side * eyeW * 0.07, eyeY + eyeH * 0.16, eyeW * 0.16, eyeH * 0.14, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - side * eyeW * 0.04, eyeY + eyeH * 0.2, eyeW * 0.19, eyeH * 0.15, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Pupil.
-    ctx.fillStyle = '#120f18';
+    ctx.fillStyle = '#0f0c14';
     ctx.beginPath();
-    ctx.ellipse(cx + side * eyeW * 0.07, eyeY + eyeH * 0.02, eyeW * 0.1, eyeH * 0.18, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - side * eyeW * 0.04, eyeY + eyeH * 0.02, eyeW * 0.12, eyeH * 0.2, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Highlights.
+    const lidShade = ctx.createLinearGradient(0, eyeY - eyeH * 0.6, 0, eyeY + eyeH * 0.2);
+    lidShade.addColorStop(0, 'rgba(35,18,28,0.55)');
+    lidShade.addColorStop(1, 'rgba(35,18,28,0)');
+    ctx.fillStyle = lidShade;
+    ctx.fillRect(cx - eyeW, eyeY - eyeH, eyeW * 2, eyeH * 3);
+    ctx.restore();
+
+    // Highlight.
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.ellipse(cx + side * eyeW * 0.1, eyeY - eyeH * 0.16, eyeW * 0.085, eyeH * 0.13, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - side * eyeW * 0.12, eyeY - eyeH * 0.16, eyeW * 0.07, eyeH * 0.11, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(cx + side * eyeW * 0.02, eyeY + eyeH * 0.2, eyeW * 0.04, eyeH * 0.06, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Upper lash line.
-    ctx.strokeStyle = '#1b1722';
-    ctx.lineWidth = H * 0.02;
+
+    // Heavy upper lash with an outer flick.
+    ctx.strokeStyle = '#16121d';
+    ctx.lineWidth = H * 0.024;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(cx - eyeW * 0.52, eyeY - eyeH * 0.18);
-    ctx.quadraticCurveTo(cx, eyeY - eyeH * 0.8, cx + eyeW * 0.52, eyeY - eyeH * 0.12);
+    ctx.moveTo(outer, eyeY - eyeH * 0.08);
+    ctx.quadraticCurveTo(cx + side * eyeW * 0.08, eyeY - eyeH * 0.76, inner, eyeY + eyeH * 0.2);
     ctx.stroke();
-    // Lower lid.
-    ctx.strokeStyle = 'rgba(70,35,35,0.55)';
-    ctx.lineWidth = H * 0.006;
     ctx.beginPath();
-    ctx.moveTo(cx - eyeW * 0.38, eyeY + eyeH * 0.48);
-    ctx.quadraticCurveTo(cx, eyeY + eyeH * 0.62, cx + eyeW * 0.38, eyeY + eyeH * 0.42);
+    ctx.moveTo(outer, eyeY - eyeH * 0.08);
+    ctx.lineTo(outer + side * eyeW * 0.14, eyeY - eyeH * 0.34);
     ctx.stroke();
-    // Brow.
-    ctx.strokeStyle = '#1b1722';
-    ctx.lineWidth = H * 0.021;
+
+    // Thin lower lid on the outer half only.
+    ctx.strokeStyle = 'rgba(70,35,35,0.5)';
+    ctx.lineWidth = H * 0.005;
     ctx.beginPath();
-    ctx.moveTo(cx - eyeW * 0.58, eyeY - eyeH * 0.78);
-    ctx.lineTo(cx + eyeW * 0.48, eyeY - eyeH * 0.98);
+    ctx.moveTo(cx + side * eyeW * 0.02, eyeY + eyeH * 0.44);
+    ctx.quadraticCurveTo(cx + side * eyeW * 0.28, eyeY + eyeH * 0.3, outer, eyeY - eyeH * 0.04);
     ctx.stroke();
-    // Cheek shading.
-    ctx.fillStyle = 'rgba(220,140,110,0.18)';
+
+    // Angry brow: thick wedge with the inner end pulled down.
+    ctx.fillStyle = '#1b1722';
     ctx.beginPath();
-    ctx.ellipse(cx + side * eyeW * 0.2, eyeY + eyeH * 1.05, eyeW * 0.28, eyeH * 0.2, 0, 0, Math.PI * 2);
+    ctx.moveTo(outer + side * eyeW * 0.12, eyeY - eyeH * 1.2);
+    ctx.lineTo(inner - side * eyeW * 0.06, eyeY - eyeH * 0.66);
+    ctx.lineTo(inner - side * eyeW * 0.02, eyeY - eyeH * 0.46);
+    ctx.lineTo(outer + side * eyeW * 0.14, eyeY - eyeH * 0.96);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cheekbone shadow.
+    ctx.fillStyle = 'rgba(200,125,95,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(cx + side * eyeW * 0.16, eyeY + eyeH * 1.1, eyeW * 0.3, eyeH * 0.2, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Nose shadow.
-  ctx.strokeStyle = 'rgba(170,105,80,0.55)';
+  // Scowl crease between the brows.
+  ctx.strokeStyle = 'rgba(150,85,65,0.75)';
   ctx.lineWidth = H * 0.008;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(W / 2 + side * W * 0.012, H * 0.4);
+    ctx.lineTo(W / 2 + side * W * 0.03, H * 0.465);
+    ctx.stroke();
+  }
+
+  // Nose with nostril shadows.
+  ctx.strokeStyle = 'rgba(165,100,78,0.6)';
+  ctx.lineWidth = H * 0.009;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(W / 2 - W * 0.012, H * 0.66);
-  ctx.quadraticCurveTo(W / 2, H * 0.69, W / 2 + W * 0.014, H * 0.665);
+  ctx.moveTo(W / 2 - W * 0.014, H * 0.655);
+  ctx.quadraticCurveTo(W / 2, H * 0.69, W / 2 + W * 0.016, H * 0.655);
   ctx.stroke();
+  ctx.fillStyle = 'rgba(120,65,55,0.55)';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(W / 2 + side * W * 0.022, H * 0.672, W * 0.007, H * 0.004, side * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // Smirk.
-  ctx.strokeStyle = '#7d3f3f';
-  ctx.lineWidth = H * 0.011;
+  // Snarling mouth: hard asymmetric line, dark opening and a fang.
+  ctx.strokeStyle = '#6e3338';
+  ctx.lineWidth = H * 0.012;
   ctx.beginPath();
-  ctx.moveTo(W / 2 - W * 0.1, H * 0.77);
-  ctx.quadraticCurveTo(W / 2 - W * 0.01, H * 0.8, W / 2 + W * 0.11, H * 0.755);
+  ctx.moveTo(W / 2 - W * 0.115, H * 0.775);
+  ctx.quadraticCurveTo(W / 2 - W * 0.02, H * 0.805, W / 2 + W * 0.115, H * 0.76);
   ctx.stroke();
-  // Lower lip shadow.
+  ctx.fillStyle = '#40191f';
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - W * 0.11, H * 0.778);
+  ctx.quadraticCurveTo(W / 2 - W * 0.03, H * 0.8, W / 2 + W * 0.03, H * 0.79);
+  ctx.lineTo(W / 2 + W * 0.02, H * 0.815);
+  ctx.quadraticCurveTo(W / 2 - W * 0.04, H * 0.82, W / 2 - W * 0.1, H * 0.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f7f1e6';
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - W * 0.055, H * 0.797);
+  ctx.lineTo(W / 2 - W * 0.04, H * 0.83);
+  ctx.lineTo(W / 2 - W * 0.025, H * 0.8);
+  ctx.closePath();
+  ctx.fill();
+  // Lower lip shadow and chin crease.
   ctx.strokeStyle = 'rgba(160,95,80,0.35)';
   ctx.lineWidth = H * 0.006;
   ctx.beginPath();
-  ctx.moveTo(W / 2 - W * 0.06, H * 0.795);
-  ctx.quadraticCurveTo(W / 2, H * 0.81, W / 2 + W * 0.07, H * 0.785);
+  ctx.moveTo(W / 2 - W * 0.06, H * 0.825);
+  ctx.quadraticCurveTo(W / 2, H * 0.84, W / 2 + W * 0.07, H * 0.815);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(160,95,80,0.3)';
+  ctx.lineWidth = H * 0.005;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - W * 0.03, H * 0.875);
+  ctx.quadraticCurveTo(W / 2, H * 0.89, W / 2 + W * 0.03, H * 0.875);
   ctx.stroke();
 
   if (boss) {
@@ -464,7 +522,7 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
 
   add(J.head, ball(0.104, 0.112, 0.102, 32, 24), skin).position.set(0, 0.115, 0);
   // Jaw block squares off the chin so the head is not a plain sphere.
-  add(J.head, ball(0.076, 0.058, 0.082, 20, 16), skin).position.set(0, 0.058, 0.012);
+  add(J.head, ball(0.08, 0.056, 0.084, 20, 16), skin).position.set(0, 0.055, 0.014);
   for (const side of [-1, 1]) {
     const ear = add(J.head, ball(0.011, 0.026, 0.018, 12, 10), skin, { outline: false });
     ear.position.set(side * 0.101, 0.112, -0.006);
