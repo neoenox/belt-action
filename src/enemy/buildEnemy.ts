@@ -227,6 +227,39 @@ function paintFace(palette: EnemyPalette, boss: boolean): THREE.CanvasTexture {
     ctx.beginPath();
     ctx.ellipse(cx + side * eyeW * 0.16, eyeY + eyeH * 1.1, eyeW * 0.3, eyeH * 0.2, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Tired, mean under-eye shadow.
+    ctx.fillStyle = 'rgba(95,50,55,0.2)';
+    ctx.beginPath();
+    ctx.ellipse(cx + side * eyeW * 0.05, eyeY + eyeH * 0.72, eyeW * 0.32, eyeH * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Slit shaved through one brow.
+  ctx.strokeStyle = css(palette.skin);
+  ctx.lineWidth = H * 0.007;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - eyeDX + eyeW * 0.04, eyeY - eyeH * 1.08);
+  ctx.lineTo(W / 2 - eyeDX + eyeW * 0.16, eyeY - eyeH * 0.78);
+  ctx.stroke();
+
+  // Old stitched scar cutting through the other brow.
+  ctx.strokeStyle = 'rgba(222,170,152,0.95)';
+  ctx.lineWidth = H * 0.009;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.695, H * 0.31);
+  ctx.lineTo(W * 0.735, H * 0.46);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(190,128,112,0.9)';
+  ctx.lineWidth = H * 0.004;
+  for (let i = 0; i < 4; i++) {
+    const t = 0.12 + i * 0.24;
+    const x = W * (0.695 + 0.04 * t);
+    const y = H * (0.31 + 0.15 * t);
+    ctx.beginPath();
+    ctx.moveTo(x - W * 0.011, y - H * 0.007);
+    ctx.lineTo(x + W * 0.011, y + H * 0.007);
+    ctx.stroke();
   }
 
   // Scowl crease between the brows.
@@ -531,6 +564,11 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
     concha.position.set(side * 0.106, 0.112, -0.002);
     concha.rotation.y = side * 0.35;
     J.head.add(concha);
+    // Gold hoop in the earlobe.
+    const earring = new THREE.Mesh(new THREE.TorusGeometry(0.011, 0.0022, 6, 16), gold);
+    earring.position.set(side * 0.103, 0.087, -0.004);
+    earring.rotation.y = Math.PI / 2;
+    J.head.add(earring);
   }
 
   // Painted face wrapped over the front of the head.
