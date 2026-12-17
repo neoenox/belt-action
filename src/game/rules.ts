@@ -84,6 +84,11 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
 
 export const ATTACK_ORDER: AttackId[] = ['punch', 'kick', 'high'];
 
+/** One-button combo order: each press chains to the next hit. */
+export const COMBO_CHAIN: AttackId[] = ['punch', 'kick', 'high'];
+/** Seconds after a combo hit during which the next press continues the chain. */
+export const COMBO_WINDOW = 1.1;
+
 export type EnemyKind = 'grunt' | 'boss';
 
 export interface EnemyDef {
