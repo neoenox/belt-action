@@ -10,10 +10,10 @@ type Overrides = Partial<Record<JointName, Vec3>>;
 const BASE: Pose = pose(
   {
     hips: d(0, 0, 0),
-    spine: d(7, 0, 0),
-    chest: d(11, 0, 0),
-    neck: d(-5, 0, 0),
-    head: d(-8, 0, 0),
+    spine: d(2, 0, 0),
+    chest: d(4, 0, 0),
+    neck: d(-2, 0, 0),
+    head: d(-3, 0, 0),
     armR: d(-15, 0, 16),
     forearmR: d(-62, 0, 0),
     handR: d(0, 0, 0),
@@ -21,8 +21,8 @@ const BASE: Pose = pose(
     forearmL: d(-78, 0, 0),
     handL: d(0, 0, 0),
     legR: d(14, 0, -10),
-    shinR: d(22, 0, 0),
-    footR: d(-11, 0, 0),
+    shinR: d(15, 0, 0),
+    footR: d(-29, 0, 0),
     legL: d(-12, 0, 10),
     shinL: d(42, 0, 0),
     footL: d(-30, 0, 0),
@@ -41,9 +41,9 @@ function k(time: number, value: Pose, easing?: EasingName): Keyframe {
 // ------------------------------------------------------------------ idle (loose bounce, 2.8s loop)
 const IDLE_BOB = v(
   {
-    spine: d(9, 0, 0),
-    chest: d(14, 0, 0),
-    head: d(-7, 0, 0),
+    spine: d(3, 0, 0),
+    chest: d(6, 0, 0),
+    head: d(-3, 0, 0),
     armR: d(-13, 0, 17),
     forearmR: d(-60, 0, 0),
     armL: d(-26, 0, 19),
@@ -52,25 +52,25 @@ const IDLE_BOB = v(
     shinL: d(45, 0, 0),
     footL: d(-33, 0, 0),
     legR: d(14, 0, -10),
-    shinR: d(24, 0, 0),
-    footR: d(-15, 0, 0),
+    shinR: d(16, 0, 0),
+    footR: d(-30, 0, 0),
   },
   [0, -0.073, 0],
 );
 
 const IDLE_SWAY = v(
   {
-    spine: d(8, 0, 2),
-    chest: d(12, 0, 3),
-    head: d(-8, 3, -2),
+    spine: d(2.5, 0, 2),
+    chest: d(5, 0, 3),
+    head: d(-4, 3, -2),
     armR: d(-14, 0, 18),
     armL: d(-27, 0, 19),
     legL: d(-12, 0, 10),
     shinL: d(43, 0, 0),
     footL: d(-31, 0, 0),
     legR: d(14, 0, -10),
-    shinR: d(23, 0, 0),
-    footR: d(-14, 0, 0),
+    shinR: d(15, 0, 0),
+    footR: d(-29, 0, 0),
   },
   [0.006, -0.066, 0],
 );
