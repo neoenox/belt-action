@@ -1,4 +1,4 @@
-import type { EasingName, Keyframe, Motion } from './animation';
+import { defineMotion, type EasingName, type Keyframe, type Motion } from './animation';
 import { guardPose, stance } from './motions';
 import { d, pose, type Pose } from './poses';
 
@@ -72,7 +72,7 @@ const HURT_SETTLE = stance(
   -20,
 );
 
-export const HURT: Motion = {
+export const HURT = defineMotion({
   id: 'hurt',
   label: '被弾',
   sublabel: 'HURT',
@@ -86,7 +86,7 @@ export const HURT: Motion = {
     k(0.33, HURT_SETTLE, 'easeInOutSine'),
     k(0.42, guardPose()),
   ],
-};
+});
 
 // ------------------------------------------------------------------ down (knocked out, falls onto the back, 0.95s)
 // Knees buckle while the feet are still under the hips -> the hips drop back and the legs
@@ -244,7 +244,7 @@ const DOWN_REST: Pose = {
   hipsPos: [0, -0.7, -0.12],
 };
 
-export const DOWN: Motion = {
+export const DOWN = defineMotion({
   id: 'down',
   label: 'ダウン',
   sublabel: 'DOWN',
@@ -262,7 +262,7 @@ export const DOWN: Motion = {
     k(0.75, DOWN_REST, 'easeInOutSine'),
     k(0.95, DOWN_REST),
   ],
-};
+});
 
 // ------------------------------------------------------------------ getup (back to feet, 0.7s)
 // Roll onto the side -> plant both palms on the floor -> push the torso up off
@@ -363,7 +363,7 @@ const GETUP_CROUCH = guardPose(
   [0.01, -0.32, -0.02],
 );
 
-export const GETUP: Motion = {
+export const GETUP = defineMotion({
   id: 'getup',
   label: '起き上がり',
   sublabel: 'GETUP',
@@ -377,6 +377,9 @@ export const GETUP: Motion = {
     k(0.56, GETUP_CROUCH, 'easeInOutSine'),
     k(0.7, guardPose()),
   ],
-};
+});
 
-export const REACTIONS: Motion[] = [HURT, DOWN, GETUP];
+export const REACTIONS = [HURT, DOWN, GETUP] satisfies Motion[];
+
+/** Every hit-reaction motion id, derived from the authored reactions. */
+export type ReactionId = (typeof REACTIONS)[number]['id'];

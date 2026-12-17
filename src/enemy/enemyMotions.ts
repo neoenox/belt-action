@@ -1,4 +1,4 @@
-import type { EasingName, Keyframe, Motion } from '../character/animation';
+import { defineMotion, type EasingName, type Keyframe, type Motion } from '../character/animation';
 import { d, pose, type JointName, type Pose, type Vec3 } from '../character/poses';
 
 type Overrides = Partial<Record<JointName, Vec3>>;
@@ -75,7 +75,7 @@ const IDLE_SWAY = v(
   [0.006, -0.066, 0],
 );
 
-const ENEMY_IDLE: Motion = {
+const ENEMY_IDLE = defineMotion({
   id: 'idle',
   label: '待機',
   sublabel: 'IDLE',
@@ -88,7 +88,7 @@ const ENEMY_IDLE: Motion = {
     k(2.1, IDLE_SWAY, 'easeInOutSine'),
     k(2.8, BASE),
   ],
-};
+});
 
 // ------------------------------------------------------------------ walk (swagger in place, 0.76s loop)
 const WALK_LIFT_L = v(
@@ -157,7 +157,7 @@ const WALK_CONTACT_B = v(
   [0, -0.05, 0],
 );
 
-const ENEMY_WALK: Motion = {
+const ENEMY_WALK = defineMotion({
   id: 'walk',
   label: '歩き',
   sublabel: 'WALK',
@@ -170,7 +170,7 @@ const ENEMY_WALK: Motion = {
     k(0.56, WALK_CONTACT_B, 'easeInOutSine'),
     k(0.76, WALK_LIFT_L),
   ],
-};
+});
 
 // ------------------------------------------------------------------ attack (telegraphed right lunge punch, 0.72s, strike at 0.34s)
 const ATTACK_WINDUP = v(
@@ -236,7 +236,7 @@ const ATTACK_HOLD: Pose = {
   hipsPos: [0.046, -0.058, 0.072],
 };
 
-const ENEMY_ATTACK: Motion = {
+const ENEMY_ATTACK = defineMotion({
   id: 'attack',
   label: '攻撃',
   sublabel: 'ATTACK',
@@ -250,7 +250,7 @@ const ENEMY_ATTACK: Motion = {
     k(0.48, ATTACK_HOLD, 'easeInOutSine'),
     k(0.72, BASE),
   ],
-};
+});
 
 // ------------------------------------------------------------------ hurt (flinch, 0.34s)
 const HURT_RECOIL = v(
@@ -289,7 +289,7 @@ const HURT_SETTLE = v(
   [0, -0.062, -0.01],
 );
 
-const ENEMY_HURT: Motion = {
+const ENEMY_HURT = defineMotion({
   id: 'hurt',
   label: '被弾',
   sublabel: 'HURT',
@@ -301,7 +301,7 @@ const ENEMY_HURT: Motion = {
     k(0.2, HURT_SETTLE, 'easeInOutSine'),
     k(0.34, BASE),
   ],
-};
+});
 
 // ------------------------------------------------------------------ down (falls onto the back, 0.95s)
 const DOWN_STAGGER = v(
@@ -441,7 +441,7 @@ const DOWN_BOUNCE: Pose = {
   hipsPos: [0, -0.688, -0.12],
 };
 
-const ENEMY_DOWN: Motion = {
+const ENEMY_DOWN = defineMotion({
   id: 'down',
   label: 'ダウン',
   sublabel: 'DOWN',
@@ -459,7 +459,7 @@ const ENEMY_DOWN: Motion = {
     k(0.75, DOWN_LIE, 'easeInOutSine'),
     k(0.95, DOWN_LIE),
   ],
-};
+});
 // ------------------------------------------------------------------ getup (back to feet, 0.66s)
 // Same hands-planted push as the player: roll to the side, plant both palms,
 // straighten the arms to lift the torso, tuck a knee under, then stand.
@@ -553,7 +553,7 @@ const GETUP_CROUCH = v(
   [0.01, -0.32, -0.02],
 );
 
-const ENEMY_GETUP: Motion = {
+const ENEMY_GETUP = defineMotion({
   id: 'getup',
   label: '起き上がり',
   sublabel: 'GETUP',
@@ -567,6 +567,9 @@ const ENEMY_GETUP: Motion = {
     k(0.53, GETUP_CROUCH, 'easeInOutSine'),
     k(0.66, BASE),
   ],
-};
+});
 
-export const ENEMY_MOTIONS: Motion[] = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP];
+export const ENEMY_MOTIONS = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP] satisfies Motion[];
+
+/** Every enemy motion id, derived from the authored motions. */
+export type EnemyMotionId = (typeof ENEMY_MOTIONS)[number]['id'];

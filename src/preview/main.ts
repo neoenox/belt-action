@@ -57,6 +57,10 @@ import('../character/vrmPlayer')
     showFatalError('VRMモデルの読み込みに失敗しました（public/models/aaa.vrm を確認してください）。');
   });
 
+import type { ReactionId } from '../character/reactions';
+import type { EnemyMotionId } from '../enemy/enemyMotions';
+import type { PlayerMotionId } from '../character/motions';
+
 // ------------------------------------------------------------------ animation playback
 // Player actions plus hit reactions (hurt / down) so every authored motion can be previewed.
 const ALL_MOTIONS: Motion[] = [...MOTIONS, ...REACTIONS];
@@ -88,8 +92,12 @@ function selectMotion(id: string, speed = 1): void {
     ? undefined
     : id === 'down'
       ? () => {
-          ui.setActive('getup');
-          animator.play('getup', { blendDuration: 0, onComplete: toIdle });
+          // Hold the downed pose for a beat before getting up: the game ends the
+          // run on a player knockdown, so this recovery is preview-only.
+          schedule(PREVIEW_DOWN_HOLD, () => {
+            ui.setActive('getup');
+            animator.play('getup', { blendDuration: 0, onComplete: toIdle });
+          });
         }
       : toIdle;
 
@@ -111,17 +119,19 @@ type HitTarget = 'enemy' | 'player';
 interface Combo {
   label: string;
   sub: string;
-  player: string;
+  player: PlayerMotionId;
   playerSpeed: number;
   /** Seconds from combo start to contact (same clock as the game simulation). */
   contact: number;
   target: HitTarget;
-  reaction: string;
+  reaction: ReactionId;
   reactionSpeed: number;
   /** Enemy distance in metres at contact. */
   distance: number;
+  /** Real active window of the strike, in seconds from combo start. */
+  active: { start: number; end: number };
   /** Enemy motion started with the combo (e.g. the grunt's attack), if any. */
-  enemyStart?: string;
+  enemyStart?: EnemyMotionId;
   fx: HitKind;
   knockback: number;
   hitstop: number;
@@ -131,6 +141,14 @@ const HURT_CLIP = REACTIONS.find((m) => m.id === 'hurt')?.duration ?? 0.42;
 // The dummy is a grunt, so its flinch window comes from ENEMIES.grunt, not the player's.
 const PLAYER_HURT_SPEED = HURT_CLIP / STAGE.hurtTime;
 const ENEMY_HURT_SPEED = HURT_CLIP / ENEMIES.grunt.hurtTime;
+// Down and getup are stretched to the game's configured ground timings instead of
+// being chained back to back the moment the clip ends.
+const DOWN_CLIP = ENEMY_MOTIONS.find((m) => m.id === 'down')?.duration ?? 1;
+const GETUP_CLIP = ENEMY_MOTIONS.find((m) => m.id === 'getup')?.duration ?? 1;
+const ENEMY_DOWN_SPEED = DOWN_CLIP / ENEMIES.grunt.downTime;
+const ENEMY_GETUP_SPEED = GETUP_CLIP / ENEMIES.grunt.getupTime;
+/** The player has no in-game recovery, so the preview holds the down pose this long. */
+const PREVIEW_DOWN_HOLD = 0.6;
 
 function playerCombo(attackId: AttackId, label: string, sub: string): Combo {
   const a = ATTACKS[attackId];
@@ -141,9 +159,10 @@ function playerCombo(attackId: AttackId, label: string, sub: string): Combo {
     playerSpeed: a.speed,
     // ATTACKS timings are already real seconds (clip time / speed) in the game.
     contact: a.activeStart,
+    active: { start: a.activeStart, end: a.activeEnd },
     target: 'enemy',
     reaction: a.knockdown ? 'down' : 'hurt',
-    reactionSpeed: a.knockdown ? 1 : ENEMY_HURT_SPEED,
+    reactionSpeed: a.knockdown ? ENEMY_DOWN_SPEED : ENEMY_HURT_SPEED,
     distance: a.reach - 0.07,
     fx: a.heavy ? 'heavy' : 'light',
     knockback: a.knockback,
@@ -161,6 +180,7 @@ const COMBOS: Record<ComboName, Combo> = {
     player: 'idle',
     playerSpeed: 1,
     contact: ENEMIES.grunt.attackActive,
+    active: { start: ENEMIES.grunt.attackActive, end: ENEMIES.grunt.attackActive },
     target: 'player',
     reaction: 'hurt',
     reactionSpeed: PLAYER_HURT_SPEED,
@@ -226,9 +246,9 @@ function enemyPlay(id: string, blendDuration = 0.1, speed = 1): void {
   const onComplete = motion.loop
     ? undefined
     : id === 'down'
-      ? () => enemyAnimator.play('getup', { blendDuration: 0, onComplete: toIdle })
+      ? () => enemyAnimator.play('getup', { blendDuration: 0, speed: ENEMY_GETUP_SPEED, onComplete: toIdle })
       : toIdle;
-  enemyAnimator.play(id, { blendDuration, speed, onComplete });
+  enemyAnimator.play(id, { blendDuration, speed: id === 'down' ? ENEMY_DOWN_SPEED : speed, onComplete });
   enemyUi?.setActive(id);
 }
 
@@ -240,6 +260,8 @@ function schedule(delay: number, fn: () => void): void {
 
 // Hit feedback mirroring the game: spark, contact freeze and knockback.
 const hitFx = createHitFx(scene, camera);
+// Free the spark geometries when the page goes away.
+window.addEventListener('pagehide', () => hitFx.dispose());
 let hitstop = 0;
 let enemyBaseZ = 1.0;
 /** User override for the enemy spacing; survives combo restarts until cleared. */
@@ -255,6 +277,15 @@ enemyPlay('idle', 0);
 function combo(name: ComboName, contactOffset = 0): void {
   const c = COMBOS[name];
   if (!c) return;
+  if (!Number.isFinite(contactOffset)) throw new Error(`Invalid contact offset: ${contactOffset}`);
+  const contact = c.contact + contactOffset;
+  // The offset exists to tune within the real active window, not to fake hits
+  // outside it: a hit that could not have landed in the game must not show here.
+  if (contact < c.active.start - 1e-6 || contact > c.active.end + 1e-6) {
+    throw new Error(
+      `Contact ${contact.toFixed(3)}s is outside the active window ${c.active.start.toFixed(3)}-${c.active.end.toFixed(3)}s for ${name}`,
+    );
+  }
   scheduled.length = 0;
   hitstop = 0;
   hitFx.reset();
@@ -266,8 +297,8 @@ function combo(name: ComboName, contactOffset = 0): void {
   if (c.enemyStart) enemyPlay(c.enemyStart, 0.05, 1);
   else enemyPlay('idle', 0);
   selectMotion(c.player, c.playerSpeed);
-  schedule(c.contact + contactOffset, () => {
-    lastHit = { combo: name, contact: c.contact + contactOffset };
+  schedule(contact, () => {
+    lastHit = { combo: name, contact };
     hitFx.spawn(
       c.target === 'enemy' ? 0.06 : -0.06,
       c.fx === 'heavy' ? 1.34 : 1.1,
@@ -430,10 +461,19 @@ if (import.meta.env.DEV) {
       if (z !== null) enemyBaseZ = z;
       enemyRig.root.position.z = enemyBaseZ + enemyKnock;
     },
-    /** Advance playback deterministically (seconds), independent of requestAnimationFrame. */
-    advance(seconds: number, step = 1 / 60): void {
-      const steps = Math.max(1, Math.round(Math.min(seconds, 10) / step));
+    /** Advance playback deterministically by exactly min(seconds, 10) seconds.
+     *  Throws on a negative/non-finite duration or a non-positive step; returns the
+     *  advanced duration. The remainder of a partial step is simulated as one last,
+     *  shorter tick so the requested duration is honoured exactly. */
+    advance(seconds: number, step = 1 / 60): number {
+      if (!Number.isFinite(seconds) || seconds < 0) throw new Error(`Invalid duration: ${seconds}`);
+      if (!Number.isFinite(step) || step <= 0) throw new Error(`Invalid step: ${step}`);
+      const total = Math.min(seconds, 10);
+      const steps = Math.floor(total / step);
       for (let i = 0; i < steps; i++) tick(step);
+      const rest = total - steps * step;
+      if (rest > 1e-9) tick(rest);
+      return total;
     },
     camera(px: number, py: number, pz: number, tx: number, ty: number, tz: number): void {
       camera.position.set(px, py, pz);

@@ -18,6 +18,8 @@ export interface HitFx {
   spawn(x: number, y: number, z: number, kind: HitKind): void;
   update(dt: number): void;
   reset(): void;
+  /** Drop every spark and free the shared geometries (call once, on teardown). */
+  dispose(): void;
 }
 
 function starGeometry(points: number, outer: number, inner: number): THREE.ShapeGeometry {
@@ -53,6 +55,11 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
     group.remove(spark.group);
     spark.starMat.dispose();
     spark.ringMat.dispose();
+  }
+
+  function reset(): void {
+    for (const spark of sparks) disposeSpark(spark);
+    sparks.length = 0;
   }
 
   return {
@@ -105,9 +112,12 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
         spark.ringMat.opacity = (1 - t * t) * 0.9;
       }
     },
-    reset(): void {
-      for (const spark of sparks) disposeSpark(spark);
-      sparks.length = 0;
+    reset,
+    dispose(): void {
+      reset();
+      starGeo.dispose();
+      ringGeo.dispose();
+      scene.remove(group);
     },
   };
 }

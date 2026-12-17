@@ -44,7 +44,7 @@ function lowestFootY(pose: Parameters<typeof applyPose>[1]): { left: number; rig
 describe('ground contact', () => {
   // Reactions legitimately go airborne (knockdown flight, rising onto the feet),
   // so the both-feet-off-ground gap check only applies to grounded actions.
-  const groundedIds = new Set(MOTIONS.map((m) => m.id));
+  const groundedIds = new Set<string>(MOTIONS.map((m) => m.id));
   for (const motion of [...MOTIONS, ...REACTIONS]) {
     it(`${motion.id}: keeps a foot grounded without deep floor penetration`, () => {
       let worstSink = 0;

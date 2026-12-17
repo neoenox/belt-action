@@ -1,9 +1,11 @@
+import type { PlayerMotionId } from '../character/motions';
+
 export type AttackId = 'punch' | 'kick' | 'high';
 
 export interface AttackDef {
   id: AttackId;
   /** Motion id in src/character/motions.ts */
-  motion: string;
+  motion: PlayerMotionId;
   label: string;
   sublabel: string;
   keyHint: string;

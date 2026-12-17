@@ -31,6 +31,11 @@ export interface Keyframe {
   easing?: EasingName;
 }
 
+/** Identity helper that keeps the literal motion id while still checking the Motion shape. */
+export function defineMotion<const M extends Motion>(motion: M): M {
+  return motion;
+}
+
 export interface Motion {
   id: string;
   /** Japanese display label. */
