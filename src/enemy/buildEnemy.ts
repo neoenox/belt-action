@@ -69,11 +69,183 @@ function ball(rx: number, ry: number, rz: number, widthSegments = 16, heightSegm
   return g;
 }
 
-/** Tapered hair spike: base at the origin, tip at +Y. */
-function strand(length: number, radius: number, radialSegments = 8): THREE.ConeGeometry {
-  const g = new THREE.ConeGeometry(radius, length, radialSegments, 1);
-  g.translate(0, length / 2, 0);
+/**
+ * Tapered tube swept along a curve: the workhorse for hair strands and other
+ * organic pieces. The radius function controls thickness along the length.
+ */
+function taperedTube(
+  curve: THREE.Curve<THREE.Vector3>,
+  radius: (t: number) => number,
+  tubularSegments = 14,
+  radialSegments = 8,
+): THREE.BufferGeometry {
+  const frames = curve.computeFrenetFrames(tubularSegments, false);
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const point = new THREE.Vector3();
+  for (let i = 0; i <= tubularSegments; i++) {
+    const t = i / tubularSegments;
+    curve.getPointAt(t, point);
+    const r = radius(t);
+    const normal = frames.normals[i];
+    const binormal = frames.binormals[i];
+    for (let j = 0; j <= radialSegments; j++) {
+      const angle = (j / radialSegments) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      positions.push(
+        point.x + r * (cos * normal.x + sin * binormal.x),
+        point.y + r * (cos * normal.y + sin * binormal.y),
+        point.z + r * (cos * normal.z + sin * binormal.z),
+      );
+    }
+  }
+  for (let i = 1; i <= tubularSegments; i++) {
+    for (let j = 1; j <= radialSegments; j++) {
+      const a = (radialSegments + 1) * (i - 1) + (j - 1);
+      const b = (radialSegments + 1) * i + (j - 1);
+      const c = (radialSegments + 1) * i + j;
+      const d = (radialSegments + 1) * (i - 1) + j;
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setIndex(indices);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.computeVertexNormals();
   return g;
+}
+
+function css(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
+}
+
+/**
+ * Paints the face (lids, iris, highlights, brows, nose shadow, smirk) onto a
+ * canvas mapped over the front of the head. Drawn art reads far better at this
+ * size than stacked 3D blobs.
+ */
+function paintFace(palette: EnemyPalette, boss: boolean): THREE.CanvasTexture {
+  const W = 512;
+  const H = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
+
+  ctx.fillStyle = css(palette.skin);
+  ctx.fillRect(0, 0, W, H);
+
+  // Soft hair shadow across the forehead.
+  const shadow = ctx.createLinearGradient(0, 0, 0, H * 0.3);
+  shadow.addColorStop(0, 'rgba(90,50,30,0.45)');
+  shadow.addColorStop(1, 'rgba(90,50,30,0)');
+  ctx.fillStyle = shadow;
+  ctx.fillRect(0, 0, W, H * 0.3);
+
+  const eyeY = H * 0.5;
+  const eyeDX = W * 0.24;
+  const eyeW = W * 0.21;
+  const eyeH = H * 0.15;
+
+  for (const side of [-1, 1]) {
+    const cx = W / 2 + side * eyeDX;
+    // Sclera.
+    ctx.fillStyle = '#f8f3ec';
+    ctx.beginPath();
+    ctx.ellipse(cx, eyeY, eyeW * 0.5, eyeH * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Iris.
+    ctx.fillStyle = '#241f2e';
+    ctx.beginPath();
+    ctx.ellipse(cx + side * eyeW * 0.07, eyeY + eyeH * 0.04, eyeW * 0.26, eyeH * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Iris lower glow.
+    ctx.fillStyle = '#5c527a';
+    ctx.beginPath();
+    ctx.ellipse(cx + side * eyeW * 0.07, eyeY + eyeH * 0.16, eyeW * 0.16, eyeH * 0.14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Pupil.
+    ctx.fillStyle = '#120f18';
+    ctx.beginPath();
+    ctx.ellipse(cx + side * eyeW * 0.07, eyeY + eyeH * 0.02, eyeW * 0.1, eyeH * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Highlights.
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(cx + side * eyeW * 0.1, eyeY - eyeH * 0.16, eyeW * 0.085, eyeH * 0.13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(cx + side * eyeW * 0.02, eyeY + eyeH * 0.2, eyeW * 0.04, eyeH * 0.06, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Upper lash line.
+    ctx.strokeStyle = '#1b1722';
+    ctx.lineWidth = H * 0.02;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - eyeW * 0.52, eyeY - eyeH * 0.18);
+    ctx.quadraticCurveTo(cx, eyeY - eyeH * 0.8, cx + eyeW * 0.52, eyeY - eyeH * 0.12);
+    ctx.stroke();
+    // Lower lid.
+    ctx.strokeStyle = 'rgba(70,35,35,0.55)';
+    ctx.lineWidth = H * 0.006;
+    ctx.beginPath();
+    ctx.moveTo(cx - eyeW * 0.38, eyeY + eyeH * 0.48);
+    ctx.quadraticCurveTo(cx, eyeY + eyeH * 0.62, cx + eyeW * 0.38, eyeY + eyeH * 0.42);
+    ctx.stroke();
+    // Brow.
+    ctx.strokeStyle = '#1b1722';
+    ctx.lineWidth = H * 0.021;
+    ctx.beginPath();
+    ctx.moveTo(cx - eyeW * 0.58, eyeY - eyeH * 0.78);
+    ctx.lineTo(cx + eyeW * 0.48, eyeY - eyeH * 0.98);
+    ctx.stroke();
+    // Cheek shading.
+    ctx.fillStyle = 'rgba(220,140,110,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(cx + side * eyeW * 0.2, eyeY + eyeH * 1.05, eyeW * 0.28, eyeH * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Nose shadow.
+  ctx.strokeStyle = 'rgba(170,105,80,0.55)';
+  ctx.lineWidth = H * 0.008;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - W * 0.012, H * 0.66);
+  ctx.quadraticCurveTo(W / 2, H * 0.69, W / 2 + W * 0.014, H * 0.665);
+  ctx.stroke();
+
+  // Smirk.
+  ctx.strokeStyle = '#7d3f3f';
+  ctx.lineWidth = H * 0.011;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - W * 0.1, H * 0.77);
+  ctx.quadraticCurveTo(W / 2 - W * 0.01, H * 0.8, W / 2 + W * 0.11, H * 0.755);
+  ctx.stroke();
+  // Lower lip shadow.
+  ctx.strokeStyle = 'rgba(160,95,80,0.35)';
+  ctx.lineWidth = H * 0.006;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - W * 0.06, H * 0.795);
+  ctx.quadraticCurveTo(W / 2, H * 0.81, W / 2 + W * 0.07, H * 0.785);
+  ctx.stroke();
+
+  if (boss) {
+    // Scar through the eyebrow area for the boss.
+    ctx.strokeStyle = 'rgba(150,80,70,0.8)';
+    ctx.lineWidth = H * 0.008;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.68, H * 0.3);
+    ctx.lineTo(W * 0.72, H * 0.38);
+    ctx.stroke();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
 }
 
 /**
@@ -126,7 +298,6 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
   const white = toon(0xf1ece0);
   const dark = flat(0x15131b);
   const glintMat = flat(0xffffff);
-  const mouthMat = flat(0x7d3f3f);
 
   // ---------------------------------------------------------------- hips / trousers / long coat
   add(
@@ -175,7 +346,7 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
         [0.1, -0.224],
         [0.0, -0.227],
       ],
-      24,
+      28,
     ),
     jacket,
   );
@@ -188,9 +359,9 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
   placketEdge.position.set(0.013, -0.02, 0.163);
   placketEdge.castShadow = false;
   J.chest.add(placketEdge);
-  const buttonDisc = new THREE.CylinderGeometry(0.0125, 0.0125, 0.006, 12);
+  const buttonDisc = new THREE.CylinderGeometry(0.0125, 0.0125, 0.006, 14);
   buttonDisc.rotateX(Math.PI / 2);
-  const buttonRim = new THREE.TorusGeometry(0.0125, 0.0022, 6, 14);
+  const buttonRim = new THREE.TorusGeometry(0.0125, 0.0022, 6, 16);
   for (let i = 0; i < 5; i++) {
     const y = 0.118 - i * 0.062;
     const z = 0.166 - i * 0.0015;
@@ -205,7 +376,7 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
   }
 
   // Jacket hem band and side seams give the torso a tailored finish.
-  const hemBand = new THREE.CylinderGeometry(0.153, 0.144, 0.03, 24, 1, true);
+  const hemBand = new THREE.CylinderGeometry(0.153, 0.144, 0.03, 28, 1, true);
   hemBand.translate(0, -0.207, 0);
   add(J.chest, hemBand, jacketShade, { outline: false });
   for (const side of [-1, 1]) {
@@ -230,7 +401,7 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
         [0.07, 0.212],
         [0.062, 0.18],
       ],
-      20,
+      22,
     ),
     collarMat,
     { outline: FINE_OUTLINE },
@@ -246,7 +417,7 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
         [0.044, 0.254],
         [0.0, 0.252],
       ],
-      20,
+      22,
     ),
     white,
     { outline: false },
@@ -257,13 +428,13 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
   J.chest.add(hook);
 
   // Student badge pin on the collar.
-  const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.004, 8), gold);
+  const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.004, 10), gold);
   badge.rotation.x = Math.PI / 2;
   badge.position.set(0.034, 0.225, 0.062);
   J.chest.add(badge);
 
   // Delinquent chain across the chest.
-  const chain = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.0035, 6, 28, Math.PI * 0.8), gold);
+  const chain = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.0035, 6, 32, Math.PI * 0.8), gold);
   chain.position.set(0, 0.14, 0.148);
   chain.rotation.set(0.15, 0, Math.PI * 0.6);
   chain.castShadow = false;
@@ -281,7 +452,7 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
         [0.042, -0.01],
         [0.0, -0.015],
       ],
-      16,
+      18,
     ),
     skin,
     { outline: FINE_OUTLINE },
@@ -291,10 +462,9 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
   neckShadow.position.set(0, 0.045, 0.018);
   J.neck.add(neckShadow);
 
-  const head = add(J.head, ball(0.104, 0.112, 0.102, 28, 22), skin);
-  head.position.set(0, 0.115, 0);
+  add(J.head, ball(0.104, 0.112, 0.102, 32, 24), skin).position.set(0, 0.115, 0);
   // Jaw block squares off the chin so the head is not a plain sphere.
-  add(J.head, ball(0.076, 0.058, 0.082, 18, 14), skin).position.set(0, 0.058, 0.012);
+  add(J.head, ball(0.076, 0.058, 0.082, 20, 16), skin).position.set(0, 0.058, 0.012);
   for (const side of [-1, 1]) {
     const ear = add(J.head, ball(0.011, 0.026, 0.018, 12, 10), skin, { outline: false });
     ear.position.set(side * 0.101, 0.112, -0.006);
@@ -305,123 +475,93 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
     J.head.add(concha);
   }
 
-  // Hair: cap, back mass, sculpted pompadour plus swept-back spikes.
-  add(J.head, ball(0.115, 0.113, 0.112, 28, 22), hair, { outline: 0.0046 }).position.set(0, 0.125, -0.028);
-  add(J.head, ball(0.09, 0.078, 0.06, 18, 14), hair, { outline: false }).position.set(0, 0.1, -0.075);
+  // Painted face wrapped over the front of the head.
+  const faceGeometry = new THREE.SphereGeometry(1, 40, 28, Math.PI / 2 - 0.7, 1.4, 0.95, 1.35);
+  faceGeometry.scale(0.1058, 0.1138, 0.1038);
+  faceGeometry.translate(0, 0.115, 0);
+  const faceMaterial = toon(0xffffff);
+  faceMaterial.map = paintFace(palette, boss);
+  add(J.head, faceGeometry, faceMaterial, { outline: false });
 
-  const pompadour = add(
-    J.head,
-    ball(boss ? 0.098 : 0.088, boss ? 0.068 : 0.06, boss ? 0.094 : 0.086, 22, 16),
-    hair,
-  );
-  pompadour.position.set(0, boss ? 0.25 : 0.242, 0.026);
-  pompadour.rotation.x = -0.38;
-  // Swept-back spikes: the signature pompadour silhouette.
-  const spikes: ReadonlyArray<readonly [x: number, y: number, z: number, len: number, r: number, pitch: number, yaw: number]> = [
-    [0.0, 0.245, 0.062, 0.16, 0.045, -1.05, 0],
-    [0.05, 0.238, 0.05, 0.13, 0.035, -1.0, 0.35],
-    [-0.05, 0.238, 0.05, 0.13, 0.035, -1.0, -0.35],
-    [0.082, 0.212, 0.02, 0.11, 0.03, -0.8, 0.7],
-    [-0.082, 0.212, 0.02, 0.11, 0.03, -0.8, -0.7],
-    [0.03, 0.252, -0.02, 0.12, 0.034, -0.55, 0.2],
-    [-0.03, 0.252, -0.02, 0.12, 0.034, -0.55, -0.2],
-    [0.0, 0.245, -0.05, 0.11, 0.03, -0.3, 0],
-    [0.06, 0.225, -0.06, 0.1, 0.028, -0.15, 0.5],
-    [-0.06, 0.225, -0.06, 0.1, 0.028, -0.15, -0.5],
-  ];
-  for (const [x, y, z, len, r, pitch, yaw] of spikes) {
-    const spike = add(J.head, strand(len, r, 7), hair, { outline: FINE_OUTLINE });
-    spike.position.set(x, y, z);
-    spike.rotation.set(pitch, yaw, 0);
-  }
-  for (const side of [-1, 1]) {
-    const lobe = add(J.head, ball(0.042, 0.034, 0.05, 16, 12), hair, { outline: FINE_OUTLINE });
-    lobe.position.set(side * 0.062, 0.215, 0.034);
-    lobe.rotation.set(-0.3, side * 0.35, side * 0.2);
-  }
-  const frontWave = add(J.head, ball(boss ? 0.078 : 0.07, 0.032, 0.042, 18, 12), hair, { outline: FINE_OUTLINE });
-  frontWave.position.set(0, 0.204, 0.092);
-  frontWave.rotation.x = 0.42;
-  for (let i = -1; i <= 1; i++) {
-    const fringe = add(J.head, strand(0.06, 0.02, 6), hair, { outline: false });
-    fringe.position.set(i * 0.042, 0.196, 0.088 - Math.abs(i) * 0.008);
-    fringe.rotation.set(2.4, 0, i * 0.4);
-  }
-  // Hair sheen.
-  const sheen = add(J.head, ball(0.05, 0.012, 0.02, 12, 8), hairLight, { outline: false });
-  sheen.position.set(0.02, 0.29, 0.04);
-  sheen.rotation.x = -0.5;
-  for (const side of [-1, 1]) {
-    const sideburn = add(J.head, ball(0.012, 0.04, 0.022, 10, 8), hair, { outline: false });
-    sideburn.position.set(side * 0.096, 0.108, 0.024);
-    sideburn.rotation.z = side * 0.08;
+  if (boss) {
+    // Hair: cap and back mass first, then sculpted strands on top.
+    add(J.head, ball(0.115, 0.113, 0.112, 32, 24), hair, { outline: 0.0046 }).position.set(0, 0.125, -0.028);
+    add(J.head, ball(0.09, 0.078, 0.06, 20, 16), hair, { outline: false }).position.set(0, 0.1, -0.075);
+
+    const strandSpecs: ReadonlyArray<readonly [points: ReadonlyArray<readonly [number, number, number]>, radius: number]> = [
+      // Main pompadour sweep.
+      [[[0, 0.19, 0.07], [0, 0.27, 0.1], [0, 0.33, 0.02], [0, 0.32, -0.07], [0, 0.27, -0.12]], 0.042],
+      [[[0.05, 0.185, 0.06], [0.06, 0.26, 0.08], [0.07, 0.31, 0.0], [0.08, 0.29, -0.08]], 0.034],
+      [[[-0.05, 0.185, 0.06], [-0.06, 0.26, 0.08], [-0.07, 0.31, 0.0], [-0.08, 0.29, -0.08]], 0.034],
+      [[[0.085, 0.16, 0.03], [0.1, 0.22, 0.02], [0.105, 0.24, -0.06], [0.09, 0.2, -0.1]], 0.028],
+      [[[-0.085, 0.16, 0.03], [-0.1, 0.22, 0.02], [-0.105, 0.24, -0.06], [-0.09, 0.2, -0.1]], 0.028],
+      [[[0.02, 0.19, 0.05], [0.03, 0.25, 0.05], [0.04, 0.28, -0.04], [0.04, 0.24, -0.11]], 0.03],
+      [[[-0.02, 0.19, 0.05], [-0.03, 0.25, 0.05], [-0.04, 0.28, -0.04], [-0.04, 0.24, -0.11]], 0.03],
+      // Side locks falling in front of the ears.
+      [[[0.09, 0.15, 0.05], [0.105, 0.11, 0.06], [0.108, 0.06, 0.05]], 0.022],
+      [[[-0.09, 0.15, 0.05], [-0.105, 0.11, 0.06], [-0.108, 0.06, 0.05]], 0.022],
+      // Back spikes.
+      [[[0.04, 0.17, -0.08], [0.05, 0.14, -0.12], [0.04, 0.08, -0.14]], 0.03],
+      [[[-0.04, 0.17, -0.08], [-0.05, 0.14, -0.12], [-0.04, 0.08, -0.14]], 0.03],
+      [[[0, 0.18, -0.09], [0, 0.15, -0.14], [0, 0.09, -0.15]], 0.032],
+    ];
+    for (const [points, radius] of strandSpecs) {
+      const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+      add(
+        J.head,
+        taperedTube(curve, (t) => radius * Math.pow(1 - t, 0.65) + 0.003),
+        hair,
+        { outline: FINE_OUTLINE },
+      );
+    }
+    // Front fringe tips over the forehead.
+    for (let i = -2; i <= 2; i++) {
+      const root = new THREE.Vector3(i * 0.032, 0.185, 0.085 - Math.abs(i) * 0.006);
+      const tip = new THREE.Vector3(i * 0.04, 0.145, 0.105 - Math.abs(i) * 0.004);
+      const mid = root.clone().lerp(tip, 0.5).add(new THREE.Vector3(0, 0.012, 0.012));
+      const curve = new THREE.CatmullRomCurve3([root, mid, tip]);
+      add(J.head, taperedTube(curve, (t) => 0.016 * (1 - t) + 0.002, 8, 6), hair, { outline: false });
+    }
+    // Hair sheen.
+    const sheen = add(J.head, ball(0.045, 0.01, 0.018, 12, 8), hairLight, { outline: false });
+    sheen.position.set(0.02, 0.295, 0.035);
+    sheen.rotation.x = -0.5;
+  } else {
+    // Shaved head: skin only, with a scar across the crown.
+    const scar = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.005, 0.008), toon(0xcf8a76));
+    scar.position.set(0.028, 0.196, 0.024);
+    scar.rotation.set(0.2, 0.45, 0.35);
+    J.head.add(scar);
   }
 
-  // Face.
-  for (const side of [-1, 1]) {
-    if (boss) {
-      // Sunglasses.
+  // Face extras kept in 3D: nose, ears already above, plus plaster for the grunt.
+  const nose = add(J.head, ball(0.0085, 0.0105, 0.0115, 10, 8), skinShade, { outline: false });
+  nose.castShadow = false;
+  nose.position.set(0, 0.088, 0.0995);
+
+  if (boss) {
+    // Sunglasses over the painted eyes.
+    for (const side of [-1, 1]) {
       const lens = new THREE.Mesh(ball(0.032, 0.019, 0.01, 16, 12), dark);
-      lens.position.set(side * 0.037, 0.122, 0.0935);
+      lens.position.set(side * 0.037, 0.122, 0.096);
       lens.rotation.y = side * 0.36;
       J.head.add(lens);
       const shine = new THREE.Mesh(ball(0.009, 0.005, 0.003, 8, 6), glintMat);
-      shine.position.set(side * 0.045, 0.128, 0.101);
+      shine.position.set(side * 0.045, 0.128, 0.104);
       J.head.add(shine);
-    } else {
-      const sclera = new THREE.Mesh(ball(0.0215, 0.0145, 0.006, 14, 10), white);
-      sclera.position.set(side * 0.036, 0.117, 0.0895);
-      sclera.rotation.y = side * 0.38;
-      J.head.add(sclera);
-      const iris = new THREE.Mesh(ball(0.0105, 0.0118, 0.0045, 12, 8), dark);
-      iris.position.set(side * 0.033, 0.116, 0.0955);
-      iris.rotation.y = side * 0.38;
-      J.head.add(iris);
-      const glint = new THREE.Mesh(ball(0.0033, 0.0033, 0.0022, 8, 6), glintMat);
-      glint.position.set(side * 0.029, 0.121, 0.0995);
-      J.head.add(glint);
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.007, 0.008), hair);
-      lid.position.set(side * 0.036, 0.131, 0.0902);
-      lid.rotation.set(0, side * 0.36, side * 0.12);
-      J.head.add(lid);
-      // Lower lid line.
-      const lowerLid = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.004, 0.006), skinShade);
-      lowerLid.position.set(side * 0.035, 0.104, 0.0905);
-      lowerLid.rotation.set(0, side * 0.36, side * -0.08);
-      J.head.add(lowerLid);
     }
-
-    const brow = add(J.head, new THREE.BoxGeometry(boss ? 0.058 : 0.054, boss ? 0.015 : 0.013, 0.011), hair, { outline: false });
-    brow.castShadow = false;
-    brow.position.set(side * 0.037, boss ? 0.158 : 0.15, 0.086);
-    brow.rotation.set(0, side * 0.36, side * 0.4);
-  }
-
-  if (boss) {
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.007, 0.008), dark);
-    bridge.position.set(0, 0.126, 0.096);
+    bridge.position.set(0, 0.126, 0.099);
     J.head.add(bridge);
   } else {
     // Crossed plaster on the cheek.
     for (const angle of [0.6, -0.6]) {
       const plaster = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.004), toon(0xf3ead6));
-      plaster.position.set(-0.062, 0.09, 0.079);
+      plaster.position.set(-0.062, 0.09, 0.077);
       plaster.rotation.set(0, -0.5, angle);
       J.head.add(plaster);
     }
   }
-
-  const nose = add(J.head, ball(0.0085, 0.0105, 0.0115, 10, 8), skinShade, { outline: false });
-  nose.castShadow = false;
-  nose.position.set(0, 0.088, 0.0995);
-
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0038, 6, 14, Math.PI * 0.55), mouthMat);
-  mouth.position.set(0, 0.058, 0.09);
-  mouth.rotation.set(0.1, 0, boss ? -0.4 : 0.35);
-  J.head.add(mouth);
-  const lipShadow = new THREE.Mesh(ball(0.016, 0.003, 0.004, 10, 6), skinShade);
-  lipShadow.position.set(0, 0.046, 0.088);
-  J.head.add(lipShadow);
 
   // ---------------------------------------------------------------- arms (long sleeves)
   for (const { arm, forearm, hand } of [
@@ -447,12 +587,12 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
           [0.032, -0.258],
           [0.0, -0.26],
         ],
-        22,
+        24,
       ),
       jacket,
     );
     // Shoulder seam.
-    const shoulderSeam = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.004, 5, 18), jacketShade);
+    const shoulderSeam = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.004, 5, 20), jacketShade);
     shoulderSeam.position.set(0, 0.004, 0);
     shoulderSeam.rotation.x = Math.PI / 2;
     arm.add(shoulderSeam);
@@ -474,12 +614,12 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
           [0.033, -0.24],
           [0.0, -0.242],
         ],
-        18,
+        20,
       ),
       jacket,
     );
     // Sleeve cuff.
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.05, 0.022, 18, 1, true), jacketShade);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.05, 0.022, 20, 1, true), jacketShade);
     cuff.position.set(0, -0.208, 0);
     forearm.add(cuff);
 
@@ -520,7 +660,7 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
           [0.04, -0.411],
           [0.0, -0.413],
         ],
-        20,
+        22,
       ),
       pants,
     );
@@ -541,26 +681,26 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
           [0.044, -0.375],
           [0.0, -0.378],
         ],
-        18,
+        20,
       ),
       pants,
     );
     // Trouser hem cuff.
-    const trouserCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.061, 0.063, 0.024, 18, 1, true), toon(palette.pants));
+    const trouserCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.061, 0.063, 0.024, 20, 1, true), toon(palette.pants));
     trouserCuff.position.set(0, -0.352, 0);
     shin.add(trouserCuff);
 
     // Shoe: rounded body, sole slab, toe cap, lace patch and a shine.
-    const shoeBody = new THREE.CapsuleGeometry(0.045, 0.1, 4, 14);
+    const shoeBody = new THREE.CapsuleGeometry(0.045, 0.1, 4, 16);
     shoeBody.rotateX(Math.PI / 2);
     shoeBody.translate(0, -0.028, 0.07);
     add(foot, shoeBody, shoe, { outline: FINE_OUTLINE });
-    const sole = new THREE.CapsuleGeometry(0.043, 0.12, 3, 12);
+    const sole = new THREE.CapsuleGeometry(0.043, 0.12, 3, 14);
     sole.rotateX(Math.PI / 2);
     sole.scale(1.06, 0.3, 1.0);
     sole.translate(0, -0.058, 0.075);
     add(foot, sole, soleMat, { outline: false });
-    const toe = new THREE.CapsuleGeometry(0.04, 0.02, 3, 12);
+    const toe = new THREE.CapsuleGeometry(0.04, 0.02, 3, 14);
     toe.rotateX(Math.PI / 2);
     toe.scale(1.05, 0.9, 1.0);
     toe.translate(0, -0.036, 0.152);
