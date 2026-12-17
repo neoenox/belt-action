@@ -626,23 +626,24 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
     { arm: J.armR, forearm: J.forearmR, hand: J.handR },
     { arm: J.armL, forearm: J.forearmL, hand: J.handL },
   ]) {
-    // Deltoid bulge flowing into a tapered sleeve; the rounded elbow end
-    // encloses the forearm's tucked-in top so no joint sphere shows.
+    // Sleeve: a soft shoulder slope (no deltoid ball) flowing into a taper.
+    // The mouth at the elbow flares slightly so the forearm emerges from a
+    // cloth opening instead of a sphere.
     add(
       arm,
       lathe(
         [
-          [0.0, 0.072],
-          [0.038, 0.062],
-          [0.058, 0.042],
-          [0.069, 0.015],
-          [0.071, -0.02],
-          [0.066, -0.075],
-          [0.059, -0.145],
+          [0.0, 0.058],
+          [0.03, 0.052],
+          [0.05, 0.038],
+          [0.063, 0.014],
+          [0.07, -0.02],
+          [0.066, -0.08],
+          [0.059, -0.15],
           [0.054, -0.2],
-          [0.052, -0.236],
-          [0.048, -0.251],
-          [0.032, -0.258],
+          [0.053, -0.235],
+          [0.056, -0.252],
+          [0.05, -0.258],
           [0.0, -0.26],
         ],
         24,
@@ -681,19 +682,42 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
     cuff.position.set(0, -0.208, 0);
     forearm.add(cuff);
 
-    const fist = add(hand, ball(0.042, 0.05, 0.046, 18, 14), skin);
-    fist.position.set(0, -0.036, 0.004);
-    // Fingers wrapped into the fist.
+    // Fist sculpted as a lathed hand: wrist, palm block, knuckle line.
+    const fistGeometry = lathe(
+      [
+        [0.0, 0.014],
+        [0.026, 0.01],
+        [0.036, -0.006],
+        [0.04, -0.028],
+        [0.043, -0.05],
+        [0.042, -0.068],
+        [0.036, -0.08],
+        [0.022, -0.086],
+        [0.0, -0.088],
+      ],
+      18,
+    );
+    fistGeometry.scale(1.03, 1, 0.96);
+    add(hand, fistGeometry, skin);
+    // Wrist crease.
+    const wristCrease = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.004, 5, 16), skinShade);
+    wristCrease.position.set(0, -0.004, 0);
+    wristCrease.rotation.x = Math.PI / 2;
+    hand.add(wristCrease);
+    // Curled fingers across the front of the fist.
     for (let i = 0; i < 4; i++) {
-      const finger = new THREE.Mesh(ball(0.036, 0.009, 0.011, 10, 6), skinShade);
-      finger.position.set(0, -0.052 + i * 0.013, 0.041);
+      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.02, 3, 8), skinShade);
+      finger.position.set(-0.026 + i * 0.0175, -0.056, 0.03);
+      finger.rotation.set(Math.PI / 2, 0, 0.1);
       hand.add(finger);
     }
-    const thumb = add(hand, ball(0.013, 0.026, 0.016, 10, 8), skin, { outline: false });
-    thumb.position.set(-0.03, -0.036, 0.026);
-    thumb.rotation.set(0.4, 0.3, 0.4);
-    const knuckle = add(hand, ball(0.038, 0.012, 0.038, 12, 8), skinShade, { outline: false });
-    knuckle.position.set(0, -0.005, 0.004);
+    // Thumb folded over the fingers.
+    const thumbCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.032, -0.018, 0.012),
+      new THREE.Vector3(-0.042, -0.048, 0.024),
+      new THREE.Vector3(-0.026, -0.072, 0.034),
+    ]);
+    add(hand, taperedTube(thumbCurve, (t) => 0.013 * (1 - t) + 0.005, 8, 7), skin, { outline: false });
   }
 
   // ---------------------------------------------------------------- legs (trousers + shoes)
@@ -714,9 +738,10 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
           [0.072, -0.28],
           [0.068, -0.35],
           [0.066, -0.392],
-          [0.059, -0.405],
-          [0.04, -0.411],
-          [0.0, -0.413],
+          [0.062, -0.4],
+          [0.052, -0.406],
+          [0.03, -0.408],
+          [0.0, -0.409],
         ],
         22,
       ),
@@ -726,10 +751,11 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
       shin,
       lathe(
         [
-          [0.0, 0.028],
-          [0.034, 0.022],
-          [0.06, 0.006],
-          [0.066, -0.03],
+          [0.0, 0.04],
+          [0.04, 0.036],
+          [0.064, 0.024],
+          [0.067, 0.0],
+          [0.069, -0.05],
           [0.069, -0.1],
           [0.065, -0.17],
           [0.061, -0.24],
