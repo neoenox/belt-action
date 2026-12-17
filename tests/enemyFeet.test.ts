@@ -18,6 +18,8 @@ const SOLE_PROBES: ReadonlyArray<readonly [number, number, number]> = [
   [-0.045, -0.055, 0.07],
 ];
 const CLEARANCE = 0.012;
+/** Every rig scale the game uses: unscaled test rig, grunt and boss. */
+const SCALES = [1, ENEMIES.grunt.scale, ENEMIES.boss.scale];
 const vertex = new THREE.Vector3();
 
 const rig = createRig();
@@ -46,48 +48,52 @@ function settledLowestSoleY(pose: Parameters<typeof applyPose>[1], scale: number
 }
 
 describe('enemy grounding', () => {
-  // Enemies render from a scaled rig (grunt 1.06x): the IK must work in world
-  // units or the soles end up buried by the scale error.
-  const scale = ENEMIES.grunt.scale;
   const groundedIds = new Set(['idle', 'walk', 'attack']);
+  // Both feet must stay near the floor in these: no step hides a floating foot.
+  const plantedIds = new Set(['idle', 'attack']);
 
   for (const motion of ENEMY_MOTIONS) {
-    it(`${motion.id}: plants the soles at a scale of ${scale}`, () => {
-      let worstSink = 0;
-      let worstGap = 0;
-      let sinkInfo = '';
-      let gapInfo = '';
-      const samples = 24;
-      for (let i = 0; i < samples; i++) {
-        const time = (i / samples) * motion.duration;
-        const { left, right } = settledLowestSoleY(sampleMotion(motion, time), scale);
-        const lowest = Math.min(left, right);
-        if (-lowest > worstSink) {
-          worstSink = -lowest;
-          sinkInfo = `t=${time.toFixed(2)}`;
+    for (const scale of SCALES) {
+      it(`${motion.id}: plants the soles at a scale of ${scale}`, () => {
+        let worstSink = 0;
+        let worstGap = 0;
+        let worstFoot = 0;
+        const samples = 24;
+        for (let i = 0; i < samples; i++) {
+          const time = (i / samples) * motion.duration;
+          const { left, right } = settledLowestSoleY(sampleMotion(motion, time), scale);
+          const lowest = Math.min(left, right);
+          if (-lowest > worstSink) worstSink = -lowest;
+          if (lowest > worstGap) worstGap = lowest;
+          if (Math.max(left, right) > worstFoot) worstFoot = Math.max(left, right);
         }
-        if (lowest > worstGap) {
-          worstGap = lowest;
-          gapInfo = `t=${time.toFixed(2)}`;
-        }
-      }
-      console.log(
-        `enemy feet[${motion.id}] sink=${(worstSink * 100).toFixed(1)}cm @${sinkInfo} | gap=${(worstGap * 100).toFixed(1)}cm @${gapInfo}`,
-      );
-      expect(worstSink).toBeLessThan(0.02);
-      if (groundedIds.has(motion.id)) expect(worstGap).toBeLessThan(0.04);
-    });
+        expect(worstSink).toBeLessThan(0.02);
+        if (groundedIds.has(motion.id)) expect(worstGap).toBeLessThan(0.04);
+        // The higher foot must not float: checked per foot, not just the lowest one.
+        if (plantedIds.has(motion.id)) expect(worstFoot).toBeLessThan(0.04);
+      });
+    }
   }
 
   it('idle stance is level: both soles within 1.5cm of each other', () => {
-    const { left, right } = settledLowestSoleY(sampleMotion(ENEMY_MOTIONS[0], 0), scale);
+    const { left, right } = settledLowestSoleY(sampleMotion(ENEMY_MOTIONS[0], 0), ENEMIES.grunt.scale);
     expect(Math.abs(left - right)).toBeLessThan(0.015);
   });
 
-  it('grounding is scale invariant (unscaled rig hits the same clearance)', () => {
-    const scaled = settledLowestSoleY(sampleMotion(ENEMY_MOTIONS[0], 0), scale);
-    const unscaled = settledLowestSoleY(sampleMotion(ENEMY_MOTIONS[0], 0), 1);
-    expect(Math.abs(Math.min(scaled.left, scaled.right) - CLEARANCE)).toBeLessThan(0.02);
-    expect(Math.abs(Math.min(unscaled.left, unscaled.right) - CLEARANCE)).toBeLessThan(0.02);
+  it('converges into a deep penetration monotonically, without pops', () => {
+    rig.root.scale.setScalar(ENEMIES.grunt.scale);
+    applyPose(rig, sampleMotion(ENEMY_MOTIONS[0], 0));
+    const clearances: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      groundFeet(rig, 0, 1 / 60);
+      const { left, right } = lowestSoleY();
+      clearances.push(Math.min(left, right));
+    }
+    // No frame moves the sole backwards by more than a hair...
+    for (let i = 1; i < clearances.length; i++) {
+      expect(clearances[i]! - clearances[i - 1]!).toBeGreaterThan(-0.002);
+    }
+    // ...and it ends at the clearance instead of oscillating around it.
+    expect(Math.abs(clearances[clearances.length - 1]! - CLEARANCE)).toBeLessThan(0.01);
   });
 });

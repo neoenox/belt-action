@@ -268,7 +268,7 @@ let enemyBaseZ = 1.0;
 let distanceOverride: number | null = null;
 let enemyKnock = 0;
 let playerKnock = 0;
-let lastHit: { combo: ComboName; contact: number } | null = null;
+let lastHit: { combo: ComboName; contact: number; landed: boolean } | null = null;
 
 enemyPlay('idle', 0);
 
@@ -297,8 +297,16 @@ function combo(name: ComboName, contactOffset = 0): void {
   if (c.enemyStart) enemyPlay(c.enemyStart, 0.05, 1);
   else enemyPlay('idle', 0);
   selectMotion(c.player, c.playerSpeed);
+  const startTime = elapsed;
   schedule(contact, () => {
-    lastHit = { combo: name, contact };
+    const actual = elapsed - startTime;
+    // The tick that crosses the contact can land past the active window even
+    // when the nominal contact is inside it: report a miss, never a fake hit.
+    if (actual > c.active.end + 1e-6) {
+      lastHit = { combo: name, contact: actual, landed: false };
+      return;
+    }
+    lastHit = { combo: name, contact: actual, landed: true };
     hitFx.spawn(
       c.target === 'enemy' ? 0.06 : -0.06,
       c.fx === 'heavy' ? 1.34 : 1.1,
@@ -322,13 +330,15 @@ let elapsed = 0;
 
 /** Advance the preview by one step: sample pose, apply it, update camera and draw. */
 function tick(delta: number): void {
-  hitFx.update(delta);
-
-  const stopped = hitstop > 0;
-  if (stopped) {
-    // Contact freeze: hold poses, root motion and the combat clock for the hit window.
-    hitstop = Math.max(0, hitstop - delta);
-  } else {
+  // Contact freeze: hold poses, root motion, sparks and the combat clock. A tick
+  // that crosses the end of the freeze runs the remainder instead of dropping it.
+  if (hitstop > 0) {
+    const frozenTime = Math.min(hitstop, delta);
+    hitstop -= frozenTime;
+    delta -= frozenTime;
+  }
+  if (delta > 1e-9) {
+    hitFx.update(delta);
     elapsed += delta;
 
     const pose = frozen
@@ -467,8 +477,9 @@ if (import.meta.env.DEV) {
      *  shorter tick so the requested duration is honoured exactly. */
     advance(seconds: number, step = 1 / 60): number {
       if (!Number.isFinite(seconds) || seconds < 0) throw new Error(`Invalid duration: ${seconds}`);
+      if (seconds > 10) throw new Error(`Duration too long for a deterministic advance: ${seconds}s (max 10s)`);
       if (!Number.isFinite(step) || step <= 0) throw new Error(`Invalid step: ${step}`);
-      const total = Math.min(seconds, 10);
+      const total = seconds;
       const steps = Math.floor(total / step);
       for (let i = 0; i < steps; i++) tick(step);
       const rest = total - steps * step;
