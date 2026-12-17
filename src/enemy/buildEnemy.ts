@@ -428,11 +428,11 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
         [0.07, 0.175],
         [0.125, 0.162],
         [0.158, 0.142],
-        [0.166, 0.105],
-        [0.163, 0.03],
-        [0.156, -0.05],
-        [0.151, -0.13],
-        [0.154, -0.19],
+        [0.172, 0.105],
+        [0.169, 0.03],
+        [0.159, -0.05],
+        [0.153, -0.13],
+        [0.156, -0.19],
         [0.142, -0.212],
         [0.1, -0.224],
         [0.0, -0.227],
@@ -537,10 +537,10 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
     lathe(
       [
         [0.0, 0.085],
-        [0.03, 0.08],
-        [0.036, 0.06],
-        [0.04, 0.02],
-        [0.042, -0.01],
+        [0.034, 0.08],
+        [0.041, 0.06],
+        [0.045, 0.02],
+        [0.047, -0.01],
         [0.0, -0.015],
       ],
       18,
@@ -635,21 +635,27 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
   nose.castShadow = false;
   nose.position.set(0, 0.088, 0.0995);
 
-  if (boss) {
-    // Sunglasses over the painted eyes.
-    for (const side of [-1, 1]) {
-      const lens = new THREE.Mesh(ball(0.032, 0.019, 0.01, 16, 12), dark);
-      lens.position.set(side * 0.037, 0.122, 0.096);
-      lens.rotation.y = side * 0.36;
-      J.head.add(lens);
-      const shine = new THREE.Mesh(ball(0.009, 0.005, 0.003, 8, 6), glintMat);
-      shine.position.set(side * 0.045, 0.128, 0.104);
-      J.head.add(shine);
-    }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.007, 0.008), dark);
-    bridge.position.set(0, 0.126, 0.099);
-    J.head.add(bridge);
-  } else {
+  // Sunglasses over the painted eyes: everybody wears shades, the boss's are
+  // a touch bigger and darker-framed.
+  for (const side of [-1, 1]) {
+    const lens = new THREE.Mesh(ball(boss ? 0.033 : 0.031, boss ? 0.02 : 0.017, 0.01, 16, 12), dark);
+    lens.position.set(side * 0.037, 0.122, 0.096);
+    lens.rotation.y = side * 0.36;
+    J.head.add(lens);
+    const shine = new THREE.Mesh(ball(0.009, 0.005, 0.003, 8, 6), glintMat);
+    shine.position.set(side * 0.045, boss ? 0.129 : 0.126, 0.104);
+    J.head.add(shine);
+    // Temple arm running back to the ear.
+    const temple = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.005, 0.005), dark);
+    temple.position.set(side * 0.075, 0.122, 0.062);
+    temple.rotation.y = side * 0.35;
+    J.head.add(temple);
+  }
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.007, 0.008), dark);
+  bridge.position.set(0, 0.126, 0.099);
+  J.head.add(bridge);
+
+  if (!boss) {
     // Crossed plaster on the cheek.
     for (const angle of [0.6, -0.6]) {
       const plaster = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.004), toon(0xf3ead6));
@@ -672,11 +678,11 @@ export function buildEnemy(rig: Rig, materials: PlayerMaterials, variant: EnemyV
       lathe(
         [
           [0.0, 0.058],
-          [0.03, 0.052],
-          [0.05, 0.038],
-          [0.063, 0.014],
-          [0.07, -0.02],
-          [0.066, -0.08],
+          [0.032, 0.052],
+          [0.054, 0.038],
+          [0.069, 0.014],
+          [0.077, -0.02],
+          [0.072, -0.08],
           [0.059, -0.15],
           [0.054, -0.2],
           [0.053, -0.235],
