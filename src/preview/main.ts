@@ -120,12 +120,17 @@ interface Combo {
   reactionSpeed: number;
   /** Enemy distance in metres at contact. */
   distance: number;
+  /** Enemy motion started with the combo (e.g. the grunt's attack), if any. */
+  enemyStart?: string;
   fx: HitKind;
   knockback: number;
   hitstop: number;
 }
 
-const HURT_SPEED = (REACTIONS.find((m) => m.id === 'hurt')?.duration ?? 0.42) / STAGE.hurtTime;
+const HURT_CLIP = REACTIONS.find((m) => m.id === 'hurt')?.duration ?? 0.42;
+// The dummy is a grunt, so its flinch window comes from ENEMIES.grunt, not the player's.
+const PLAYER_HURT_SPEED = HURT_CLIP / STAGE.hurtTime;
+const ENEMY_HURT_SPEED = HURT_CLIP / ENEMIES.grunt.hurtTime;
 
 function playerCombo(attackId: AttackId, label: string, sub: string): Combo {
   const a = ATTACKS[attackId];
@@ -138,7 +143,7 @@ function playerCombo(attackId: AttackId, label: string, sub: string): Combo {
     contact: a.activeStart,
     target: 'enemy',
     reaction: a.knockdown ? 'down' : 'hurt',
-    reactionSpeed: a.knockdown ? 1 : HURT_SPEED,
+    reactionSpeed: a.knockdown ? 1 : ENEMY_HURT_SPEED,
     distance: a.reach - 0.07,
     fx: a.heavy ? 'heavy' : 'light',
     knockback: a.knockback,
@@ -158,8 +163,9 @@ const COMBOS: Record<ComboName, Combo> = {
     contact: ENEMIES.grunt.attackActive,
     target: 'player',
     reaction: 'hurt',
-    reactionSpeed: HURT_SPEED,
+    reactionSpeed: PLAYER_HURT_SPEED,
     distance: ENEMIES.grunt.attackReach - 0.08,
+    enemyStart: 'attack',
     fx: 'enemy',
     knockback: STAGE.playerKnockback,
     hitstop: 0.06,
@@ -236,6 +242,8 @@ function schedule(delay: number, fn: () => void): void {
 const hitFx = createHitFx(scene, camera);
 let hitstop = 0;
 let enemyBaseZ = 1.0;
+/** User override for the enemy spacing; survives combo restarts until cleared. */
+let distanceOverride: number | null = null;
 let enemyKnock = 0;
 let playerKnock = 0;
 let lastHit: { combo: ComboName; contact: number } | null = null;
@@ -252,17 +260,18 @@ function combo(name: ComboName, contactOffset = 0): void {
   hitFx.reset();
   enemyKnock = 0;
   playerKnock = 0;
-  enemyBaseZ = c.distance;
-  enemyRig.root.position.z = c.distance;
+  enemyBaseZ = distanceOverride ?? c.distance;
+  enemyRig.root.position.z = enemyBaseZ;
   lastHit = null;
-  enemyPlay('idle', 0);
+  if (c.enemyStart) enemyPlay(c.enemyStart, 0.05, 1);
+  else enemyPlay('idle', 0);
   selectMotion(c.player, c.playerSpeed);
   schedule(c.contact + contactOffset, () => {
     lastHit = { combo: name, contact: c.contact + contactOffset };
     hitFx.spawn(
       c.target === 'enemy' ? 0.06 : -0.06,
       c.fx === 'heavy' ? 1.34 : 1.1,
-      c.target === 'enemy' ? c.distance * 0.55 : 0.12,
+      c.target === 'enemy' ? enemyBaseZ * 0.55 : 0.12,
       c.fx,
     );
     hitstop = c.hitstop;
@@ -282,29 +291,14 @@ let elapsed = 0;
 
 /** Advance the preview by one step: sample pose, apply it, update camera and draw. */
 function tick(delta: number): void {
-  elapsed += delta;
-  for (let i = scheduled.length - 1; i >= 0; i--) {
-    if (scheduled[i]!.at <= elapsed) {
-      const [event] = scheduled.splice(i, 1);
-      event!.fn();
-    }
-  }
-
-  // Knockback decays independently of animation time (and keeps running during hitstop).
-  const decay = Math.exp(-delta * 9);
-  enemyKnock *= decay;
-  playerKnock *= decay;
-  enemyRig.root.position.z = enemyBaseZ + enemyKnock;
-  rig.root.position.z = -playerKnock;
-  vrmPlayer?.group.position.copy(rig.root.position);
-  vrmPlayer?.group.rotation.copy(rig.root.rotation);
+  hitFx.update(delta);
 
   const stopped = hitstop > 0;
   if (stopped) {
-    // Contact freeze: hold both poses exactly as they are during the hit window.
+    // Contact freeze: hold poses, root motion and the combat clock for the hit window.
     hitstop = Math.max(0, hitstop - delta);
   } else {
-    hitFx.update(delta);
+    elapsed += delta;
 
     const pose = frozen
       ? sampleMotion(motionById.get(frozen.id) ?? ALL_MOTIONS[0]!, frozen.time)
@@ -350,7 +344,29 @@ function tick(delta: number): void {
       : enemyAnimator.update(delta);
     applyPose(enemyRig, enemyPose);
     groundFeet(enemyRig, 0, delta);
+
+    // Scheduled events share the animation clock and are checked after this
+    // frame's animation update, so the pose is at (or just past) contact.
+    for (let i = scheduled.length - 1; i >= 0; i--) {
+      if (scheduled[i]!.at <= elapsed) {
+        const [event] = scheduled.splice(i, 1);
+        event!.fn();
+      }
+    }
+
+    // Knockback decays with the animation clock; a contact that starts hitstop
+    // this frame does not move the target.
+    if (hitstop <= 0) {
+      const decay = Math.exp(-delta * 9);
+      enemyKnock *= decay;
+      playerKnock *= decay;
+    }
   }
+
+  enemyRig.root.position.z = enemyBaseZ + enemyKnock;
+  rig.root.position.z = -playerKnock;
+  vrmPlayer?.group.position.copy(rig.root.position);
+  vrmPlayer?.group.rotation.copy(rig.root.rotation);
 
   controls.update();
   renderer.render(scene, camera);
@@ -406,10 +422,13 @@ if (import.meta.env.DEV) {
     get timings(): Record<ComboName, Combo> {
       return COMBOS;
     },
-    /** Set the enemy's resting distance in metres (also the spark position). */
-    distance(z: number): void {
-      enemyBaseZ = z;
-      enemyRig.root.position.z = z + enemyKnock;
+    /** Override the enemy's resting distance in metres (also the spark position).
+     * Persists across combo restarts; pass null to clear. */
+    distance(z: number | null): void {
+      if (z !== null && !Number.isFinite(z)) throw new Error(`Invalid distance: ${z}`);
+      distanceOverride = z;
+      if (z !== null) enemyBaseZ = z;
+      enemyRig.root.position.z = enemyBaseZ + enemyKnock;
     },
     /** Advance playback deterministically (seconds), independent of requestAnimationFrame. */
     advance(seconds: number, step = 1 / 60): void {

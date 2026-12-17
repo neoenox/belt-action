@@ -112,7 +112,7 @@ __playerPreview.combo('kick')      // ゲームと同じタイミングで再生
 __playerPreview.combo('kick', 0.05) // 当たりを 0.05 秒後ろにずらして比較
 __playerPreview.advance(1 / 60)    // 1 フレームずつ進めて当たり瞬間を止める
 __playerPreview.state              // lastHit / hitstop / distance / 現在のモーション
-__playerPreview.distance(0.9)      // 敵との距離を変更
+__playerPreview.distance(0.9)      // 敵との距離を上書き（以降のコンボにも適用、null で解除）
 ```
 
 ## 開発用デバッグフック（dev ビルドのみ）
