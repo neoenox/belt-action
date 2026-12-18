@@ -180,7 +180,9 @@ const COMBOS: Record<ComboName, Combo> = {
     player: 'idle',
     playerSpeed: 1,
     contact: ENEMIES.grunt.attackActive,
-    active: { start: ENEMIES.grunt.attackActive, end: ENEMIES.grunt.attackActive },
+    // The game lands the enemy hit on the first frame past attackActive (one-shot
+    // check), so the window runs from that moment until the attack ends.
+    active: { start: ENEMIES.grunt.attackActive, end: ENEMIES.grunt.attackDuration },
     target: 'player',
     reaction: 'hurt',
     reactionSpeed: PLAYER_HURT_SPEED,
