@@ -206,17 +206,21 @@ describe('player attacks', () => {
     expect(hits[0]).toMatchObject({ type: 'player-hit', attack: 'punch', damage: ATTACKS.punch.damage, killed: false });
   });
 
-  it('respects reach: a punch misses at 0.9m where a front kick connects', () => {
+  it('respects reach: a punch misses at 1.02m where a front kick connects', () => {
     const state = newGame();
     triggerWave(state, 0);
     state.player.x = 4;
     state.player.facing = 1;
     state.player.action = 'idle';
-    placePassive(state, 0, 4.9);
+    placePassive(state, 0, 5.02);
     placePassive(state, 1, 3.3);
 
     attackOnce(state, 'punch');
-    advance(state, 0.45);
+    // Pin the enemy: otherwise it closes the gap while the punch winds up.
+    for (let i = 0; i < 27; i++) {
+      state.enemies[0]!.x = 5.02;
+      stepGame(state, IDLE, DT);
+    }
     expect(state.enemies[0]!.hp).toBe(45);
     expect(state.player.action).toBe('idle');
 

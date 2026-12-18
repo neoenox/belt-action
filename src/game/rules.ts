@@ -42,7 +42,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     duration: 0.62 / 1.7,
     activeStart: 0.22 / 1.7,
     activeEnd: 0.34 / 1.7,
-    reach: 0.82,
+    reach: 0.98,
     knockback: 0.22,
     knockdown: false,
     hitstop: 0.055,
