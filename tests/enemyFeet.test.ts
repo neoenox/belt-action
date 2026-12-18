@@ -96,4 +96,45 @@ describe('enemy grounding', () => {
     // ...and it ends at the clearance instead of oscillating around it.
     expect(Math.abs(clearances[clearances.length - 1]! - CLEARANCE)).toBeLessThan(0.01);
   });
+
+  it('tracks continuously changing poses without pops or deep penetration', () => {
+    // Frame by frame on changing animation poses: the grounding correction (IK
+    // offset from the authored pose) must change smoothly, and the sole must
+    // never end up under the floor. Measuring the correction rather than the
+    // raw foot position excludes snaps that are authored into the motion.
+    // Down/getup roll the whole body on the floor, so their legs re-plant much
+    // faster than a standing motion; they get a wider bound.
+    const dt = 1 / 60;
+    const jumpLimit: Record<string, number> = { down: 0.12, getup: 0.12 };
+    for (const scale of SCALES) {
+      rig.root.scale.setScalar(scale);
+      for (const motion of ENEMY_MOTIONS) {
+        let maxSink = 0;
+        let maxCorrectionJump = 0;
+        let previous: { left: number; right: number } | null = null;
+        const frames = Math.ceil(motion.duration / dt);
+        for (let i = 0; i < frames; i++) {
+          applyPose(rig, sampleMotion(motion, i * dt));
+          const fk = lowestSoleY();
+          groundFeet(rig, 0, dt);
+          const grounded = lowestSoleY();
+          maxSink = Math.max(maxSink, -Math.min(grounded.left, grounded.right));
+          const correction = { left: grounded.left - fk.left, right: grounded.right - fk.right };
+          if (previous) {
+            maxCorrectionJump = Math.max(
+              maxCorrectionJump,
+              Math.abs(correction.left - previous.left),
+              Math.abs(correction.right - previous.right),
+            );
+          }
+          previous = correction;
+        }
+        console.log(
+          `sequential[scale ${scale} ${motion.id}] sink=${(maxSink * 100).toFixed(2)}cm correction jump=${(maxCorrectionJump * 100).toFixed(1)}cm`,
+        );
+        expect(maxSink).toBeLessThan(0.02);
+        expect(maxCorrectionJump).toBeLessThan(jumpLimit[motion.id] ?? 0.04);
+      }
+    }
+  });
 });
