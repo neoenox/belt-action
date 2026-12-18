@@ -461,10 +461,14 @@ export function stepGame(state: GameState, input: InputState, dt: number): void 
   }
 
   if (state.hitstop > 0) {
-    state.hitstop = Math.max(0, state.hitstop - dt);
+    // Only the frozen portion is skipped: a step that crosses the end of the
+    // hitstop simulates the remainder instead of dropping it.
+    const frozenTime = Math.min(state.hitstop, dt);
+    state.hitstop -= frozenTime;
+    dt -= frozenTime;
     // Keep the press instead of dropping it: it fires when the freeze ends.
     if (input.attack) state.player.bufferedAttack = input.attack;
-    return;
+    if (dt <= 1e-9) return;
   }
 
   state.time += dt;

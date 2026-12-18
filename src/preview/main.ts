@@ -483,7 +483,7 @@ if (import.meta.env.DEV) {
       const steps = Math.floor(total / step);
       for (let i = 0; i < steps; i++) tick(step);
       const rest = total - steps * step;
-      if (rest > 1e-9) tick(rest);
+      if (rest > 0) tick(rest);
       return total;
     },
     camera(px: number, py: number, pz: number, tx: number, ty: number, tz: number): void {

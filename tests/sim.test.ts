@@ -388,4 +388,14 @@ describe('enemy AI and damage to the player', () => {
     expect(state.time).toBe(frozenTime);
     expect(state.player.hp).toBe(0);
   });
+
+  it('simulates the remainder of a step that crosses the end of hitstop', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.hitstop = 0.02;
+    const before = state.time;
+    stepGame(state, IDLE, 0.05);
+    expect(state.hitstop).toBe(0);
+    expect(state.time - before).toBeCloseTo(0.03, 6);
+  });
 });
