@@ -41,7 +41,7 @@ npm run dev
 
 プレイヤーは作者本人のVRMモデル（個人利用のみ）のみ対応です。組み込みモデルは削除済みで、フォールバックはありません。
 
-1. 自分の `.vrm` ファイルを `public/models/aaa.vrm` に置く（.gitignore 済みのためリポジトリには入りません）
+1. 自分の `.vrm` ファイルを `public/models/aaa.vrm` に置く（`public/models/*.vrm` は追跡対象、それ以外の `*.vrm` は .gitignore）
 2. ゲーム `http://127.0.0.1:5173/`、ビューア `http://127.0.0.1:5173/viewer.html` を開く
    - VRMが読み込めない場合は致命的エラーとして表示します
 
