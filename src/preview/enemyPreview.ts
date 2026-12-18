@@ -56,20 +56,48 @@ floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 
-const rig = createRig();
-buildEnemy(rig, createMaterials(), variant);
-scene.add(rig.root);
-applyPose(rig, sampleMotion(ENEMY_MOTIONS[0], 0));
-for (let i = 0; i < 30; i++) groundFeet(rig, 0, 1 / 60);
+const motionId = params.get('motion');
+const frameCount = Math.max(2, Math.min(8, Number(params.get('frames') ?? 6)));
+const facing = Number(params.get('facing') ?? 0.9);
 
-let angle = 0;
-const spin = params.get('spin') !== '0';
-function frame(): void {
-  if (spin) {
-    angle += 0.004;
-    rig.root.rotation.y = angle;
+const materials = createMaterials();
+if (motionId) {
+  // Filmstrip mode: one frozen copy of the enemy per phase of the motion, so a
+  // single screenshot shows the whole cycle (?motion=walk&frames=6).
+  const motion = ENEMY_MOTIONS.find((m) => m.id === motionId) ?? ENEMY_MOTIONS[0]!;
+  const gap = 0.62;
+  for (let i = 0; i < frameCount; i++) {
+    const stripRig = createRig();
+    buildEnemy(stripRig, materials, variant);
+    stripRig.root.position.set((i - (frameCount - 1) / 2) * gap, 0, 0);
+    stripRig.root.rotation.y = facing;
+    scene.add(stripRig.root);
+    applyPose(stripRig, sampleMotion(motion, (i / frameCount) * motion.duration));
+    for (let k = 0; k < 30; k++) groundFeet(stripRig, 0, 1 / 60);
   }
+  const width = frameCount * gap + 0.5;
+  const aspect = window.innerWidth / window.innerHeight;
+  const visibleHeight = Math.max(2.1, width / aspect);
+  const distance = visibleHeight / (2 * Math.tan((28 * Math.PI) / 360));
+  camera.position.set(0, 1.05, distance);
+  camera.lookAt(0, 0.85, 0);
   renderer.render(scene, camera);
-  requestAnimationFrame(frame);
+} else {
+  const rig = createRig();
+  buildEnemy(rig, materials, variant);
+  scene.add(rig.root);
+  applyPose(rig, sampleMotion(ENEMY_MOTIONS[0], 0));
+  for (let i = 0; i < 30; i++) groundFeet(rig, 0, 1 / 60);
+
+  let angle = 0;
+  const spin = params.get('spin') !== '0';
+  function frame(): void {
+    if (spin) {
+      angle += 0.004;
+      rig.root.rotation.y = angle;
+    }
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  frame();
 }
-frame();
