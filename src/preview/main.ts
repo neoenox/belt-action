@@ -12,7 +12,7 @@ import { buildEnemy } from '../enemy/buildEnemy';
 import { ENEMY_MOTIONS } from '../enemy/enemyMotions';
 import { ATTACKS, ENEMIES, STAGE, type AttackId } from '../game/rules';
 import { createHitFx, type HitKind } from './hitFx';
-import { loadBlenderEnemy, type BlenderEnemy } from './blenderEnemy';
+import { loadBlenderEnemyAssets, type BlenderEnemy } from '../enemy/blenderEnemy';
 import { createStage, type Stage } from './scene';
 import { createPreviewUI } from './ui';
 
@@ -237,9 +237,11 @@ scene.add(enemyRig.root);
 // Sculpted enemy (Blender GLB): takes over the procedural meshes once loaded,
 // driven by the same enemy rig rotations/grounding by the sync() call in tick().
 let blenderEnemy: BlenderEnemy | null = null;
-void loadBlenderEnemy('/models/enemy-blender.glb', scene).then((enemy) => {
+void loadBlenderEnemyAssets({ grunt: '/models/enemy-blender.glb' }).then((assets) => {
+  const enemy = assets.instantiate('grunt');
   if (!enemy) return;
   blenderEnemy = enemy;
+  scene.add(enemy.root);
   enemyRig.root.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) child.visible = false;
   });

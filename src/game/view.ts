@@ -8,6 +8,7 @@ import type { Pose } from '../character/poses';
 import { REACTIONS } from '../character/reactions';
 import { createRig, type Rig } from '../character/rig';
 import { buildEnemy } from '../enemy/buildEnemy';
+import { loadBlenderEnemyAssets, type BlenderEnemy } from '../enemy/blenderEnemy';
 import { ENEMY_MOTIONS } from '../enemy/enemyMotions';
 import { ENEMIES, STAGE, type EnemyKind } from './rules';
 import type { EnemyState, GameEvent, GameState } from './sim';
@@ -64,6 +65,10 @@ interface EnemyActor {
   fading: boolean;
   bar: THREE.Group;
   barFill: THREE.Mesh;
+  /** Blender sculpt driving this enemy once the GLB is loaded (else null). */
+  blender: BlenderEnemy | null;
+  alive: boolean;
+  opacity: number;
 }
 
 interface Spark {
@@ -149,6 +154,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
 
   // ------------------------------------------------------------------ enemies, bars, sparks
   const enemies = new Map<number, EnemyActor>();
+  const enemyAssets = loadBlenderEnemyAssets({
+    grunt: '/models/enemy-blender.glb',
+    boss: '/models/enemy-blender-boss.glb',
+  });
   const sparks: Spark[] = [];
   const sparkGroup = new THREE.Group();
   scene.add(sparkGroup);
@@ -194,7 +203,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     bar.position.set(enemy.x, 1.66 * def.scale, zOffset + 0.03);
     scene.add(bar);
 
-    return {
+    const actor: EnemyActor = {
       id: enemy.id,
       kind: enemy.kind,
       root: rig.root,
@@ -209,10 +218,31 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       fading: false,
       bar,
       barFill: fill,
+      blender: null,
+      alive: true,
+      opacity: 1,
     };
+    // Swap in the Blender sculpt once the GLB is ready; the procedural meshes
+    // stay as the fallback and are hidden (the rig keeps animating).
+    void enemyAssets.then((assets) => {
+      if (!actor.alive) return;
+      const model = assets.instantiate(enemy.kind);
+      if (!model) return;
+      actor.blender = model;
+      scene.add(model.root);
+      rig.root.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) child.visible = false;
+      });
+      model.sync(rig);
+      model.setFlash(actor.flashOn);
+      if (actor.opacity < 1) model.setOpacity(actor.opacity);
+    });
+    return actor;
   }
 
   function removeEnemyActor(actor: EnemyActor): void {
+    actor.alive = false;
+    actor.blender?.dispose();
     scene.remove(actor.root);
     scene.remove(actor.bar);
     actor.bar.children.forEach((child) => {
@@ -401,6 +431,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     actor.root.position.set(enemy.x, 0, actor.zOffset);
     actor.root.rotation.y = enemy.facing === 1 ? Math.PI / 2 : -Math.PI / 2;
     groundFeet(actor.rig, 0, dt);
+    actor.blender?.sync(actor.rig);
 
     // Hit flash (white-hot emissive on all toon materials of this enemy).
     const flashing = enemy.flash > 0 && enemy.action !== 'defeated';
@@ -410,6 +441,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         mat.emissive.setHex(flashing ? 0xffa765 : 0x000000);
         mat.emissiveIntensity = flashing ? 0.45 : 1;
       }
+      actor.blender?.setFlash(flashing);
     }
 
     // HP bar.
@@ -437,6 +469,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
           }
         }
         for (const mat of actor.allMats) mat.opacity = opacity;
+        actor.opacity = opacity;
+        actor.blender?.setOpacity(opacity);
       }
     }
   }
