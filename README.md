@@ -72,11 +72,37 @@ src/
     vrmPlayer.ts    VRM読込とリターゲット（任意）
     materials.ts    トゥーン素材・輪郭線
   enemy/            学ラン不良（造形とモーション）
+    buildEnemy.ts   手続き型の学ラン造形（GLB 読込前のフォールバック）
+    blenderEnemy.ts Blender 製 GLB の読み込みと敵リグへの追従
+    enemyMotions.ts 敵モーション
+tools/blender/
+  build_enemy.py    Blender ヘッドレスで敵モデルを生成・描画・GLB 出力
+public/models/
+  aaa.vrm           プレイヤーVRM（個人利用のみ）
+  enemy-blender.glb      敵（下っ端）の Blender 製モデル
+  enemy-blender-boss.glb 敵（ボス）の Blender 製モデル
 tests/
   animation.test.ts 補間・速度・完了・割り込み
   sim.test.ts       ウェーブ・戦闘・AI・クリア/ゲームオーバー
   feet.test.ts      全モーションの接地チェック
 ```
+
+## 敵モデル（Blender → GLB）
+
+敵の見た目は Blender 4.5 のヘッドレス実行でスクリプトから生成し、GLB として `public/models/` に置きます（読み込めない場合は手続き型モデルにフォールバック）。
+
+```bash
+# 下っ端（grunt）: 描画確認 → GLB 書き出し
+blender -b --factory-startup -P tools/blender/build_enemy.py -- grunt /tmp/preview.png three-quarter
+blender -b --factory-startup -P tools/blender/build_enemy.py -- grunt public/models/enemy-blender.glb three-quarter glb
+
+# ボス（boss: リーゼント＋ロングコート）
+blender -b --factory-startup -P tools/blender/build_enemy.py -- boss public/models/enemy-blender-boss.glb three-quarter glb
+```
+
+- 表示ビュー: `three-quarter` / `front` / `side` / `bust`、`glb` を第4引数に付けると PNG の代わりに GLB を出力（Blender 4.5 LTS で確認）
+- GLB は部位ごとのパーツ（`part_head` / `part_chest` / `part_armR` など）に分けて出力し、`src/enemy/blenderEnemy.ts` が敵リグの関節回転に合わせて動かします
+- 比率や関節位置を変えたら `blenderEnemy.ts` の `PIVOTS` も合わせて調整してください
 
 ## 調整するときの入口
 

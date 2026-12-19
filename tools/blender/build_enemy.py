@@ -1,0 +1,785 @@
+"""Build a stylized delinquent in Blender (headless), render it or export GLB.
+
+Usage:
+  blender -b --factory-startup -P build_enemy.py -- <variant> <out> [view] [glb]
+
+variant: grunt | boss
+view:    three-quarter | front | side | bust
+glb:     when the 4th arg is "glb", export the body parts as GLB to <out> instead
+         of rendering a PNG (part_head, part_chest, part_armR, ...)
+"""
+import bpy
+import bmesh
+import math
+import sys
+from mathutils import Vector, Euler, Matrix
+
+argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+VARIANT = argv[0] if len(argv) > 0 else 'grunt'
+OUT = argv[1] if len(argv) > 1 else 'enemy.png'
+VIEW = argv[2] if len(argv) > 2 else 'three-quarter'
+BOSS = VARIANT == 'boss'
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+
+# ------------------------------------------------------------------ materials
+def principled(name, color, roughness=0.55, metallic=0.0, spec=0.35):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes['Principled BSDF']
+    bsdf.inputs['Base Color'].default_value = (*color, 1)
+    bsdf.inputs['Roughness'].default_value = roughness
+    bsdf.inputs['Metallic'].default_value = metallic
+    bsdf.inputs['Specular IOR Level'].default_value = spec
+    return mat
+
+SKIN = principled('Skin', (0.93, 0.62, 0.42), 0.5)
+SKIN_SHADE = principled('SkinShade', (0.76, 0.44, 0.29), 0.55)
+LIP = principled('Lip', (0.72, 0.40, 0.30), 0.55)
+JACKET = principled('Jacket', (0.020, 0.028, 0.070), 0.72)
+JACKET_LIGHT = principled('JacketLight', (0.058, 0.074, 0.150), 0.65)
+JACKET_DARK = principled('JacketDark', (0.010, 0.014, 0.038), 0.75)
+COLLAR = principled('Collar', (0.040, 0.052, 0.110), 0.7)
+PANTS = principled('Pants', (0.016, 0.020, 0.045), 0.75)
+PANTS_DARK = principled('PantsDark', (0.009, 0.012, 0.028), 0.78)
+SHOE = principled('Shoe', (0.010, 0.009, 0.014), 0.30)
+SOLE = principled('Sole', (0.085, 0.080, 0.10), 0.6)
+GOLD = principled('Gold', (0.85, 0.55, 0.12), 0.28, 0.9)
+HAIR = principled('Hair', (0.012, 0.011, 0.020), 0.35)
+HAIR_SHINE = principled('HairShine', (0.10, 0.09, 0.14), 0.25)
+HAIR_BOSS = principled('HairBoss', (0.88, 0.62, 0.16), 0.30, 0.1)
+HAIR_BOSS_HI = principled('HairBossHi', (0.98, 0.80, 0.34), 0.22, 0.1)
+BLACK = principled('Black', (0.012, 0.012, 0.016), 0.15, 0.0, 0.7)
+WHITE = principled('White', (0.92, 0.88, 0.80), 0.6)
+CHAIN = principled('Chain', (0.90, 0.62, 0.16), 0.25, 1.0)
+SCAR = principled('Scar', (0.72, 0.36, 0.28), 0.6)
+JACKET_FOLD = principled('JacketFold', (0.034, 0.044, 0.098), 0.72)
+PANTS_FOLD = principled('PantsFold', (0.026, 0.032, 0.064), 0.75)
+STUBBLE = principled('Stubble', (0.78, 0.50, 0.36), 0.62)
+SHIRT = principled('Shirt', (0.90, 0.87, 0.80), 0.65)
+
+def bump_noise(mat, scale=14.0, strength=0.25, detail=4.0, roughness=0.5):
+    nt = mat.node_tree
+    bsdf = nt.nodes['Principled BSDF']
+    tex = nt.nodes.new('ShaderNodeTexNoise')
+    tex.inputs['Scale'].default_value = scale
+    tex.inputs['Detail'].default_value = detail
+    tex.inputs['Roughness'].default_value = roughness
+    bump = nt.nodes.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = strength
+    nt.links.new(tex.outputs['Fac'], bump.inputs['Height'])
+    nt.links.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
+    return mat
+
+bump_noise(JACKET, 32.0, 0.22, 5.0)
+bump_noise(JACKET_LIGHT, 32.0, 0.22, 5.0)
+bump_noise(JACKET_FOLD, 32.0, 0.22, 5.0)
+bump_noise(PANTS, 28.0, 0.20, 5.0)
+bump_noise(PANTS_FOLD, 28.0, 0.20, 5.0)
+bump_noise(STUBBLE, 220.0, 0.35, 2.0)
+bump_noise(SHOE, 45.0, 0.12, 3.0)
+bump_noise(HAIR_BOSS, 60.0, 0.35, 4.0)
+bump_noise(HAIR_BOSS_HI, 60.0, 0.30, 4.0)
+bump_noise(HAIR, 90.0, 0.30, 3.0)
+bump_noise(SKIN, 55.0, 0.06, 3.0)
+bump_noise(SKIN_SHADE, 55.0, 0.06, 3.0)
+
+# ------------------------------------------------------------------ helpers
+def smooth(obj, level=2):
+    obj.data.polygons.foreach_set('use_smooth', [True] * len(obj.data.polygons))
+    if level > 0:
+        mod = obj.modifiers.new('Subsurf', 'SUBSURF')
+        mod.levels = level
+        mod.render_levels = level
+    return obj
+
+def place(obj, loc, rot=None):
+    obj.location = loc
+    if rot is not None:
+        obj.rotation_euler = rot
+    return obj
+
+def add_loft(name, rings, segments=32, mat=None, level=2, cap=True):
+    """rings: list of (z, rx, ry, cy) ellipse cross-sections."""
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    loops = []
+    for z, rx, ry, cy in rings:
+        loop = []
+        for j in range(segments):
+            a = 2 * math.pi * j / segments
+            loop.append(bm.verts.new((rx * math.cos(a), cy + ry * math.sin(a), z)))
+        loops.append(loop)
+    for i in range(len(loops) - 1):
+        a, b = loops[i], loops[i + 1]
+        for j in range(segments):
+            bm.faces.new((a[j], a[(j + 1) % segments], b[(j + 1) % segments], b[j]))
+    if cap:
+        bm.faces.new(list(reversed(loops[0])))
+        bm.faces.new(loops[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    if mat is not None:
+        obj.data.materials.append(mat)
+    return smooth(obj, level)
+
+def add_uv_sphere(name, loc, scale, mat, segments=32, rings=20, rot=(0, 0, 0), level=1):
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings, radius=1.0)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    place(obj, loc, rot)
+    obj.scale = scale
+    obj.data.materials.append(mat)
+    return smooth(obj, level)
+
+def add_box(name, loc, size, mat, rot=(0, 0, 0), bevel=0.0):
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    place(obj, loc, rot)
+    obj.scale = size
+    obj.data.materials.append(mat)
+    if bevel > 0:
+        mod = obj.modifiers.new('Bevel', 'BEVEL')
+        mod.width = bevel
+        mod.segments = 3
+    return obj
+
+def add_torus(name, loc, major, minor, mat, rot=(0, 0, 0), maj_seg=32, min_seg=10):
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    for i in range(maj_seg):
+        a = 2 * math.pi * i / maj_seg
+        for k in range(min_seg):
+            b = 2 * math.pi * k / min_seg
+            r = major + minor * math.cos(b)
+            bm.verts.new((r * math.cos(a), r * math.sin(a), minor * math.sin(b)))
+    bm.verts.ensure_lookup_table()
+    for i in range(maj_seg):
+        for k in range(min_seg):
+            a0 = i * min_seg + k
+            b0 = ((i + 1) % maj_seg) * min_seg + k
+            c0 = ((i + 1) % maj_seg) * min_seg + (k + 1) % min_seg
+            d0 = i * min_seg + (k + 1) % min_seg
+            bm.faces.new((bm.verts[a0], bm.verts[b0], bm.verts[c0], bm.verts[d0]))
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    place(obj, loc, rot)
+    obj.data.materials.append(mat)
+    return smooth(obj, 1)
+
+def add_tube(name, points, radius, mat, resolution=16, cyclic=False):
+    curve = bpy.data.curves.new(name, 'CURVE')
+    curve.dimensions = '3D'
+    curve.bevel_depth = radius
+    curve.bevel_resolution = 3
+    curve.resolution_u = resolution
+    spline = curve.splines.new('POLY' if cyclic else 'NURBS')
+    spline.points.add(len(points) - 1)
+    for i, p in enumerate(points):
+        spline.points[i].co = (*p, 1)
+    spline.use_endpoint_u = True
+    curve.use_fill_caps = True
+    obj = bpy.data.objects.new(name, curve)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    return obj
+
+# ================================================================== TORSO
+add_loft('Jacket', [
+    (0.885, 0.178, 0.130, 0.0),     # hem, flared
+    (0.985, 0.165, 0.124, 0.0),
+    (1.060, 0.150, 0.116, -0.004),  # waist
+    (1.190, 0.186, 0.136, -0.006),  # chest
+    (1.300, 0.226, 0.146, -0.004),
+    (1.362, 0.250, 0.138, 0.0),     # shoulders
+    (1.405, 0.205, 0.118, 0.0),
+    (1.440, 0.128, 0.096, 0.0),
+    (1.465, 0.095, 0.088, 0.0),     # neck base
+], mat=JACKET)
+
+# front placket + edge highlight + hem band + back/side seams
+add_box('Placket', (0.0, -0.132, 1.170), (0.034, 0.012, 0.560), JACKET_LIGHT, bevel=0.002)
+add_box('PlacketEdge', (0.015, -0.137, 1.170), (0.004, 0.006, 0.555), JACKET_DARK)
+add_loft('HemBand', [
+    (0.878, 0.180, 0.132, 0.0),
+    (0.882, 0.186, 0.138, 0.0),
+    (0.905, 0.186, 0.138, 0.0),
+    (0.910, 0.180, 0.132, 0.0),
+], mat=JACKET_LIGHT, level=1, cap=False)
+for ang in (0.0,):
+    pass
+for side in (-1, 1):
+    add_tube(f'SideSeam{side}', [
+        (side * 0.176, 0.004, 0.91), (side * 0.163, 0.006, 1.06),
+        (side * 0.200, 0.010, 1.20), (side * 0.236, 0.012, 1.33),
+    ], 0.0035, JACKET_DARK)
+    add_tube(f'BackSeam{side}', [
+        (side * 0.030, 0.132, 0.90), (side * 0.026, 0.134, 1.06),
+        (side * 0.032, 0.146, 1.20), (side * 0.040, 0.140, 1.34),
+    ], 0.0035, JACKET_DARK)
+
+# Buttons (disc + rim), 5 across the chest
+for i in range(5):
+    z = 1.315 - i * 0.062
+    y = -0.141 - (0.0 if i < 2 else 0.004)
+    add_uv_sphere(f'Button{i}', (0.0, y, z), (0.012, 0.006, 0.012), GOLD, 16, 10, level=0)
+    add_torus(f'ButtonRim{i}', (0.0, y - 0.001, z), 0.012, 0.0022, GOLD, rot=(math.pi / 2, 0, 0))
+
+# Breast welt pocket with flap line + back collar seam
+add_box('Pocket', (0.074, -0.133, 1.225), (0.066, 0.008, 0.013), JACKET_LIGHT, rot=(0.05, 0.1, 0.30), bevel=0.002)
+add_box('PocketStitch', (0.074, -0.134, 1.238), (0.060, 0.006, 0.003), JACKET_DARK, rot=(0.05, 0.1, 0.30))
+
+# Stand collar + white rim + hook + badge
+add_loft('Collar', [
+    (1.448, 0.104, 0.094, 0.0),
+    (1.488, 0.094, 0.085, 0.0),
+    (1.520, 0.085, 0.078, 0.0),
+], mat=COLLAR, level=1, cap=False)
+add_torus('CollarRim', (0, 0, 1.518), 0.082, 0.006, WHITE)
+add_torus('CollarHook', (0.032, -0.082, 1.477), 0.008, 0.003, GOLD, rot=(math.pi / 2, 0, 0))
+add_torus('CollarBadgeRim', (0.036, -0.079, 1.496), 0.0075, 0.002, GOLD, rot=(math.pi / 2, 0, 0))
+add_uv_sphere('CollarBadge', (0.036, -0.080, 1.496), (0.006, 0.003, 0.006), GOLD, 12, 8, level=0)
+
+# Chain: actual links along a catenary (alternating 90 degrees)
+chain_n = 17
+prev = None
+for i in range(chain_n + 1):
+    t = i / chain_n
+    x = -0.128 + 0.256 * t
+    z = 1.335 - 0.095 * math.sin(math.pi * t)
+    y = -0.139 - 0.018 * math.sin(math.pi * t)
+    p = Vector((x, y, z))
+    if prev is not None and i < chain_n:
+        # midpoint link
+        mid = (prev + p) * 0.5
+        tan = (p - prev).normalized()
+        nrm = Vector((0, -1, 0))
+        binrm = tan.cross(nrm).normalized()
+        nrm = binrm.cross(tan).normalized()
+        if i % 2:
+            nrm, binrm = binrm, nrm
+        M = Matrix((
+            (tan.x, nrm.x, binrm.x, mid.x),
+            (tan.y, nrm.y, binrm.y, mid.y),
+            (tan.z, nrm.z, binrm.z, mid.z),
+            (0, 0, 0, 1),
+        ))
+        link = add_torus(f'ChainLink{i}', (0, 0, 0), 0.0085, 0.0022, CHAIN, maj_seg=14, min_seg=6)
+        link.matrix_world = M @ Matrix.Diagonal((1.4, 0.8, 1.2, 1.0))
+    prev = p
+# chain clasp on the collar
+add_uv_sphere('ChainClaspL', (-0.128, -0.139, 1.335), (0.008, 0.006, 0.008), GOLD, 12, 8, level=0)
+add_uv_sphere('ChainClaspR', (0.128, -0.139, 1.335), (0.008, 0.006, 0.008), GOLD, 12, 8, level=0)
+
+# ================================================================== NECK & HEAD
+add_loft('Neck', [
+    (1.460, 0.054, 0.052, 0.0),
+    (1.520, 0.050, 0.048, -0.003),
+    (1.580, 0.053, 0.050, 0.0),
+], mat=SKIN)
+# neck tendons (sternocleidomastoid hint)
+for side in (-1, 1):
+    add_tube(f'NeckTendon{side}', [
+        (side * 0.050, 0.004, 1.560), (side * 0.034, -0.036, 1.505), (side * 0.018, -0.062, 1.466),
+    ], 0.0065, SKIN_SHADE)
+
+HEAD_Z = 1.665
+add_uv_sphere('Head', (0, 0.0, HEAD_Z), (0.098, 0.104, 0.120), SKIN, 40, 28, level=1)
+add_uv_sphere('Jaw', (0, -0.018, HEAD_Z - 0.062), (0.078, 0.082, 0.066), SKIN, 32, 20, level=1)
+# cheekbones
+for side in (-1, 1):
+    add_uv_sphere(f'Cheek{side}', (side * 0.060, -0.050, HEAD_Z - 0.008), (0.024, 0.026, 0.028), SKIN, 20, 14, level=1)
+# ears with helix
+for side in (-1, 1):
+    add_uv_sphere(f'Ear{side}', (side * 0.100, 0.002, HEAD_Z + 0.004), (0.014, 0.026, 0.036), SKIN, 20, 14)
+    add_torus(f'EarHelix{side}', (side * 0.104, 0.004, HEAD_Z + 0.008), 0.018, 0.0045, SKIN, rot=(0, math.pi / 2, 0), maj_seg=20, min_seg=8)
+    add_uv_sphere(f'EarInner{side}', (side * 0.101, -0.004, HEAD_Z + 0.004), (0.008, 0.014, 0.020), SKIN_SHADE, 14, 10)
+    add_torus(f'Earring{side}', (side * 0.103, -0.004, HEAD_Z - 0.044), 0.013, 0.003, GOLD, rot=(0, math.pi / 2, 0))
+# nose: bridge + tip + nostrils
+add_uv_sphere('NoseBridge', (0, -0.091, HEAD_Z + 0.030), (0.011, 0.016, 0.032), SKIN_SHADE, 18, 12)
+add_uv_sphere('Nose', (0, -0.104, HEAD_Z + 0.004), (0.014, 0.022, 0.020), SKIN, 18, 14)
+for side in (-1, 1):
+    add_uv_sphere(f'Nostril{side}', (side * 0.010, -0.104, HEAD_Z - 0.010), (0.005, 0.007, 0.005), SKIN_SHADE, 10, 8)
+# lips + mouth line (scowl, corners down)
+add_uv_sphere('UpperLip', (0, -0.092, HEAD_Z - 0.066), (0.026, 0.008, 0.0055), LIP, 20, 12)
+add_uv_sphere('LowerLip', (0, -0.088, HEAD_Z - 0.081), (0.022, 0.007, 0.005), SKIN_SHADE, 20, 12)
+add_tube('Mouth', [(-0.038, -0.090, HEAD_Z - 0.070), (-0.018, -0.098, HEAD_Z - 0.068),
+                   (0.018, -0.098, HEAD_Z - 0.068), (0.038, -0.090, HEAD_Z - 0.070)], 0.0038, HAIR)
+# chin cleft / scowl crease
+add_uv_sphere('ChinCrease', (0, -0.090, HEAD_Z - 0.094), (0.016, 0.008, 0.004), SKIN_SHADE, 12, 8)
+# eye sockets/eyebrows peeking above the shades
+for side in (-1, 1):
+    add_box(f'Brow{side}', (side * 0.041, -0.100, HEAD_Z + 0.052), (0.054, 0.011, 0.010), HAIR,
+            rot=(0, 0, side * 0.24), bevel=0.003)
+
+# Sunglasses (rectangular lenses, bridge, temple arms)
+for side in (-1, 1):
+    add_box(f'Lens{side}', (side * 0.042, -0.101, HEAD_Z + 0.020), (0.078, 0.018, 0.046), BLACK,
+            rot=(0, 0, side * -0.16), bevel=0.012)
+    add_box(f'LensShine{side}', (side * 0.052, -0.113, HEAD_Z + 0.032), (0.022, 0.004, 0.007), WHITE,
+            rot=(0, 0, 0.35), bevel=0.001)
+    add_box(f'LensFrame{side}', (side * 0.042, -0.100, HEAD_Z + 0.043), (0.082, 0.020, 0.008), BLACK,
+            rot=(0, 0, side * -0.16), bevel=0.003)
+    add_box(f'Temple{side}', (side * 0.086, -0.050, HEAD_Z + 0.022), (0.008, 0.105, 0.009), BLACK,
+            rot=(0, 0, side * -0.30), bevel=0.002)
+add_box('Bridge', (0.0, -0.110, HEAD_Z + 0.030), (0.030, 0.008, 0.009), BLACK, bevel=0.002)
+
+if BOSS:
+    add_uv_sphere('HairCap', (0, 0.022, HEAD_Z + 0.010), (0.103, 0.106, 0.112), HAIR_BOSS, 36, 24)
+    waves = [
+        (0.0, -0.080, HEAD_Z + 0.088, 0.060, 0.044, 0.056, 0.32),
+        (0.0, -0.052, HEAD_Z + 0.130, 0.076, 0.062, 0.072, -0.35),
+        (0.056, -0.042, HEAD_Z + 0.108, 0.048, 0.052, 0.054, -0.42, 0.38),
+        (-0.056, -0.042, HEAD_Z + 0.108, 0.048, 0.052, 0.054, -0.42, -0.38),
+        (0.0, -0.004, HEAD_Z + 0.152, 0.062, 0.054, 0.052, -0.72),
+        (0.0, 0.050, HEAD_Z + 0.128, 0.074, 0.068, 0.048, -0.95),
+        (0.046, 0.068, HEAD_Z + 0.076, 0.044, 0.054, 0.038, -1.15, 0.38),
+        (-0.046, 0.068, HEAD_Z + 0.076, 0.044, 0.054, 0.038, -1.15, -0.38),
+        (0.0, -0.072, HEAD_Z + 0.150, 0.030, 0.032, 0.036, 0.55),
+    ]
+    for i, w in enumerate(waves):
+        x, y, z, sx, sy, sz, rx = w[:7]
+        ry = w[7] if len(w) > 7 else 0.0
+        add_uv_sphere(f'Wave{i}', (x, y, z), (sx, sy, sz), HAIR_BOSS, 28, 18, rot=(rx, ry, 0))
+    # strand definition ridges on the quiff
+    for i in range(5):
+        x = -0.048 + i * 0.024
+        add_tube(f'Strand{i}', [
+            (x, -0.085, HEAD_Z + 0.070), (x, -0.070, HEAD_Z + 0.115),
+            (x, -0.030, HEAD_Z + 0.160), (x, 0.020, HEAD_Z + 0.150),
+            (x, 0.060, HEAD_Z + 0.110),
+        ], 0.0085, HAIR_BOSS_HI)
+    # sheen patch
+    add_uv_sphere('Sheen', (0.020, -0.020, HEAD_Z + 0.175), (0.035, 0.030, 0.008), HAIR_BOSS_HI, 18, 10, rot=(-0.6, 0, 0.2))
+    for side in (-1, 1):
+        add_box(f'Sideburn{side}', (side * 0.092, -0.030, HEAD_Z + 0.012), (0.010, 0.030, 0.060), HAIR_BOSS,
+                rot=(0.05, side * 0.14, 0), bevel=0.004)
+        add_uv_sphere(f'Fringe{side}', (side * 0.031, -0.090, HEAD_Z + 0.074), (0.030, 0.026, 0.034), HAIR_BOSS,
+                      rot=(0.40, 0.12 * side, side * 0.30))
+else:
+    # shaved head: stubble cap (slightly darker, sits just above the skin) + crown scar
+    add_uv_sphere('Stubble', (0, 0.014, HEAD_Z + 0.020), (0.1005, 0.103, 0.1165), STUBBLE, 36, 24, level=1)
+    add_box('Scar', (0.036, -0.070, HEAD_Z + 0.092), (0.014, 0.052, 0.006), SCAR, rot=(0.55, 0.1, 0.22), bevel=0.0015)
+    for k in range(3):
+        add_box(f'ScarStitch{k}', (0.034, -0.086 + k * 0.018, HEAD_Z + 0.078 + k * 0.010),
+                (0.026, 0.004, 0.004), WHITE, rot=(0.55, 0.1, 0.22))
+    for ang in (0.6, -0.6):
+        add_box(f'Plaster{ang}', (-0.066, -0.068, HEAD_Z - 0.048), (0.046, 0.004, 0.011), WHITE,
+                rot=(0, 0.42, ang), bevel=0.0008)
+
+# scale head group up 13% about the head centre for a stylised silhouette
+head_prefixes = ('Head', 'Jaw', 'Cheek', 'Ear', 'Nose', 'Nostril', 'UpperLip', 'LowerLip', 'Mouth', 'Chin',
+                 'Brow', 'Lens', 'Temple', 'Bridge', 'Hair', 'Wave', 'Strand', 'Sheen', 'Sideburn', 'Fringe',
+                 'Scar', 'Plaster', 'Stubble')
+hs = 1.13
+centre = Vector((0, 0, HEAD_Z + 0.01))
+for o in list(bpy.data.objects):
+    if o.name.startswith(head_prefixes):
+        o.location = centre + (o.location - centre) * hs
+        o.scale = o.scale * hs
+
+# ================================================================== ARMS with elbow
+for side in (-1, 1):
+    sx = side
+    shoulder = Vector((sx * 0.212, 0.0, 1.350))
+    ry = math.radians(-sx * 17)
+    rxa = math.radians(-7)
+    Ru = Euler((rxa, ry, 0), 'XYZ').to_matrix()
+    # deltoid cap blends the sleeve into the torso
+    add_uv_sphere(f'Deltoid{side}', shoulder + Vector((-sx * 0.018, 0, -0.004)), (0.062, 0.076, 0.064), JACKET, 26, 18, rot=(rxa, ry, 0))
+    # upper sleeve
+    add_loft(f'UpperSleeve{side}', [
+        (0.030, 0.040, 0.042, 0.0),
+        (0.000, 0.066, 0.069, 0.0),
+        (-0.060, 0.075, 0.078, 0.0),
+        (-0.160, 0.070, 0.074, 0.0),
+        (-0.250, 0.066, 0.069, 0.0),
+        (-0.295, 0.063, 0.066, 0.0),
+        (-0.315, 0.055, 0.057, 0.0),
+    ], mat=JACKET, level=2)
+    upper = bpy.data.objects[f'UpperSleeve{side}']
+    upper.matrix_world = Matrix.Translation(shoulder) @ Ru.to_4x4()
+
+    elbow = shoulder + Ru @ Vector((0, 0, -0.300))
+    # elbow bend forward (relaxed arms)
+    bend = math.radians(-24)
+    Rf = Ru @ Euler((bend, 0, 0), 'XYZ').to_matrix()
+    # elbow fold: small crease torus across the joint
+    fold = add_torus(f'ElbowFold{side}', (0, 0, 0), 0.064, 0.006, JACKET_DARK, rot=(math.pi / 2, 0, 0), maj_seg=24, min_seg=8)
+    fold.matrix_world = Matrix.Translation(elbow) @ Rf.to_4x4() @ Matrix.Translation((0, 0, 0.010))
+    # forearm sleeve
+    add_loft(f'ForearmSleeve{side}', [
+        (0.030, 0.050, 0.052, 0.0),
+        (0.000, 0.064, 0.066, 0.0),
+        (-0.050, 0.068, 0.070, 0.0),
+        (-0.130, 0.060, 0.062, 0.0),
+        (-0.200, 0.056, 0.058, 0.0),
+        (-0.235, 0.062, 0.064, 0.0),   # cuff flare
+        (-0.255, 0.050, 0.052, 0.0),
+    ], mat=JACKET, level=2)
+    forearm = bpy.data.objects[f'ForearmSleeve{side}']
+    forearm.matrix_world = Matrix.Translation(elbow) @ Rf.to_4x4()
+
+    # wrist band (cuff edge)
+    wrist = elbow + Rf @ Vector((0, 0, -0.245))
+    band = add_torus(f'CuffBand{side}', (0, 0, 0), 0.052, 0.006, JACKET_LIGHT, maj_seg=24, min_seg=8)
+    band.matrix_world = Matrix.Translation(wrist) @ Rf.to_4x4() @ Matrix.Translation((0, 0, 0.015))
+
+    # hand frame: follows the forearm; slight wrist tilt
+    Rh = Rf @ Euler((math.radians(8), 0, 0), 'XYZ').to_matrix()
+    def hp(x, y, z, _w=wrist, _R=Rh):
+        return _w + _R @ (Vector((x, y, z)) * 1.12)
+    hand_euler = Rh.to_euler()
+    add_uv_sphere(f'Wrist{side}', hp(0, 0, 0.022), (0.038, 0.038, 0.056), SKIN, 22, 14, rot=hand_euler)
+    add_box(f'Palm{side}', hp(0, 0.002, -0.048), (0.080, 0.058, 0.082), SKIN, rot=hand_euler, bevel=0.024)
+    for k in range(4):
+        fx = -0.029 + k * 0.0195
+        add_uv_sphere(f'Finger{side}_{k}_a', hp(fx, -0.014, -0.084), (0.0105, 0.0135, 0.027), SKIN, 16, 12, rot=hand_euler)
+        add_uv_sphere(f'Finger{side}_{k}_b', hp(fx, -0.033, -0.062), (0.0100, 0.0125, 0.023), SKIN_SHADE, 16, 12,
+                      rot=(hand_euler.x - 0.55, hand_euler.y, hand_euler.z))
+        add_uv_sphere(f'Knuckle{side}_{k}', hp(fx, -0.026, -0.096), (0.0115, 0.0135, 0.014), SKIN, 14, 10)
+    add_uv_sphere(f'Thumb{side}', hp(-sx * 0.042, -0.016, -0.050), (0.017, 0.025, 0.038), SKIN, 18, 12,
+                  rot=(hand_euler.x + 0.4, hand_euler.y, sx * 0.5))
+    add_uv_sphere(f'ThumbTip{side}', hp(-sx * 0.040, -0.034, -0.070), (0.014, 0.018, 0.022), SKIN, 16, 10,
+                  rot=(hand_euler.x + 0.5, hand_euler.y, sx * 0.6))
+
+# ================================================================== LEGS & SHOES
+for side in (-1, 1):
+    lx = side * 0.100
+    add_loft(f'Trouser{side}', [
+        (0.930, 0.096, 0.108, 0.0),
+        (0.800, 0.092, 0.102, 0.0),
+        (0.640, 0.082, 0.092, 0.004),
+        (0.540, 0.080, 0.090, 0.004),   # knee
+        (0.500, 0.086, 0.094, 0.008),   # knee fold bulge
+        (0.430, 0.082, 0.090, 0.004),
+        (0.360, 0.082, 0.092, 0.0),
+        (0.200, 0.080, 0.090, 0.0),
+        (0.140, 0.074, 0.084, 0.0),
+        (0.110, 0.070, 0.080, 0.0),
+    ], mat=PANTS, level=2).location = (lx, 0, 0)
+    # knee fold crease lines
+    for kz, r in ((0.512, 0.080), (0.470, 0.079)):
+        add_torus(f'KneeCrease{side}_{kz}', (lx, 0.006, kz), r, 0.0045, PANTS_DARK, rot=(math.radians(78), 0, 0))
+    add_torus(f'TrouserCuff{side}', (lx, 0, 0.128), 0.078, 0.010, PANTS, rot=(0, 0, 0))
+    # shoe: body, toe cap, sole, heel block, laces, shine
+    add_uv_sphere(f'Shoe{side}', (lx, -0.055, 0.058), (0.056, 0.135, 0.054), SHOE, 28, 18)
+    add_uv_sphere(f'ToeCap{side}', (lx, -0.155, 0.040), (0.046, 0.048, 0.034), SHOE, 24, 16)
+    add_uv_sphere(f'Sole{side}', (lx, -0.055, 0.013), (0.058, 0.145, 0.014), SOLE, 28, 16)
+    add_box(f'Heel{side}', (lx, 0.055, 0.030), (0.070, 0.045, 0.045), SOLE, rot=(0.08, 0, 0), bevel=0.008)
+    add_box(f'LacePatch{side}', (lx, -0.060, 0.100), (0.032, 0.065, 0.008), SOLE, rot=(0.45, 0, 0), bevel=0.002)
+    for k in range(3):
+        add_box(f'Lace{side}_{k}', (lx, -0.045 - k * 0.022, 0.112 + k * 0.014), (0.034, 0.006, 0.006),
+                JACKET_LIGHT, rot=(0.45, 0, 0))
+    add_uv_sphere(f'ShoeShine{side}', (lx - 0.018, -0.120, 0.078), (0.020, 0.030, 0.008), JACKET_LIGHT, 14, 8, rot=(0.3, 0, 0))
+    add_torus(f'ShoeCollar{side}', (lx, -0.012, 0.105), 0.045, 0.010, SHOE, rot=(0.15, 0, 0))
+
+
+# ================================================================== FINE DETAILS
+# Inner white shirt collar peeking out of the gakuran collar
+add_loft('ShirtCollar', [
+    (1.505, 0.070, 0.066, 0.0),
+    (1.535, 0.066, 0.062, 0.0),
+], mat=SHIRT, level=1, cap=False)
+
+# Jacket front tension folds (subtle ridges from the armpits toward the placket)
+for side in (-1, 1):
+    add_tube(f'FrontFoldA{side}', [
+        (side * 0.170, 0.020, 1.275), (side * 0.130, -0.118, 1.210), (side * 0.060, -0.128, 1.165),
+    ], 0.0045, JACKET_FOLD)
+    add_tube(f'FrontFoldB{side}', [
+        (side * 0.130, 0.096, 1.120), (side * 0.070, 0.124, 1.065), (side * 0.020, 0.126, 1.030),
+    ], 0.004, JACKET_FOLD)
+    # raglan / shoulder seam running from the collar to the shoulder cap
+    add_tube(f'YokeSeam{side}', [
+        (side * 0.070, -0.062, 1.445), (side * 0.150, -0.050, 1.410), (side * 0.226, -0.020, 1.368),
+    ], 0.0038, JACKET_FOLD)
+    # hem side vent slit
+    add_box(f'HemVent{side}', (side * 0.150, -0.070, 0.900), (0.012, 0.010, 0.080), JACKET_FOLD,
+            rot=(0, 0, side * 0.25))
+# breast pocket flap button (above the existing pocket)
+add_uv_sphere('PocketButton', (0.100, -0.130, 1.262), (0.007, 0.005, 0.007), GOLD, 12, 8, level=0)
+add_box('PocketFlap', (0.074, -0.131, 1.252), (0.070, 0.008, 0.012), JACKET_LIGHT, rot=(0.05, 0.1, 0.30), bevel=0.002)
+
+# Sleeve folds + cuff buttons (stored per side while building arms)
+for side in (-1, 1):
+    # the upper sleeve is a child-like world matrix; place folds with the same frames
+    import math as _m
+    sx = side
+    shoulder = Vector((sx * 0.212, 0.0, 1.350))
+    ry = _m.radians(-sx * 17)
+    rxa = _m.radians(-7)
+    Ru = Euler((rxa, ry, 0), 'XYZ').to_matrix()
+    elbow = shoulder + Ru @ Vector((0, 0, -0.300))
+    bendm = _m.radians(-24)
+    Rf = Ru @ Euler((bendm, 0, 0), 'XYZ').to_matrix()
+    wrist = elbow + Rf @ Vector((0, 0, -0.245))
+    # short arc wrinkles on the inner side of the elbow (no full rings)
+    inner_a = 0.0 if sx == -1 else math.pi
+
+    def arc_points(frame_t, frame_r, z, rad, a_center, span, n=12):
+        pts = []
+        for i in range(n + 1):
+            th = a_center - span + 2 * span * i / n
+            local = Vector((rad * math.cos(th), rad * math.sin(th), z))
+            pts.append(frame_t + frame_r @ local)
+        return pts
+
+    for k, (zz, rr, span) in enumerate(((-0.235, 0.066, 1.15), (-0.272, 0.064, 0.95))):
+        add_tube(f'SleeveFoldU{side}_{k}', arc_points(shoulder, Ru, zz, rr, inner_a, span), 0.0032, JACKET_FOLD)
+        add_tube(f'SleeveFoldUback{side}_{k}', arc_points(shoulder, Ru, zz + 0.012, rr, inner_a + 2.2, span * 0.8), 0.0030, JACKET_FOLD)
+    for k, (zz, rr, span) in enumerate(((-0.150, 0.061, 1.0), (-0.185, 0.058, 0.85), (-0.212, 0.057, 0.7))):
+        add_tube(f'SleeveFoldF{side}_{k}', arc_points(elbow, Rf, zz, rr, inner_a, span), 0.0030, JACKET_FOLD)
+    # two gold cuff buttons on the outer wrist
+    for k in range(2):
+        bp = wrist + Rf @ Vector((sx * 0.048, -0.020, 0.020 + k * 0.030))
+        add_uv_sphere(f'CuffButton{side}_{k}', bp, (0.0065, 0.005, 0.0065), GOLD, 12, 8, rot=Rf.to_euler(), level=0)
+
+# Trouser fold lines (diagonal tension at the knee, stacking at the ankle)
+for side in (-1, 1):
+    lx = side * 0.100
+    add_tube(f'KneeFoldA{side}', [
+        (lx - 0.070, 0.000, 0.560), (lx - 0.010, -0.086, 0.520), (lx + 0.062, -0.030, 0.485),
+    ], 0.0042, PANTS_FOLD)
+    add_tube(f'KneeFoldB{side}', [
+        (lx + 0.060, 0.040, 0.505), (lx + 0.010, 0.090, 0.480), (lx - 0.060, 0.050, 0.460),
+    ], 0.0040, PANTS_FOLD)
+    def leg_arc(z, rad, a_center, span, n=14):
+        pts = []
+        for i in range(n + 1):
+            th = a_center - span + 2 * span * i / n
+            pts.append(Vector((lx + rad * math.cos(th), 0.004 + rad * math.sin(th), z)))
+        return pts
+    # stacking folds at the ankle: short arcs at the back and inner side
+    for k, (zz, rr, a_c, span) in enumerate(((0.170, 0.083, 1.45, 0.85), (0.145, 0.080, 1.75, 0.75),
+                                               (0.128, 0.077, 1.20, 0.70), (0.160, 0.081, -0.35, 0.65))):
+        add_tube(f'AnkleFold{side}_{k}', leg_arc(zz, rr, a_c, span), 0.0030, PANTS_FOLD)
+    # fly seam down the front of the trousers
+    add_tube(f'FlySeam{side}', [
+        (lx * 0.28, -0.104, 0.900), (lx * 0.14, -0.102, 0.820), (0.0, -0.100, 0.800),
+    ], 0.0035, PANTS_FOLD)
+
+# Shoe stitching around the toe cap + tongue
+for side in (-1, 1):
+    lx = side * 0.100
+    add_torus(f'ToeStitch{side}', (lx, -0.120, 0.050), 0.043, 0.0025, SOLE, rot=(0.45, 0, 0), maj_seg=20, min_seg=6)
+    add_box(f'Tongue{side}', (lx, -0.070, 0.112), (0.040, 0.050, 0.008), SHOE, rot=(0.55, 0, 0), bevel=0.004)
+
+
+def add_open_loft(name, rings, mat, segments=32, level=1):
+    """Open-front loft: rings are (z, rx, ry, cy, gap) with a front slit of
+    half-angle `gap` (radians) centred on -Y (the character's front)."""
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    rows = []
+    for z, rx, ry, cy, gap in rings:
+        row = []
+        for j in range(segments + 1):
+            t = j / segments
+            a = -math.pi / 2 + gap + t * (2 * math.pi - 2 * gap)
+            row.append(bm.verts.new((rx * math.cos(a), cy + ry * math.sin(a), z)))
+        rows.append(row)
+    for i in range(len(rows) - 1):
+        a_row, b_row = rows[i], rows[i + 1]
+        for j in range(segments):
+            bm.faces.new((a_row[j], a_row[j + 1], b_row[j + 1], b_row[j]))
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    return smooth(obj, level)
+
+# ================================================================== BOSS LONG COAT
+COAT = principled('Coat', (0.022, 0.030, 0.072), 0.70)
+COAT_INNER = principled('CoatInner', (0.045, 0.055, 0.115), 0.72)
+COAT_TRIM = principled('CoatTrim', (0.80, 0.74, 0.60), 0.62)
+bump_noise(COAT, 32.0, 0.22, 5.0)
+bump_noise(COAT_INNER, 32.0, 0.22, 5.0)
+bump_noise(COAT_TRIM, 30.0, 0.18, 4.0)
+
+if BOSS:
+    # Long ran: flared closed coat skirt from the waist to below the knee, with
+    # a front slit that opens toward the hem, a cream hem band and front trim.
+    def coat_gap(z):
+        # 0 at the waist -> wider slit toward the hem so legs do not clip
+        t = min(1.0, max(0.0, (1.01 - z) / 0.50))
+        return 0.10 + 0.42 * t * t
+
+    coat_rings = []
+    for z, rx, ry in (
+        (1.015, 0.185, 0.134),
+        (0.960, 0.190, 0.138),
+        (0.860, 0.205, 0.148),
+        (0.740, 0.225, 0.162),
+        (0.620, 0.246, 0.176),
+        (0.520, 0.262, 0.186),
+        (0.500, 0.264, 0.188),
+    ):
+        coat_rings.append((z, rx, ry, -0.006, coat_gap(z)))
+    add_open_loft('CoatSkirt', coat_rings, COAT, segments=36, level=2)
+
+    # inner facing band along the front edges (visible inside the slit)
+    for side in (-1, 1):
+        pts = []
+        for z, rx, ry, cy, gap in coat_rings:
+            a = -math.pi / 2 + (gap if side == 1 else (2 * math.pi - gap))
+            pts.append((rx * math.cos(a) * 0.985, cy + ry * math.sin(a) * 0.985, z))
+        add_tube(f'CoatEdgeTrim{side}', pts, 0.0065, COAT_INNER)
+    # cream hem band (follows the slit so the front stays open)
+    hem_rings = [
+        (0.548, 0.258, 0.183, -0.006, coat_gap(0.548) + 0.004),
+        (0.520, 0.266, 0.190, -0.006, coat_gap(0.520) + 0.004),
+        (0.495, 0.270, 0.193, -0.006, coat_gap(0.495) + 0.004),
+    ]
+    add_open_loft('CoatHem', hem_rings, COAT_TRIM, segments=36, level=1)
+
+    # coat lapel / front fold line running down from the chest to the waist
+    for side in (-1, 1):
+        add_tube(f'CoatFold{side}', [
+            (side * 0.030, -0.133, 1.150), (side * 0.046, -0.140, 1.040),
+            (side * 0.060, -0.142, 0.930),
+        ], 0.0045, COAT_INNER)
+
+    # coat back vent seam + shoulder cape hint
+    add_tube('CoatBackSeam', [
+        (0.0, 0.140, 1.000), (0.0, 0.150, 0.840), (0.0, 0.172, 0.640), (0.0, 0.190, 0.520),
+    ], 0.0045, COAT_INNER)
+    # two extra gold buttons continuing the row onto the coat front
+    for i, z in enumerate((0.975, 0.915)):
+        add_uv_sphere(f'CoatButton{i}', (0.0, -0.138 - i * 0.002, z), (0.012, 0.006, 0.012), GOLD, 16, 10, level=0)
+        add_torus(f'CoatButtonRim{i}', (0.0, -0.139 - i * 0.002, z), 0.012, 0.0022, GOLD, rot=(math.pi / 2, 0, 0))
+
+# ================================================================== GLB EXPORT
+if len(argv) > 3 and argv[3] == 'glb':
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    head_pre = ('Head', 'Jaw', 'Cheek', 'Ear', 'Nose', 'Nostril', 'UpperLip', 'LowerLip', 'Mouth', 'Chin',
+                'Brow', 'Lens', 'Temple', 'Bridge', 'Hair', 'Wave', 'Strand', 'Sheen', 'Sideburn', 'Fringe',
+                'Scar', 'Plaster', 'Stubble')
+    side_prefixes = [
+        ('Deltoid', 'arm'), ('UpperSleeve', 'arm'), ('SleeveFoldU', 'arm'),
+        ('ForearmSleeve', 'forearm'), ('ElbowFold', 'forearm'), ('SleeveFoldF', 'forearm'),
+        ('Wrist', 'hand'), ('Palm', 'hand'), ('Finger', 'hand'), ('Knuckle', 'hand'), ('Thumb', 'hand'), ('CuffButton', 'hand'), ('CuffBand', 'hand'),
+        ('Trouser', 'leg'), ('KneeCrease', 'leg'), ('KneeFold', 'leg'), ('AnkleFold', 'leg'), ('FlySeam', 'hips'),
+        ('Shoe', 'foot'), ('ToeCap', 'foot'), ('ToeStitch', 'foot'), ('Sole', 'foot'), ('Heel', 'foot'),
+        ('Lace', 'foot'), ('Tongue', 'foot'),
+    ]
+
+    def joint_group(n):
+        if n.startswith(head_pre):
+            return 'head'
+        if n == 'Neck' or n.startswith('NeckTendon'):
+            return 'neck'
+        for pref, j in side_prefixes:
+            if n.startswith(pref):
+                return j + ('R' if '-1' in n else 'L')
+        return 'chest'
+
+    groups = {}
+    for obj in list(bpy.data.objects):
+        if obj.type not in ('MESH', 'CURVE'):
+            continue
+        if obj.name.startswith('FlySeam'):
+            continue  # spans the crotch; follows no single pivot, dropped from the GLB
+        ev = obj.evaluated_get(depsgraph)
+        mesh = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=depsgraph)
+        m = bpy.data.objects.new('part__' + obj.name, mesh)
+        bpy.context.collection.objects.link(m)
+        m.matrix_world = obj.matrix_world.copy()
+        groups.setdefault(joint_group(obj.name), []).append(m)
+
+    finals = []
+    for gname, objs in groups.items():
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in objs:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        if len(objs) > 1:
+            bpy.ops.object.join()
+        joined = bpy.context.view_layer.objects.active
+        joined.name = 'part_' + gname
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        finals.append(joined)
+
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in finals:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = finals[0]
+    bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True,
+                              export_apply=True, export_yup=True)
+    print('EXPORTED', OUT, 'parts:', [o.name for o in finals])
+    raise SystemExit(0)
+
+# ================================================================== STUDIO
+floor_mat = principled('Floor', (0.60, 0.56, 0.50), 0.9)
+bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 0, 0))
+bpy.context.active_object.data.materials.append(floor_mat)
+
+scene.world = bpy.data.worlds.new('World')
+scene.world.use_nodes = True
+bg = scene.world.node_tree.nodes['Background']
+bg.inputs['Color'].default_value = (0.93, 0.87, 0.78, 1)
+bg.inputs['Strength'].default_value = 0.38
+
+def add_light(name, loc, energy, color, size, rot):
+    data = bpy.data.lights.new(name, 'AREA')
+    data.energy = energy
+    data.color = color
+    data.size = size
+    obj = bpy.data.objects.new(name, data)
+    bpy.context.collection.objects.link(obj)
+    obj.location = loc
+    obj.rotation_euler = rot
+    return obj
+
+add_light('Key', (1.8, -2.6, 2.7), 210, (1.0, 0.93, 0.82), 2.2, (math.radians(52), 0, math.radians(38)))
+add_light('Rim', (-1.9, 1.8, 2.4), 160, (0.70, 0.80, 1.0), 1.8, (math.radians(-58), 0, math.radians(-40)))
+add_light('Fill', (-2.0, -2.2, 1.3), 45, (0.95, 0.90, 0.95), 2.6, (math.radians(80), 0, math.radians(-42)))
+
+cam_data = bpy.data.cameras.new('Camera')
+cam_data.lens = 70
+cam = bpy.data.objects.new('Camera', cam_data)
+bpy.context.collection.objects.link(cam)
+scene.camera = cam
+target = Vector((0, 0, 1.02))
+if VIEW == 'front':
+    cam.location = (0, -4.4, 1.12)
+elif VIEW == 'side':
+    cam.location = (4.4, -0.4, 1.12)
+elif VIEW == 'bust':
+    cam.location = (1.05, -2.2, 1.55)
+    target = Vector((0, 0, 1.45))
+    cam_data.lens = 85
+else:
+    cam.location = (1.55, -3.9, 1.28)
+cam.rotation_euler = (target - cam.location).to_track_quat('-Z', 'Y').to_euler()
+
+scene.render.engine = 'CYCLES'
+scene.cycles.samples = 48
+scene.cycles.use_denoising = True
+scene.cycles.device = 'CPU'
+scene.render.resolution_x = 720
+scene.render.resolution_y = 900
+scene.view_settings.view_transform = 'Standard'
+scene.view_settings.look = 'None'
+scene.render.image_settings.file_format = 'PNG'
+scene.render.filepath = OUT
+bpy.ops.render.render(write_still=True)
+print('RENDERED', OUT)
