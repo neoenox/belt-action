@@ -34,8 +34,8 @@ def principled(name, color, roughness=0.55, metallic=0.0, spec=0.35):
     bsdf.inputs['Specular IOR Level'].default_value = spec
     return mat
 
-SKIN = principled('Skin', (0.58, 0.36, 0.26), 0.55)
-SKIN_SHADE = principled('SkinShade', (0.42, 0.24, 0.17), 0.58)
+SKIN = principled('Skin', (0.68, 0.47, 0.36), 0.50)
+SKIN_SHADE = principled('SkinShade', (0.40, 0.23, 0.17), 0.58)
 LIP = principled('Lip', (0.37, 0.21, 0.18), 0.55)
 JACKET = principled('Jacket', (0.020, 0.028, 0.070), 0.72)
 JACKET_LIGHT = principled('JacketLight', (0.058, 0.074, 0.150), 0.65)
@@ -57,7 +57,7 @@ CHAIN = principled('Chain', (0.90, 0.62, 0.16), 0.25, 1.0)
 SCAR = principled('Scar', (0.72, 0.36, 0.28), 0.6)
 JACKET_FOLD = principled('JacketFold', (0.034, 0.044, 0.098), 0.72)
 PANTS_FOLD = principled('PantsFold', (0.026, 0.032, 0.064), 0.75)
-STUBBLE = principled('Stubble', (0.47, 0.31, 0.23), 0.62)
+STUBBLE = principled('Stubble', (0.47, 0.34, 0.26), 0.60)
 SHIRT = principled('Shirt', (0.90, 0.87, 0.80), 0.65)
 
 def bump_noise(mat, scale=14.0, strength=0.25, detail=4.0, roughness=0.5):
@@ -206,10 +206,10 @@ add_loft('Jacket', [
     (0.870, 0.168, 0.120, 0.0),     # hem
     (0.960, 0.158, 0.114, 0.0),
     (1.050, 0.142, 0.106, -0.004),  # waist
-    (1.180, 0.176, 0.128, -0.006),  # chest
-    (1.300, 0.220, 0.142, -0.004),
-    (1.365, 0.246, 0.136, 0.0),     # shoulders
-    (1.405, 0.205, 0.118, 0.0),
+    (1.180, 0.172, 0.128, -0.006),  # chest
+    (1.300, 0.210, 0.140, -0.004),
+    (1.365, 0.232, 0.134, 0.0),     # shoulders
+    (1.405, 0.196, 0.116, 0.0),
     (1.440, 0.128, 0.096, 0.0),
     (1.465, 0.095, 0.088, 0.0),     # neck base
 ], mat=JACKET)
@@ -229,8 +229,8 @@ for ang in (0.0,):
 # loft, so the seams sit on the surface instead of hovering at the flanks.
 TORSO_RINGS = [
     (0.870, 0.168, 0.120), (0.960, 0.158, 0.114), (1.050, 0.142, 0.106),
-    (1.180, 0.176, 0.128), (1.300, 0.220, 0.142), (1.365, 0.246, 0.136),
-    (1.405, 0.205, 0.118), (1.440, 0.128, 0.096),
+    (1.180, 0.172, 0.128), (1.300, 0.210, 0.140), (1.365, 0.232, 0.134),
+    (1.405, 0.196, 0.116), (1.440, 0.128, 0.096),
 ]
 def torso_radii(z):
     if z <= TORSO_RINGS[0][0]:
@@ -277,12 +277,12 @@ add_box('PocketStitch', (0.074, -0.134, 1.238), (0.060, 0.006, 0.003), JACKET_DA
 
 # Stand collar + white rim + hook + badge
 add_loft('Collar', [
-    (1.448, 0.094, 0.086, 0.0),
-    (1.486, 0.082, 0.075, 0.0),
-    (1.515, 0.074, 0.068, 0.0),
+    (1.448, 0.098, 0.090, 0.0),
+    (1.486, 0.088, 0.080, 0.0),
+    (1.515, 0.080, 0.074, 0.0),
 ], mat=COLLAR, level=1, cap=False)
-add_torus('CollarRim', (0, 0, 1.513), 0.071, 0.0055, WHITE)
-add_torus('CollarHook', (0.028, -0.073, 1.474), 0.007, 0.0028, GOLD, rot=(math.pi / 2, 0, 0))
+add_torus('CollarRim', (0, 0, 1.513), 0.077, 0.0055, WHITE)
+add_torus('CollarHook', (0.028, -0.079, 1.474), 0.007, 0.0028, GOLD, rot=(math.pi / 2, 0, 0))
 add_torus('CollarBadgeRim', (0.031, -0.070, 1.491), 0.0065, 0.0018, GOLD, rot=(math.pi / 2, 0, 0))
 add_uv_sphere('CollarBadge', (0.031, -0.071, 1.491), (0.005, 0.0028, 0.005), GOLD, 12, 8, level=0)
 
@@ -318,57 +318,234 @@ add_uv_sphere('ChainClaspL', (-0.128, -0.139, 1.335), (0.008, 0.006, 0.008), GOL
 add_uv_sphere('ChainClaspR', (0.128, -0.139, 1.335), (0.008, 0.006, 0.008), GOLD, 12, 8, level=0)
 
 # ================================================================== NECK & HEAD
+# Thicker, shorter neck with sternocleidomastoid hints and a subtle Adam's apple
 add_loft('Neck', [
-    (1.455, 0.050, 0.048, 0.0),
-    (1.520, 0.045, 0.043, -0.003),
-    (1.585, 0.047, 0.045, 0.0),
+    (1.462, 0.068, 0.063, -0.002),
+    (1.500, 0.063, 0.059, -0.004),
+    (1.545, 0.060, 0.056, -0.004),
+    (1.590, 0.058, 0.054, -0.001),
+    (1.622, 0.054, 0.051, 0.004),
 ], mat=SKIN)
-add_uv_sphere('NeckAdams', (0, -0.038, 1.510), (0.008, 0.007, 0.013), SKIN, 14, 10)
+add_uv_sphere('NeckAdams', (0, -0.053, 1.532), (0.010, 0.009, 0.015), SKIN, 14, 10)
+for side in (-1, 1):
+    add_tube(f'NeckTendon{side}', [
+        (side * 0.054, 0.020, 1.610), (side * 0.044, -0.010, 1.560),
+        (side * 0.024, -0.046, 1.506), (side * 0.010, -0.054, 1.480),
+    ], 0.0060, SKIN)
+    # trapezius slope: blends the collar base into the shoulder cap (kills the shelf)
+    add_uv_sphere(f'Trap{side}', (side * 0.094, 0.008, 1.426), (0.094, 0.072, 0.021), JACKET, 28, 18,
+                  rot=(0, side * 0.18, 0))
 
-HEAD_Z = 1.665
-# Human-proportioned head (~0.16 wide, 0.20 deep, 0.23 tall)
-add_uv_sphere('Head', (0, 0.010, HEAD_Z + 0.010), (0.078, 0.096, 0.102), SKIN, 40, 28, level=1)
-add_uv_sphere('Jaw', (0, -0.012, HEAD_Z - 0.040), (0.064, 0.070, 0.068), SKIN, 32, 20, level=1)
-add_uv_sphere('Chin', (0, -0.056, HEAD_Z - 0.088), (0.032, 0.030, 0.028), SKIN, 24, 16, level=1)
-add_uv_sphere('Occiput', (0, 0.046, HEAD_Z + 0.012), (0.064, 0.062, 0.072), SKIN, 28, 18, level=1)
+HEAD_Z = 1.672
+# Sagittal profile of the skull: (z_rel, half width, front y, back y)
+HEAD_PROFILE = [
+    (-0.108, 0.012, -0.042, 0.030),
+    (-0.102, 0.024, -0.066, 0.036),
+    (-0.092, 0.038, -0.083, 0.042),
+    (-0.080, 0.050, -0.089, 0.052),
+    (-0.066, 0.058, -0.083, 0.062),
+    (-0.052, 0.063, -0.080, 0.074),
+    (-0.038, 0.066, -0.079, 0.086),
+    (-0.022, 0.071, -0.080, 0.095),
+    (-0.006, 0.073, -0.081, 0.101),
+    (0.010, 0.074, -0.083, 0.104),
+    (0.026, 0.075, -0.084, 0.105),
+    (0.042, 0.076, -0.083, 0.104),
+    (0.058, 0.074, -0.080, 0.101),
+    (0.074, 0.069, -0.073, 0.095),
+    (0.088, 0.060, -0.062, 0.086),
+    (0.098, 0.048, -0.047, 0.074),
+    (0.106, 0.033, -0.028, 0.056),
+    (0.111, 0.014, -0.006, 0.030),
+]
+
+def head_prof(zr):
+    P = HEAD_PROFILE
+    if zr <= P[0][0]:
+        return P[0][1:]
+    for a, b in zip(P, P[1:]):
+        if zr <= b[0]:
+            t = (zr - a[0]) / (b[0] - a[0])
+            return (a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t)
+    return P[-1][1:]
+
+# Analytic facial sculpt: (amplitude, x center, mirror?, z center, sigma x, sigma z)
+# negative = protrude forward (-Y), positive = recess / crease
+FEATURES = [
+    (-0.0050, 0.0, 0, 0.030, 0.052, 0.011),    # brow ridge
+    (-0.0035, 0.0, 0, 0.022, 0.015, 0.009),    # glabella
+    (0.0075, 0.033, 1, 0.008, 0.019, 0.012),   # eye sockets
+    (-0.0180, 0.0, 0, 0.010, 0.0080, 0.030),   # nose bridge
+    (-0.0310, 0.0, 0, -0.023, 0.0115, 0.012),  # nose tip
+    (-0.0200, 0.015, 1, -0.028, 0.0080, 0.0085),  # alae
+    (0.0060, 0.0085, 1, -0.038, 0.0045, 0.0035),  # nostril dent
+    (0.0025, 0.0, 0, -0.044, 0.0032, 0.007),   # philtrum
+    (-0.0120, 0.0, 0, -0.053, 0.023, 0.0048),  # upper lip
+    (-0.0145, 0.0, 0, -0.067, 0.020, 0.0055),  # lower lip
+    (0.0080, 0.0, 0, -0.060, 0.026, 0.0023),   # mouth line
+    (0.0040, 0.026, 1, -0.0605, 0.0055, 0.0050),  # mouth corners (scowl)
+    (0.0025, 0.023, 1, -0.044, 0.0045, 0.015),  # nasolabial fold
+    (-0.0048, 0.047, 1, 0.000, 0.018, 0.013),  # cheekbone
+    (0.0022, 0.043, 1, -0.040, 0.014, 0.017),  # cheek hollow
+    (-0.0110, 0.0, 0, -0.086, 0.020, 0.012),   # chin
+    (0.0035, 0.0, 0, -0.076, 0.014, 0.0038),   # chin crease
+    (0.0022, 0.011, 1, -0.020, 0.003, 0.008),  # frown lines
+    (0.0028, 0.062, 1, 0.024, 0.010, 0.020),   # temples
+]
+
+def feature_disp(x, zr):
+    d = 0.0
+    for amp, x0, mirrored, zc, sx, sz in FEATURES:
+        dx = (abs(x) - x0) if mirrored else (x - x0)
+        dz = zr - zc
+        d += amp * math.exp(-(dx / sx) ** 2 - (dz / sz) ** 2)
+    return d
+
+def head_front_y(x, zr):
+    rx, yf, yb = head_prof(zr)
+    yc = 0.004
+    ryf = max(0.001, yc - yf)
+    t = max(-0.985, min(0.985, x / rx))
+    sa = -math.sqrt(max(0.0, 1.0 - t * t))
+    front = min(1.0, -sa * 1.35)
+    return yc + ryf * sa + feature_disp(x, zr) * front
+
+def hairline_zr(y):
+    """Hairline height vs local Y: recessed forehead, above ears, down to the nape."""
+    pts = [(-0.090, 0.060), (-0.050, 0.058), (-0.020, 0.044),
+           (0.015, 0.026), (0.050, 0.016), (0.075, -0.020), (0.095, -0.045)]
+    if y <= pts[0][0]:
+        return pts[0][1]
+    for a, b in zip(pts, pts[1:]):
+        if y <= b[0]:
+            t = (y - a[0]) / (b[0] - a[0])
+            return a[1] + (b[1] - a[1]) * t
+    return pts[-1][1]
+
+def add_head_sculpt():
+    mesh = bpy.data.meshes.new('HeadSculpt')
+    bm = bmesh.new()
+    ZR0, ZR1 = -0.108, 0.111
+    ROWS, SEG = 84, 80
+    yc = 0.004
+    grid = []
+    for i in range(ROWS + 1):
+        zr = ZR0 + (ZR1 - ZR0) * i / ROWS
+        rx, yf, yb = head_prof(zr)
+        ryf = max(0.001, yc - yf)
+        ryb = max(0.001, yb - yc)
+        row = []
+        for j in range(SEG):
+            a = 2 * math.pi * j / SEG
+            ca, sa = math.cos(a), math.sin(a)
+            x = rx * ca
+            if sa >= 0:
+                y = yc + ryb * sa
+            else:
+                y = yc - ryf * (-sa)
+                front = min(1.0, -sa * 1.35)
+                y += feature_disp(x, zr) * front
+            row.append(bm.verts.new((x, y, zr)))
+        grid.append(row)
+    for i in range(ROWS):
+        for j in range(SEG):
+            bm.faces.new((grid[i][j], grid[i][(j + 1) % SEG],
+                          grid[i + 1][(j + 1) % SEG], grid[i + 1][j]))
+    top_c = bm.verts.new((0, 0.012, ZR1 + 0.0012))
+    bot_c = bm.verts.new((0, -0.004, ZR0 - 0.0008))
+    for j in range(SEG):
+        bm.faces.new((top_c, grid[ROWS][(j + 1) % SEG], grid[ROWS][j]))
+        bm.faces.new((bot_c, grid[0][j], grid[0][(j + 1) % SEG]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new('HeadSculpt', mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.location = (0, 0, HEAD_Z)
+    mesh.materials.append(SKIN)
+    mesh.materials.append(STUBBLE)
+    if not BOSS:
+        # buzz cut: assign the stubble material above the hairline on the same surface
+        for poly in mesh.polygons:
+            if poly.center.z > hairline_zr(poly.center.y):
+                poly.material_index = 1
+    return smooth(obj, 1)
+
+add_head_sculpt()
+
+# mouth line + nostrils placed exactly on the sculpted surface
+mouth_pts = []
+for k in range(13):
+    mx = -0.027 + 0.054 * k / 12
+    mzr = -0.0605 - 0.0012 * (abs(mx) / 0.027) ** 2   # corners turn down a touch
+    mouth_pts.append((mx, head_front_y(mx, mzr) - 0.0004, HEAD_Z + mzr))
+add_tube('MouthLine', mouth_pts, 0.0013, HAIR)
 for side in (-1, 1):
-    add_uv_sphere(f'JawAngle{side}', (side * 0.047, -0.008, HEAD_Z - 0.058), (0.017, 0.022, 0.024), SKIN, 20, 14, level=1)
-# ears with helix, concha and lobe
+    ny = head_front_y(side * 0.0095, -0.0368)
+    add_uv_sphere(f'Nostril{side}', (side * 0.0095, ny + 0.0012, HEAD_Z - 0.0368),
+                  (0.0042, 0.0040, 0.0022), SKIN_SHADE, 12, 8, rot=(-0.35, 0, 0))
+
+# ears: plate, helix rim, concha bowl, tragus, lobe, earring
 for side in (-1, 1):
-    add_uv_sphere(f'Ear{side}', (side * 0.079, 0.006, HEAD_Z + 0.000), (0.010, 0.024, 0.034), SKIN, 20, 14)
-    add_uv_sphere(f'EarInner{side}', (side * 0.080, -0.002, HEAD_Z), (0.005, 0.012, 0.017), SKIN_SHADE, 14, 10)
-    add_uv_sphere(f'EarLobe{side}', (side * 0.080, -0.004, HEAD_Z - 0.036), (0.008, 0.012, 0.011), SKIN, 14, 10)
-    add_torus(f'Earring{side}', (side * 0.081, -0.004, HEAD_Z - 0.047), 0.011, 0.0028, GOLD, rot=(0, math.pi / 2, 0))
-# brow ridge
-add_uv_sphere('BrowRidge', (0, -0.076, HEAD_Z + 0.040), (0.060, 0.016, 0.012), SKIN, 24, 12)
-# nose: bridge, tip, alae, nostrils
-add_uv_sphere('NoseBridge', (0, -0.079, HEAD_Z + 0.022), (0.0085, 0.012, 0.026), SKIN, 18, 12)
-add_uv_sphere('Nose', (0, -0.097, HEAD_Z - 0.002), (0.0125, 0.016, 0.013), SKIN, 18, 14)
+    add_uv_sphere(f'EarPlate{side}', (side * 0.076, 0.012, HEAD_Z + 0.000),
+                  (0.008, 0.022, 0.033), SKIN, 20, 14, rot=(0.05, 0, side * -0.22))
+    add_tube(f'EarHelix{side}', [
+        (side * 0.0815, -0.006, HEAD_Z + 0.026), (side * 0.0830, 0.008, HEAD_Z + 0.034),
+        (side * 0.0830, 0.022, HEAD_Z + 0.025), (side * 0.0830, 0.029, HEAD_Z + 0.006),
+        (side * 0.0830, 0.022, HEAD_Z - 0.016), (side * 0.0820, 0.006, HEAD_Z - 0.029),
+        (side * 0.0800, -0.003, HEAD_Z - 0.032),
+    ], 0.0032, SKIN)
+    add_uv_sphere(f'EarConcha{side}', (side * 0.0825, 0.005, HEAD_Z - 0.001),
+                  (0.0045, 0.010, 0.015), SKIN_SHADE, 16, 10, rot=(0.05, 0, side * -0.22))
+    add_uv_sphere(f'EarTragus{side}', (side * 0.083, -0.008, HEAD_Z - 0.001),
+                  (0.004, 0.0045, 0.006), SKIN, 12, 8)
+    add_uv_sphere(f'EarLobe{side}', (side * 0.079, 0.002, HEAD_Z - 0.031),
+                  (0.006, 0.010, 0.010), SKIN, 14, 10)
+    add_torus(f'Earring{side}', (side * 0.082, 0.001, HEAD_Z - 0.042),
+              0.010, 0.0026, GOLD, rot=(0, math.pi / 2, 0))
+
+# sleek wayfarer sunglasses: rounded plates (no white glitch bars, curved wrap)
+def add_rounded_plate(name, loc, w, h, thick, mat, rot=(0, 0, 0), radius=0.010, n=6):
+    r = min(radius, w * 0.5, h * 0.5)
+    pts = []
+    corners = [(w / 2 - r, h / 2 - r, 0.0), (-(w / 2 - r), h / 2 - r, math.pi / 2),
+               (-(w / 2 - r), -(h / 2 - r), math.pi), (w / 2 - r, -(h / 2 - r), 3 * math.pi / 2)]
+    for cx, cz, a0 in corners:
+        for k in range(n + 1):
+            a = a0 + (math.pi / 2) * k / n
+            pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    front = [bm.verts.new((x, -thick / 2, z)) for x, z in pts]
+    back = [bm.verts.new((x, thick / 2, z)) for x, z in pts]
+    m = len(pts)
+    bm.faces.new(front)
+    bm.faces.new(list(reversed(back)))
+    for i in range(m):
+        bm.faces.new((front[i], back[i], back[(i + 1) % m], front[(i + 1) % m]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    place(obj, loc, rot)
+    obj.data.materials.append(mat)
+    return smooth(obj, 1)
+
 for side in (-1, 1):
-    add_uv_sphere(f'NoseAla{side}', (side * 0.011, -0.092, HEAD_Z - 0.010), (0.0075, 0.010, 0.008), SKIN, 14, 10)
-    add_uv_sphere(f'Nostril{side}', (side * 0.009, -0.094, HEAD_Z - 0.016), (0.0038, 0.006, 0.003), SKIN_SHADE, 10, 8)
-# lips + mouth line (scowl, corners down)
-add_uv_sphere('UpperLip', (0, -0.081, HEAD_Z - 0.056), (0.019, 0.007, 0.0038), LIP, 20, 12)
-add_uv_sphere('LowerLip', (0, -0.079, HEAD_Z - 0.068), (0.017, 0.008, 0.0050), SKIN_SHADE, 20, 12)
-add_tube('Mouth', [(-0.027, -0.079, HEAD_Z - 0.060), (-0.010, -0.086, HEAD_Z - 0.061),
-                   (0.010, -0.086, HEAD_Z - 0.061), (0.027, -0.079, HEAD_Z - 0.060)], 0.0024, HAIR)
-# chin crease
-add_uv_sphere('ChinCrease', (0, -0.080, HEAD_Z - 0.085), (0.012, 0.006, 0.0035), SKIN_SHADE, 12, 8)
-# Sunglasses (wayfarer-ish: narrower, wrapped, thin frame + temples)
-for side in (-1, 1):
-    add_box(f'Lens{side}', (side * 0.032, -0.088, HEAD_Z + 0.026), (0.058, 0.014, 0.038), BLACK,
-            rot=(0, 0, side * -0.26), bevel=0.010)
-    add_box(f'LensShine{side}', (side * 0.040, -0.097, HEAD_Z + 0.034), (0.016, 0.003, 0.005), WHITE,
-            rot=(0, 0, 0.5), bevel=0.001)
-    add_box(f'LensFrame{side}', (side * 0.032, -0.087, HEAD_Z + 0.045), (0.060, 0.015, 0.006), BLACK,
-            rot=(0, 0, side * -0.26), bevel=0.002)
-    add_box(f'Temple{side}', (side * 0.066, -0.040, HEAD_Z + 0.024), (0.006, 0.090, 0.007), BLACK,
-            rot=(0, 0, side * -0.26), bevel=0.0015)
-add_box('Bridge', (0.0, -0.096, HEAD_Z + 0.032), (0.020, 0.007, 0.007), BLACK, bevel=0.002)
+    add_rounded_plate(f'LensRim{side}', (side * 0.035, -0.089, HEAD_Z + 0.009),
+                      0.062, 0.047, 0.004, BLACK, rot=(0.06, 0, side * -0.20), radius=0.013)
+    add_rounded_plate(f'Lens{side}', (side * 0.035, -0.0925, HEAD_Z + 0.009),
+                      0.056, 0.041, 0.006, BLACK, rot=(0.06, 0, side * -0.20), radius=0.012)
+    add_box(f'Temple{side}', (side * 0.069, -0.034, HEAD_Z + 0.013),
+            (0.004, 0.094, 0.008), BLACK, rot=(0, 0, side * -0.245), bevel=0.03)
+add_box('Bridge', (0.0, -0.096, HEAD_Z + 0.013), (0.018, 0.006, 0.006), BLACK, bevel=0.3)
+add_rounded_plate('LensBrow', (0.0, -0.090, HEAD_Z + 0.029), 0.112, 0.008, 0.007, BLACK,
+                  rot=(0.06, 0, 0), radius=0.004)
 
 if BOSS:
     # pompadour sculpted from swept-back lock tubes over a fitted cap
-    add_uv_sphere('HairCap', (0, 0.016, HEAD_Z + 0.020), (0.0805, 0.094, 0.098), HAIR_BOSS, 36, 24)
+    add_uv_sphere('HairCap', (0, 0.010, 1.690), (0.0795, 0.0955, 0.0965), HAIR_BOSS, 36, 24)
     for li, (x0, rad) in enumerate(((0.0, 0.031), (0.026, 0.027), (-0.026, 0.027),
                                     (0.050, 0.024), (-0.050, 0.024), (0.068, 0.020), (-0.068, 0.020))):
         pts = []
@@ -395,17 +572,17 @@ if BOSS:
             (side * 0.076, -0.038, HEAD_Z - 0.020),
         ], 0.0095, HAIR_BOSS)
 else:
-    # shaved head: stubble cap (slightly darker, sits just above the skin) + crown scar
-    add_uv_sphere('Stubble', (0, 0.014, HEAD_Z + 0.016), (0.0805, 0.0965, 0.1015), STUBBLE, 36, 24, level=1)
-    add_box('Scar', (0.028, -0.058, HEAD_Z + 0.084), (0.012, 0.040, 0.005), SCAR, rot=(0.55, 0.1, 0.22), bevel=0.0012)
+    # crown scar (sits on the new forehead surface, above the hairline)
+    add_box('Scar', (0.030, -0.0615, HEAD_Z + 0.079), (0.011, 0.036, 0.005), SCAR,
+            rot=(0.62, 0.1, 0.22), bevel=0.05)
     for k in range(3):
-        add_box(f'ScarStitch{k}', (0.026, -0.070 + k * 0.016, HEAD_Z + 0.072 + k * 0.009),
-                (0.022, 0.0035, 0.0035), WHITE, rot=(0.55, 0.1, 0.22))
+        add_box(f'ScarStitch{k}', (0.028, -0.0650 - k * 0.0022, HEAD_Z + 0.072 + k * 0.007),
+                (0.020, 0.0032, 0.0032), WHITE, rot=(0.62, 0.1, 0.22))
 
 # ================================================================== ARMS with elbow
 for side in (-1, 1):
     sx = side
-    shoulder = Vector((sx * 0.212, 0.0, 1.350))
+    shoulder = Vector((sx * 0.200, 0.0, 1.350))
     ry = math.radians(-sx * 17)
     rxa = math.radians(-7)
     Ru = Euler((rxa, ry, 0), 'XYZ').to_matrix()
@@ -477,25 +654,25 @@ for side in (-1, 1):
 for side in (-1, 1):
     lx = side * 0.100
     add_loft(f'Trouser{side}', [
-        (0.930, 0.090, 0.100, 0.0),
-        (0.800, 0.086, 0.096, 0.0),
-        (0.640, 0.077, 0.086, 0.004),
-        (0.540, 0.073, 0.081, 0.004),   # knee
-        (0.500, 0.077, 0.085, 0.008),   # knee fold
-        (0.430, 0.073, 0.081, 0.004),
-        (0.360, 0.070, 0.078, 0.0),
-        (0.200, 0.062, 0.070, 0.0),
-        (0.140, 0.056, 0.064, 0.0),
-        (0.108, 0.052, 0.060, 0.0),
+        (0.930, 0.083, 0.096, 0.0),
+        (0.800, 0.079, 0.092, 0.0),
+        (0.640, 0.072, 0.084, 0.004),
+        (0.540, 0.068, 0.079, 0.004),   # knee
+        (0.500, 0.072, 0.083, 0.008),   # knee fold
+        (0.430, 0.068, 0.079, 0.004),
+        (0.360, 0.065, 0.075, 0.0),
+        (0.200, 0.057, 0.067, 0.0),
+        (0.140, 0.052, 0.061, 0.0),
+        (0.108, 0.049, 0.058, 0.0),
     ], mat=PANTS, level=2).location = (lx, 0, 0)
-    for kz, r in ((0.512, 0.073), (0.470, 0.072)):
-        add_torus(f'KneeCrease{side}_{kz}', (lx, 0.006, kz), r, 0.0040, PANTS_DARK, rot=(math.radians(78), 0, 0))
-    add_torus(f'TrouserCuff{side}', (lx, 0, 0.122), 0.058, 0.008, PANTS, rot=(0, 0, 0))
+    for kz, r in ((0.512, 0.069), (0.470, 0.068)):
+        add_torus(f'KneeCrease{side}_{kz}', (lx, 0.006, kz), r, 0.0038, PANTS_DARK, rot=(math.radians(78), 0, 0))
+    add_torus(f'TrouserCuff{side}', (lx, 0, 0.122), 0.055, 0.007, PANTS, rot=(0, 0, 0))
     # shoe: body, toe cap, sole, heel block, laces, shine
-    add_uv_sphere(f'Shoe{side}', (lx, -0.055, 0.056), (0.050, 0.128, 0.050), SHOE, 28, 18)
-    add_uv_sphere(f'ToeCap{side}', (lx, -0.148, 0.040), (0.042, 0.046, 0.032), SHOE, 24, 16)
-    add_uv_sphere(f'Sole{side}', (lx, -0.055, 0.013), (0.052, 0.138, 0.013), SOLE, 28, 16)
-    add_box(f'Heel{side}', (lx, 0.050, 0.030), (0.064, 0.042, 0.042), SOLE, rot=(0.08, 0, 0), bevel=0.008)
+    add_uv_sphere(f'Shoe{side}', (lx, -0.058, 0.058), (0.054, 0.138, 0.053), SHOE, 28, 18)
+    add_uv_sphere(f'ToeCap{side}', (lx, -0.158, 0.042), (0.046, 0.050, 0.034), SHOE, 24, 16)
+    add_uv_sphere(f'Sole{side}', (lx, -0.058, 0.014), (0.056, 0.148, 0.014), SOLE, 28, 16)
+    add_box(f'Heel{side}', (lx, 0.048, 0.031), (0.068, 0.046, 0.044), SOLE, rot=(0.08, 0, 0), bevel=0.008)
     add_box(f'LacePatch{side}', (lx, -0.058, 0.094), (0.030, 0.062, 0.008), SOLE, rot=(0.45, 0, 0), bevel=0.002)
     for k in range(3):
         add_box(f'Lace{side}_{k}', (lx, -0.044 - k * 0.021, 0.106 + k * 0.013), (0.032, 0.006, 0.006),
@@ -504,8 +681,8 @@ for side in (-1, 1):
             add_uv_sphere(f'Eyelet{side}_{k}_{ex}', (lx + ex * 0.019, -0.036 - k * 0.021, 0.100 + k * 0.013),
                           (0.0042, 0.0042, 0.0022), SOLE, 10, 6, rot=(0.45, 0, 0))
     add_uv_sphere(f'ShoeShine{side}', (lx - 0.016, -0.116, 0.074), (0.018, 0.028, 0.007), JACKET_LIGHT, 14, 8, rot=(0.3, 0, 0))
-    add_torus(f'ShoeCollar{side}', (lx, -0.012, 0.100), 0.042, 0.009, SHOE, rot=(0.15, 0, 0))
-    add_torus(f'SoleLip{side}', (lx, -0.052, 0.020), 0.045, 0.006, SOLE, rot=(math.pi / 2, 0, 0), maj_seg=28, min_seg=8)
+    add_torus(f'ShoeCollar{side}', (lx, -0.012, 0.102), 0.046, 0.009, SHOE, rot=(0.15, 0, 0))
+    add_torus(f'SoleLip{side}', (lx, -0.056, 0.021), 0.049, 0.006, SOLE, rot=(math.pi / 2, 0, 0), maj_seg=28, min_seg=8)
 
 
 # ================================================================== FINE DETAILS
@@ -544,8 +721,8 @@ for side in (-1, 1):
 
 # Inner white shirt collar peeking out of the gakuran collar
 add_loft('ShirtCollar', [
-    (1.500, 0.058, 0.055, 0.0),
-    (1.528, 0.055, 0.052, 0.0),
+    (1.500, 0.066, 0.062, 0.0),
+    (1.528, 0.063, 0.059, 0.0),
 ], mat=SHIRT, level=1, cap=False)
 
 # Jacket front tension folds (subtle ridges from the armpits toward the placket)
@@ -569,7 +746,7 @@ for side in (-1, 1):
     # the upper sleeve is a child-like world matrix; place folds with the same frames
     import math as _m
     sx = side
-    shoulder = Vector((sx * 0.212, 0.0, 1.350))
+    shoulder = Vector((sx * 0.200, 0.0, 1.350))
     ry = _m.radians(-sx * 17)
     rxa = _m.radians(-7)
     Ru = Euler((rxa, ry, 0), 'XYZ').to_matrix()
@@ -602,11 +779,11 @@ for side in (-1, 1):
 for side in (-1, 1):
     lx = side * 0.100
     add_tube(f'KneeFoldA{side}', [
-        (lx - 0.070, 0.000, 0.560), (lx - 0.010, -0.086, 0.520), (lx + 0.062, -0.030, 0.485),
-    ], 0.0042, PANTS_FOLD)
+        (lx - 0.062, 0.000, 0.560), (lx - 0.010, -0.078, 0.520), (lx + 0.055, -0.028, 0.485),
+    ], 0.0038, PANTS_FOLD)
     add_tube(f'KneeFoldB{side}', [
-        (lx + 0.060, 0.040, 0.505), (lx + 0.010, 0.090, 0.480), (lx - 0.060, 0.050, 0.460),
-    ], 0.0040, PANTS_FOLD)
+        (lx + 0.054, 0.040, 0.505), (lx + 0.010, 0.084, 0.480), (lx - 0.054, 0.050, 0.460),
+    ], 0.0036, PANTS_FOLD)
     def leg_arc(z, rad, a_center, span, n=14):
         pts = []
         for i in range(n + 1):
@@ -614,20 +791,20 @@ for side in (-1, 1):
             pts.append(Vector((lx + rad * math.cos(th), 0.004 + rad * math.sin(th), z)))
         return pts
     # stacking folds at the ankle: short arcs at the back and inner side
-    for k, (zz, rr, a_c, span) in enumerate(((0.165, 0.066, 1.45, 0.85), (0.140, 0.062, 1.75, 0.75),
-                                               (0.122, 0.060, 1.20, 0.70), (0.155, 0.064, -0.35, 0.65))):
-        add_tube(f'AnkleFold{side}_{k}', leg_arc(zz, rr, a_c, span), 0.0030, PANTS_FOLD)
+    for k, (zz, rr, a_c, span) in enumerate(((0.165, 0.061, 1.45, 0.85), (0.140, 0.058, 1.75, 0.75),
+                                               (0.122, 0.056, 1.20, 0.70), (0.155, 0.060, -0.35, 0.65))):
+        add_tube(f'AnkleFold{side}_{k}', leg_arc(zz, rr, a_c, span), 0.0028, PANTS_FOLD)
     # knee-back crease + calf fold
-    add_tube(f'KneeBackFold{side}', leg_arc(0.470, 0.075, -1.55, 0.85), 0.0032, PANTS_FOLD)
-    add_tube(f'CalfFold{side}', leg_arc(0.320, 0.068, 1.40, 0.75), 0.0030, PANTS_FOLD)
+    add_tube(f'KneeBackFold{side}', leg_arc(0.470, 0.071, -1.55, 0.85), 0.0030, PANTS_FOLD)
+    add_tube(f'CalfFold{side}', leg_arc(0.320, 0.064, 1.40, 0.75), 0.0028, PANTS_FOLD)
     # seat fold at the back of the hip
     add_tube(f'SeatFold{side}', [
-        (lx - 0.050, 0.100, 0.870), (lx, 0.104, 0.845), (lx + 0.048, 0.098, 0.820),
-    ], 0.0032, PANTS_FOLD)
+        (lx - 0.046, 0.095, 0.870), (lx, 0.099, 0.845), (lx + 0.044, 0.093, 0.820),
+    ], 0.0030, PANTS_FOLD)
     # pressed centre crease down the front of the trouser leg
     add_tube(f'PressCrease{side}', [
-        (lx, -0.095, 0.900), (lx, -0.084, 0.640), (lx, -0.080, 0.530),
-        (lx, -0.074, 0.360), (lx, -0.066, 0.200), (lx, -0.058, 0.115),
+        (lx, -0.091, 0.900), (lx, -0.079, 0.640), (lx, -0.074, 0.530),
+        (lx, -0.069, 0.360), (lx, -0.061, 0.200), (lx, -0.055, 0.115),
     ], 0.0022, PANTS_FOLD)
     # fly seam down the front of the trousers
     add_tube(f'FlySeam{side}', [
@@ -772,9 +949,9 @@ if len(argv) > 3 and argv[3] == 'glb':
         t = max(0.0, min(1.0, (x - a) / (b - a)))
         return t * t * (3.0 - 2.0 * t)
 
-    ARM_S = {'R': Vector((-0.212, 0.0, 1.35)), 'L': Vector((0.212, 0.0, 1.35))}
-    ARM_E = {'R': Vector((-0.30, -0.035, 1.065)), 'L': Vector((0.30, -0.035, 1.065))}
-    ARM_W = {'R': Vector((-0.365, -0.125, 0.865)), 'L': Vector((0.365, -0.125, 0.865))}
+    ARM_S = {'R': Vector((-0.200, 0.0, 1.35)), 'L': Vector((0.200, 0.0, 1.35))}
+    ARM_E = {'R': Vector((-0.287, -0.0366, 1.065)), 'L': Vector((0.287, -0.0366, 1.065))}
+    ARM_W = {'R': Vector((-0.348, -0.145, 0.860)), 'L': Vector((0.348, -0.145, 0.860))}
     ARM_DIR = {k: (ARM_E[k] - ARM_S[k]).normalized() for k in ('R', 'L')}
     FORE_DIR = {k: (ARM_W[k] - ARM_E[k]).normalized() for k in ('R', 'L')}
 
@@ -974,6 +1151,60 @@ if len(argv) > 3 and argv[3] == 'glb':
         n3 = tex_noise(nt, 380.0, 2.0, 0.6, 0.0)
         pores = color_ramp(nt, n3.outputs['Fac'], 0.42, 0.60, (0.94, 0.93, 0.93), (1.03, 1.02, 1.02))
         m3 = mix_mul(nt, m2.outputs['Color'], pores.outputs['Color'])
+        # facial colour zones from object-space masks: lips, warm cheeks/nose/ears
+        tc0 = nt.nodes.new('ShaderNodeTexCoord')
+        sep0 = nt.nodes.new('ShaderNodeSeparateXYZ')
+        nt.links.new(tc0.outputs['Object'], sep0.inputs['Vector'])
+
+        def mr(sock, fmin, fmax, tmin=0.0, tmax=1.0):
+            m = nt.nodes.new('ShaderNodeMapRange')
+            m.clamp = True
+            m.inputs['From Min'].default_value = fmin
+            m.inputs['From Max'].default_value = fmax
+            m.inputs['To Min'].default_value = tmin
+            m.inputs['To Max'].default_value = tmax
+            nt.links.new(sock, m.inputs['Value'])
+            return m.outputs['Result']
+
+        def mop(op, a, b=None):
+            m = nt.nodes.new('ShaderNodeMath')
+            m.operation = op
+            if isinstance(a, (int, float)):
+                m.inputs[0].default_value = a
+            else:
+                nt.links.new(a, m.inputs[0])
+            if b is not None:
+                if isinstance(b, (int, float)):
+                    m.inputs[1].default_value = b
+                else:
+                    nt.links.new(b, m.inputs[1])
+            return m.outputs['Value']
+
+        ax = mop('ABSOLUTE', sep0.outputs['X'])
+        lip_x = mr(ax, 0.006, 0.028, 1.0, 0.0)
+        lip_z = mop('MULTIPLY', mr(sep0.outputs['Z'], 1.598, 1.604, 0.0, 1.0),
+                    mr(sep0.outputs['Z'], 1.630, 1.620, 0.0, 1.0))
+        lip_y = mr(sep0.outputs['Y'], -0.028, -0.058, 0.0, 1.0)
+        lip = mop('MULTIPLY', mop('MULTIPLY', lip_x, lip_z), lip_y)
+        lip_col = color_ramp(nt, lip, 0.08, 0.80, (1.0, 1.0, 1.0), (0.60, 0.34, 0.32))
+        m3b = m3
+
+        def zone_dist(p):
+            vm = nt.nodes.new('ShaderNodeVectorMath')
+            vm.operation = 'DISTANCE'
+            nt.links.new(tc0.outputs['Object'], vm.inputs[0])
+            vm.inputs[1].default_value = p
+            return vm.outputs['Value']
+
+        r_nose = mr(zone_dist((0.0, -0.096, 1.648)), 0.034, 0.008, 0.0, 1.0)
+        r_ch_l = mr(zone_dist((0.046, -0.062, 1.664)), 0.042, 0.012, 0.0, 1.0)
+        r_ch_r = mr(zone_dist((-0.046, -0.062, 1.664)), 0.042, 0.012, 0.0, 1.0)
+        r_ear_l = mr(zone_dist((0.082, 0.006, 1.674)), 0.036, 0.008, 0.0, 1.0)
+        r_ear_r = mr(zone_dist((-0.082, 0.006, 1.674)), 0.036, 0.008, 0.0, 1.0)
+        red_sum = mop('ADD', mop('ADD', r_nose, mop('ADD', r_ch_l, r_ch_r)), mop('ADD', r_ear_l, r_ear_r))
+        red = mop('MINIMUM', 1.0, red_sum)
+        red_col = color_ramp(nt, red, 0.05, 0.85, (1.0, 1.0, 1.0), (1.05, 0.87, 0.83))
+        m3c = mix_mul(nt, m3b.outputs['Color'], red_col.outputs['Color'])
         # 5-o'clock shadow on jaw + neck (object-space z band), speckled so it
         # disappears on the hands (z < 1.05) and forehead (z > 1.64)
         tc = nt.nodes.new('ShaderNodeTexCoord')
@@ -994,13 +1225,14 @@ if len(argv) > 3 and argv[3] == 'glb':
         nt.links.new(dot_r.outputs['Color'], mul.inputs[1])
         tint = nt.nodes.new('ShaderNodeMapRange')
         tint.inputs['To Min'].default_value = 1.0
-        tint.inputs['To Max'].default_value = 0.74
+        tint.inputs['To Max'].default_value = 0.78
         nt.links.new(mul.outputs['Value'], tint.inputs['Value'])
         comb = nt.nodes.new('ShaderNodeCombineXYZ')
         for k in range(3):
             nt.links.new(tint.outputs['Result'], comb.inputs[k])
-        m4 = mix_mul(nt, m3.outputs['Color'], comb.outputs['Vector'])
-        nt.links.new(m4.outputs['Color'], bsdf.inputs['Base Color'])
+        m4 = mix_mul(nt, m3c.outputs['Color'], comb.outputs['Vector'])
+        m5 = mix_mul(nt, m4.outputs['Color'], lip_col.outputs['Color'])
+        nt.links.new(m5.outputs['Color'], bsdf.inputs['Base Color'])
         bump_from(nt, n3.outputs['Fac'], 0.16, 0.008)
 
     def hair_net(mat, scale=70.0):
@@ -1198,8 +1430,8 @@ if len(argv) > 3 and argv[3] == 'glb':
         matname = mat_names_for_vertex = mats[vert_mat[i]].name if mats else ''
         warm = 0.0
         if matname in ('Skin', 'SkinShade', 'Lip'):
-            warm = max(skin_warmth(p), 0.35 if p.z < 1.05 else 0.0)
-        attr.data[i].color = (ao, ao * (1.0 - 0.10 * warm) * 0.992, ao * (1.0 - 0.13 * warm) * 0.98, 1.0)
+            warm = max(skin_warmth(p), 0.28 if p.z < 1.05 else 0.0)
+        attr.data[i].color = (ao, ao * (1.0 - 0.085 * warm) * 0.992, ao * (1.0 - 0.11 * warm) * 0.98, 1.0)
     idx_col = mesh.color_attributes.find('Col')
     mesh.color_attributes.active_color_index = idx_col
     try:
@@ -1214,12 +1446,12 @@ if len(argv) > 3 and argv[3] == 'glb':
         ('chest', 'spine', (0.0, 0.0, 1.07)),
         ('neck', 'chest', (0.0, 0.0, 1.47)),
         ('head', 'neck', (0.0, 0.0, 1.55)),
-        ('armR', 'chest', (-0.212, 0.0, 1.35)),
-        ('forearmR', 'armR', (-0.30, -0.035, 1.065)),
-        ('handR', 'forearmR', (-0.365, -0.125, 0.865)),
-        ('armL', 'chest', (0.212, 0.0, 1.35)),
-        ('forearmL', 'armL', (0.30, -0.035, 1.065)),
-        ('handL', 'forearmL', (0.365, -0.125, 0.865)),
+        ('armR', 'chest', (-0.200, 0.0, 1.35)),
+        ('forearmR', 'armR', (-0.287, -0.0366, 1.065)),
+        ('handR', 'forearmR', (-0.348, -0.145, 0.860)),
+        ('armL', 'chest', (0.200, 0.0, 1.35)),
+        ('forearmL', 'armL', (0.287, -0.0366, 1.065)),
+        ('handL', 'forearmL', (0.348, -0.145, 0.860)),
         ('legR', 'hips', (-0.10, 0.0, 0.93)),
         ('shinR', 'legR', (-0.10, -0.02, 0.50)),
         ('footR', 'shinR', (-0.10, 0.0, 0.11)),
