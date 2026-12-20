@@ -3,10 +3,17 @@ import * as THREE from 'three';
 /** Visual flavour of a hit, matching the game view's spark categories. */
 export type HitKind = 'light' | 'heavy' | 'enemy';
 
+interface Shard {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  spin: number;
+}
+
 interface Spark {
   group: THREE.Group;
-  starMat: THREE.MeshBasicMaterial;
-  ringMat: THREE.MeshBasicMaterial;
+  mats: THREE.MeshBasicMaterial[];
+  shards: Shard[];
   age: number;
   life: number;
   spin: number;
@@ -38,9 +45,8 @@ function starGeometry(points: number, outer: number, inner: number): THREE.Shape
 }
 
 /**
- * Lightweight hit sparks for the motion viewer. Same language as the game
- * (five-point star + ring, pop and fade) but billboarded because the viewer
- * camera orbits freely.
+ * Hit effects for the motion viewer: layered star burst + double shock ring +
+ * bright core + flying shards, billboarded because the viewer camera orbits.
  */
 export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
   const sparks: Spark[] = [];
@@ -48,13 +54,16 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
   scene.add(group);
   const starGeo = starGeometry(5, 1, 0.4);
   const ringGeo = new THREE.RingGeometry(0.34, 0.46, 28);
+  const shockGeo = new THREE.RingGeometry(0.5, 0.545, 32);
+  const coreGeo = new THREE.CircleGeometry(0.24, 20);
+  const shardGeo = new THREE.PlaneGeometry(0.05, 0.18);
+  shardGeo.translate(0, 0.09, 0);
   const spinQuat = new THREE.Quaternion();
   const spinAxis = new THREE.Vector3(0, 0, 1);
 
   function disposeSpark(spark: Spark): void {
     group.remove(spark.group);
-    spark.starMat.dispose();
-    spark.ringMat.dispose();
+    for (const mat of spark.mats) mat.dispose();
   }
 
   function reset(): void {
@@ -64,34 +73,64 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
 
   return {
     spawn(x, y, z, kind): void {
-      const starMat = new THREE.MeshBasicMaterial({
-        color: kind === 'enemy' ? 0xffb3a0 : kind === 'heavy' ? 0xffe08a : 0xfff4cf,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-      });
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: kind === 'enemy' ? 0xff6060 : kind === 'heavy' ? 0xff8a3d : 0xffb347,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-      });
+      const palette =
+        kind === 'enemy'
+          ? { star: 0xffc0b0, ring: 0xff5f5f, core: 0xffffff }
+          : kind === 'heavy'
+            ? { star: 0xfff0b0, ring: 0xff8b3d, core: 0xffffff }
+            : { star: 0xfff4cf, ring: 0xffc25e, core: 0xffffff };
+      const mats: THREE.MeshBasicMaterial[] = [];
+      const mk = (color: number, opacity = 1): THREE.MeshBasicMaterial => {
+        const mat = new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity,
+          depthTest: false,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        mat.userData.base = opacity;
+        mats.push(mat);
+        return mat;
+      };
       const node = new THREE.Group();
-      const star = new THREE.Mesh(starGeo, starMat);
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      node.add(ring, star);
+      const add = (geo: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial, rot = 0, order = 20): THREE.Mesh => {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.z = rot;
+        mesh.renderOrder = order;
+        node.add(mesh);
+        return mesh;
+      };
+      add(coreGeo, mk(palette.core, 0.9), 0, 19);
+      add(ringGeo, mk(palette.ring, 0.95), 0, 20);
+      add(shockGeo, mk(palette.star, 0.8), 0, 19);
+      add(starGeo, mk(palette.star), 0, 22);
+      add(starGeo, mk(palette.core, 0.85), Math.PI / 5, 21);
+      const big = kind === 'heavy';
+      const count = big ? 13 : kind === 'enemy' ? 9 : 7;
+      const shards: Shard[] = [];
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+        const speed = (big ? 2.7 : 1.9) * (0.55 + Math.random() * 0.75);
+        const mesh = add(shardGeo, mk(i % 3 === 0 ? palette.ring : palette.star, 0.95), angle - Math.PI / 2, 23);
+        mesh.scale.setScalar(0.7 + Math.random() * 0.8);
+        shards.push({
+          mesh,
+          vx: Math.cos(angle) * speed * 0.55,
+          vy: Math.sin(angle) * speed * 0.55,
+          spin: (Math.random() - 0.5) * 14,
+        });
+      }
       node.position.set(x, y, z);
-      star.renderOrder = 21;
-      ring.renderOrder = 20;
       group.add(node);
       sparks.push({
         group: node,
-        starMat,
-        ringMat,
+        mats,
+        shards,
         age: 0,
-        life: kind === 'heavy' ? 0.32 : 0.26,
-        spin: (Math.random() - 0.5) * 1.6,
-        scale: kind === 'heavy' ? 0.29 : kind === 'enemy' ? 0.19 : 0.22,
+        life: big ? 0.42 : kind === 'enemy' ? 0.34 : 0.32,
+        spin: (Math.random() - 0.5) * 1.8,
+        scale: big ? 0.42 : kind === 'enemy' ? 0.28 : 0.3,
       });
     },
     update(dt): void {
@@ -104,12 +143,19 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
           sparks.splice(i, 1);
           continue;
         }
-        const pop = 1 - (1 - Math.min(1, t * 2.2)) ** 3;
-        spark.group.scale.setScalar(spark.scale * (0.65 + 0.85 * pop));
+        const pop = 1 - (1 - Math.min(1, t * 2.4)) ** 3;
+        spark.group.scale.setScalar(spark.scale * (0.6 + 0.95 * pop));
         spinQuat.setFromAxisAngle(spinAxis, spark.spin + t * 0.9);
         spark.group.quaternion.copy(camera.quaternion).multiply(spinQuat);
-        spark.starMat.opacity = 1 - t * t;
-        spark.ringMat.opacity = (1 - t * t) * 0.9;
+        const fade = (1 - t) * (1 - t);
+        for (const mat of spark.mats) mat.opacity = (mat.userData.base as number) * fade;
+        for (const shard of spark.shards) {
+          shard.vy -= 3.2 * dt;
+          shard.mesh.position.x += shard.vx * dt;
+          shard.mesh.position.y += shard.vy * dt;
+          shard.mesh.rotation.z += shard.spin * dt;
+          shard.mesh.scale.setScalar(1 - t * 0.6);
+        }
       }
     },
     reset,
@@ -117,6 +163,9 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
       reset();
       starGeo.dispose();
       ringGeo.dispose();
+      shockGeo.dispose();
+      coreGeo.dispose();
+      shardGeo.dispose();
       scene.remove(group);
     },
   };

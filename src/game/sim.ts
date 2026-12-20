@@ -240,7 +240,7 @@ function resolvePlayerHits(state: GameState, attack: AttackDef): void {
       killed,
     });
     state.hitstop = Math.max(state.hitstop, attack.hitstop);
-    state.shake = Math.max(state.shake, attack.heavy ? 0.22 : 0.12);
+    state.shake = Math.max(state.shake, killed ? 0.42 : attack.heavy ? 0.3 : 0.14);
   }
 }
 
@@ -282,7 +282,10 @@ function applyEnemyHit(
   const dir = enemy.facing; // enemy faces the player, so this pushes the player away from it
   player.x += dir * knockback;
   player.facing = dir === 1 ? -1 : 1;
-  state.shake = Math.max(state.shake, move?.id === 'heavy' ? 0.26 : move?.id === 'kick' ? 0.2 : 0.16);
+  state.shake = Math.max(
+    state.shake,
+    move?.id === 'heavy' ? 0.34 : move?.id === 'kick' ? 0.24 : move?.id === 'combo' ? 0.28 : 0.2,
+  );
   state.events.push({
     type: 'enemy-hit',
     enemyId: enemy.id,
