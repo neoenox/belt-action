@@ -101,8 +101,9 @@ blender -b --factory-startup -P tools/blender/build_enemy.py -- boss public/mode
 ```
 
 - 表示ビュー: `three-quarter` / `front` / `side` / `bust`、`glb` を第4引数に付けると PNG の代わりに GLB を出力（Blender 4.5 LTS で確認）
-- GLB は部位ごとのパーツ（`part_head` / `part_chest` / `part_armR` など）に分けて出力し、`src/enemy/blenderEnemy.ts` が敵リグの関節回転に合わせて動かします
-- 比率や関節位置を変えたら `blenderEnemy.ts` の `PIVOTS` も合わせて調整してください
+- GLB は 13 パーツ（`part_head` / `part_chest` / `part_armR` など）＋17 ボーンのアーマチュア（`EnemyRig`: hips/spine/chest/neck/head/arm/forearm/hand/leg/shin/foot × 左右）で、関節まわりにスキンウェイトを塗って出力します
+- `src/enemy/blenderEnemy.ts` がそのボーンへ敵リグの関節回転を写して動かします（肩・肘・膝・股関節やコート裾が滑らかに曲がる）
+- 比率や関節位置を変えたら、Blender 側の `BONE_DEFS` / ウェイト境界と `blenderEnemy.ts` の `BONES` を両方合わせてください
 
 ## 調整するときの入口
 

@@ -676,8 +676,9 @@ if len(argv) > 3 and argv[3] == 'glb':
     side_prefixes = [
         ('Deltoid', 'arm'), ('UpperSleeve', 'arm'), ('SleeveFoldU', 'arm'),
         ('ForearmSleeve', 'forearm'), ('ElbowFold', 'forearm'), ('SleeveFoldF', 'forearm'),
-        ('Wrist', 'hand'), ('Palm', 'hand'), ('Finger', 'hand'), ('Knuckle', 'hand'), ('Thumb', 'hand'), ('CuffButton', 'hand'), ('CuffBand', 'hand'),
-        ('Trouser', 'leg'), ('KneeCrease', 'leg'), ('KneeFold', 'leg'), ('AnkleFold', 'leg'), ('FlySeam', 'hips'),
+        ('Wrist', 'hand'), ('Palm', 'hand'), ('Finger', 'hand'), ('Knuckle', 'hand'), ('Thumb', 'hand'),
+        ('CuffButton', 'hand'), ('CuffBand', 'hand'),
+        ('Trouser', 'leg'), ('KneeCrease', 'leg'), ('KneeFold', 'leg'), ('AnkleFold', 'leg'),
         ('Shoe', 'foot'), ('ToeCap', 'foot'), ('ToeStitch', 'foot'), ('Sole', 'foot'), ('Heel', 'foot'),
         ('Lace', 'foot'), ('Tongue', 'foot'),
     ]
@@ -697,7 +698,7 @@ if len(argv) > 3 and argv[3] == 'glb':
         if obj.type not in ('MESH', 'CURVE'):
             continue
         if obj.name.startswith('FlySeam'):
-            continue  # spans the crotch; follows no single pivot, dropped from the GLB
+            continue  # spans the crotch; weighted per side instead of a single rigid pivot
         ev = obj.evaluated_get(depsgraph)
         mesh = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=depsgraph)
         m = bpy.data.objects.new('part__' + obj.name, mesh)
@@ -705,7 +706,8 @@ if len(argv) > 3 and argv[3] == 'glb':
         m.matrix_world = obj.matrix_world.copy()
         groups.setdefault(joint_group(obj.name), []).append(m)
 
-    finals = []
+    # ---- join per body group (rest-pose meshes in model space) ----------------
+    part_objs = {}
     for gname, objs in groups.items():
         bpy.ops.object.select_all(action='DESELECT')
         for o in objs:
@@ -716,15 +718,127 @@ if len(argv) > 3 and argv[3] == 'glb':
         joined = bpy.context.view_layer.objects.active
         joined.name = 'part_' + gname
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        finals.append(joined)
+        part_objs[gname] = joined
+
+    # ---- armature: the sculpt's own joint centres (Blender Z-up coords) ------
+    # name, parent, position (x, y_frontneg, z)
+    BONE_DEFS = [
+        ('hips', None, (0.0, 0.0, 0.93)),
+        ('spine', 'hips', (0.0, 0.0, 1.00)),
+        ('chest', 'spine', (0.0, 0.0, 1.07)),
+        ('neck', 'chest', (0.0, 0.0, 1.47)),
+        ('head', 'neck', (0.0, 0.0, 1.55)),
+        ('armR', 'chest', (-0.212, 0.0, 1.35)),
+        ('forearmR', 'armR', (-0.30, -0.035, 1.065)),
+        ('handR', 'forearmR', (-0.365, -0.125, 0.865)),
+        ('armL', 'chest', (0.212, 0.0, 1.35)),
+        ('forearmL', 'armL', (0.30, -0.035, 1.065)),
+        ('handL', 'forearmL', (0.365, -0.125, 0.865)),
+        ('legR', 'hips', (-0.10, 0.0, 0.93)),
+        ('shinR', 'legR', (-0.10, -0.02, 0.50)),
+        ('footR', 'shinR', (-0.10, 0.0, 0.11)),
+        ('legL', 'hips', (0.10, 0.0, 0.93)),
+        ('shinL', 'legL', (0.10, -0.02, 0.50)),
+        ('footL', 'shinL', (0.10, 0.0, 0.11)),
+    ]
+    arm_data = bpy.data.armatures.new('EnemyRig')
+    arm_obj = bpy.data.objects.new('EnemyRig', arm_data)
+    bpy.context.collection.objects.link(arm_obj)
+    bpy.context.view_layer.objects.active = arm_obj
+    arm_obj.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    for name, parent, pos in BONE_DEFS:
+        bone = arm_data.edit_bones.new(name)
+        bone.head = Vector(pos)
+        bone.tail = Vector(pos) + Vector((0.0, 0.0, 0.08))
+        if parent is not None:
+            bone.parent = arm_data.edit_bones[parent]
+            bone.use_connect = False
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    # ---- skin weights: smooth blends across every joint of the sculpt --------
+    def sstep(a, b, x):
+        t = max(0.0, min(1.0, (x - a) / (b - a)))
+        return t * t * (3.0 - 2.0 * t)
+
+    ARM_S = {'R': Vector((-0.212, 0.0, 1.35)), 'L': Vector((0.212, 0.0, 1.35))}
+    ARM_E = {'R': Vector((-0.30, -0.035, 1.065)), 'L': Vector((0.30, -0.035, 1.065))}
+    ARM_W = {'R': Vector((-0.365, -0.125, 0.865)), 'L': Vector((0.365, -0.125, 0.865))}
+    ARM_DIR = {k: (ARM_E[k] - ARM_S[k]).normalized() for k in ('R', 'L')}
+    FORE_DIR = {k: (ARM_W[k] - ARM_E[k]).normalized() for k in ('R', 'L')}
+
+    def weights_for(group, co):
+        z = co.z
+        if group == 'head':
+            return {'head': 1.0}
+        if group == 'neck':
+            a = sstep(1.44, 1.51, z)
+            b = sstep(1.53, 1.60, z)
+            return {'chest': 1.0 - a, 'neck': a * (1.0 - b), 'head': a * b}
+        if group.startswith('arm'):
+            side = group[-1]
+            proj = (co - ARM_S[side]).dot(ARM_DIR[side])
+            w = sstep(-0.03, 0.075, proj)
+            return {group: w, 'chest': 1.0 - w}
+        if group.startswith('forearm'):
+            side = group[-1]
+            proj = (co - ARM_E[side]).dot(FORE_DIR[side])
+            w = sstep(-0.04, 0.06, proj)
+            return {group: w, 'arm' + side: 1.0 - w}
+        if group.startswith('hand'):
+            side = group[-1]
+            d = (co - ARM_W[side]).length
+            w = sstep(0.03, 0.075, d)
+            return {group: w, 'forearm' + side: 1.0 - w}
+        if group.startswith('leg'):
+            side = group[-1]
+            a_hip = sstep(0.88, 0.975, z)
+            a_leg = sstep(0.44, 0.57, z)
+            a_foot = 1.0 - sstep(0.12, 0.20, z)
+            rest = 1.0 - a_hip
+            low = rest * (1.0 - a_leg)
+            return {
+                'hips': a_hip,
+                group: rest * a_leg,
+                'shin' + side: low * (1.0 - a_foot),
+                'foot' + side: low * a_foot,
+            }
+        if group.startswith('foot'):
+            return {group: 1.0}
+        # 'chest' torso, collar, chain, buttons and the boss coat skirt
+        a_spine = sstep(0.90, 0.985, z)
+        a_chest = sstep(1.00, 1.09, z)
+        return {'hips': 1.0 - a_spine, 'spine': a_spine * (1.0 - a_chest), 'chest': a_spine * a_chest}
+
+    for group, obj in part_objs.items():
+        vgs = {}
+        for v in obj.data.vertices:
+            w = weights_for(group, v.co)
+            total = sum(w.values()) or 1.0
+            for bone, weight in w.items():
+                weight /= total
+                if weight < 0.002:
+                    continue
+                vg = vgs.get(bone)
+                if vg is None:
+                    vg = obj.vertex_groups.new(name=bone)
+                    vgs[bone] = vg
+                vg.add([v.index], weight, 'REPLACE')
+        mod = obj.modifiers.new('Armature', 'ARMATURE')
+        mod.object = arm_obj
+        obj.parent = arm_obj
+        obj.matrix_parent_inverse = Matrix.Identity(4)
 
     bpy.ops.object.select_all(action='DESELECT')
-    for o in finals:
+    arm_obj.select_set(True)
+    for o in part_objs.values():
         o.select_set(True)
-    bpy.context.view_layer.objects.active = finals[0]
-    bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True,
-                              export_apply=True, export_yup=True)
-    print('EXPORTED', OUT, 'parts:', [o.name for o in finals])
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.export_scene.gltf(
+        filepath=OUT, export_format='GLB', use_selection=True,
+        export_apply=False, export_yup=True, export_skins=True, export_animations=False,
+    )
+    print('EXPORTED', OUT, 'parts:', [o.name for o in part_objs.values()])
     raise SystemExit(0)
 
 # ================================================================== STUDIO
