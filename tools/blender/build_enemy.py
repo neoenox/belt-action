@@ -46,6 +46,7 @@ PANTS_DARK = principled('PantsDark', (0.009, 0.012, 0.028), 0.78)
 SHOE = principled('Shoe', (0.010, 0.009, 0.014), 0.30)
 SOLE = principled('Sole', (0.085, 0.080, 0.10), 0.6)
 GOLD = principled('Gold', (0.85, 0.55, 0.12), 0.28, 0.9)
+NAIL = principled('Nail', (0.55, 0.40, 0.34), 0.32)
 HAIR = principled('Hair', (0.012, 0.011, 0.020), 0.35)
 HAIR_SHINE = principled('HairShine', (0.10, 0.09, 0.14), 0.25)
 HAIR_BOSS = principled('HairBoss', (0.88, 0.62, 0.16), 0.30, 0.1)
@@ -264,6 +265,12 @@ for i in range(5):
     add_uv_sphere(f'Button{i}', (0.0, y, z), (0.012, 0.006, 0.012), GOLD, 16, 10, level=0)
     add_torus(f'ButtonRim{i}', (0.0, y - 0.001, z), 0.012, 0.0022, GOLD, rot=(math.pi / 2, 0, 0))
 
+# Buttonholes across the placket edge
+for i in range(5):
+    z = 1.315 - i * 0.062
+    y = -0.1405 - (0.0 if i < 2 else 0.004)
+    add_box(f'Buttonhole{i}', (-0.011, y, z), (0.016, 0.004, 0.0035), JACKET_DARK, bevel=0.0006)
+
 # Breast welt pocket with flap line + back collar seam
 add_box('Pocket', (0.074, -0.133, 1.225), (0.066, 0.008, 0.013), JACKET_LIGHT, rot=(0.05, 0.1, 0.30), bevel=0.002)
 add_box('PocketStitch', (0.074, -0.134, 1.238), (0.060, 0.006, 0.003), JACKET_DARK, rot=(0.05, 0.1, 0.30))
@@ -360,44 +367,33 @@ for side in (-1, 1):
 add_box('Bridge', (0.0, -0.096, HEAD_Z + 0.032), (0.020, 0.007, 0.007), BLACK, bevel=0.002)
 
 if BOSS:
-    add_uv_sphere('HairCap', (0, 0.022, HEAD_Z + 0.010), (0.103, 0.106, 0.112), HAIR_BOSS, 36, 24)
-    waves = [
-        (0.0, -0.080, HEAD_Z + 0.088, 0.060, 0.044, 0.056, 0.32),
-        (0.0, -0.052, HEAD_Z + 0.130, 0.076, 0.062, 0.072, -0.35),
-        (0.056, -0.042, HEAD_Z + 0.108, 0.048, 0.052, 0.054, -0.42, 0.38),
-        (-0.056, -0.042, HEAD_Z + 0.108, 0.048, 0.052, 0.054, -0.42, -0.38),
-        (0.0, -0.004, HEAD_Z + 0.152, 0.062, 0.054, 0.052, -0.72),
-        (0.0, 0.050, HEAD_Z + 0.128, 0.074, 0.068, 0.048, -0.95),
-        (0.046, 0.068, HEAD_Z + 0.076, 0.044, 0.054, 0.038, -1.15, 0.38),
-        (-0.046, 0.068, HEAD_Z + 0.076, 0.044, 0.054, 0.038, -1.15, -0.38),
-        (0.0, -0.072, HEAD_Z + 0.150, 0.030, 0.032, 0.036, 0.55),
-    ]
-    for i, w in enumerate(waves):
-        x, y, z, sx, sy, sz, rx = w[:7]
-        ry = w[7] if len(w) > 7 else 0.0
-        add_uv_sphere(f'Wave{i}', (x, y, z), (sx, sy, sz), HAIR_BOSS, 28, 18, rot=(rx, ry, 0))
-    # strand definition ridges on the quiff
-    for i in range(5):
-        x = -0.048 + i * 0.024
-        add_tube(f'Strand{i}', [
-            (x, -0.085, HEAD_Z + 0.070), (x, -0.070, HEAD_Z + 0.115),
-            (x, -0.030, HEAD_Z + 0.160), (x, 0.020, HEAD_Z + 0.150),
-            (x, 0.060, HEAD_Z + 0.110),
-        ], 0.0085, HAIR_BOSS_HI)
-    add_uv_sphere('Sheen', (0.020, -0.020, HEAD_Z + 0.175), (0.035, 0.030, 0.008), HAIR_BOSS_HI, 18, 10, rot=(-0.6, 0, 0.2))
+    # pompadour sculpted from swept-back lock tubes over a fitted cap
+    add_uv_sphere('HairCap', (0, 0.016, HEAD_Z + 0.020), (0.0805, 0.094, 0.098), HAIR_BOSS, 36, 24)
+    for li, (x0, rad) in enumerate(((0.0, 0.031), (0.026, 0.027), (-0.026, 0.027),
+                                    (0.050, 0.024), (-0.050, 0.024), (0.068, 0.020), (-0.068, 0.020))):
+        pts = []
+        steps = 10
+        for k in range(steps + 1):
+            t = k / steps
+            y = -0.074 + 0.166 * t + 0.012 * math.sin(math.pi * t)
+            z = HEAD_Z + 0.050 + 0.118 * math.pow(math.sin(math.pi * min(1.0, t * 0.92)), 0.75)
+            x = x0 * (1.0 + 0.35 * math.sin(math.pi * t))
+            pts.append((x, y, z))
+        add_tube(f'Lock{li}', pts, rad, HAIR_BOSS, resolution=24)
+    add_tube('QuiffRoll', [
+        (-0.058, -0.068, HEAD_Z + 0.070), (-0.030, -0.078, HEAD_Z + 0.084),
+        (0.000, -0.080, HEAD_Z + 0.088), (0.030, -0.078, HEAD_Z + 0.084),
+        (0.058, -0.068, HEAD_Z + 0.070),
+    ], 0.021, HAIR_BOSS)
+    add_tube('Sheen', [
+        (-0.030, -0.040, HEAD_Z + 0.150), (0.0, -0.028, HEAD_Z + 0.158),
+        (0.030, -0.040, HEAD_Z + 0.150),
+    ], 0.0055, HAIR_BOSS_HI)
     for side in (-1, 1):
-        add_box(f'Sideburn{side}', (side * 0.092, -0.030, HEAD_Z + 0.012), (0.010, 0.030, 0.060), HAIR_BOSS,
-                rot=(0.05, side * 0.14, 0), bevel=0.004)
-        add_uv_sphere(f'Fringe{side}', (side * 0.031, -0.090, HEAD_Z + 0.074), (0.030, 0.026, 0.034), HAIR_BOSS,
-                      rot=(0.40, 0.12 * side, side * 0.30))
-    # fit the (originally cartoon-scale) pompadour to the human head
-    _hair_prefix = ('Hair', 'Wave', 'Strand', 'Sheen', 'Sideburn', 'Fringe')
-    _pivot = Vector((0, 0.012, HEAD_Z))
-    for _o in list(bpy.data.objects):
-        if _o.name.startswith(_hair_prefix):
-            _d = _o.location - _pivot
-            _o.location = _pivot + Vector((_d.x * 0.79, _d.y * 0.88, _d.z * 0.80))
-            _o.scale = Vector((_o.scale.x * 0.79, _o.scale.y * 0.88, _o.scale.z * 0.80))
+        add_tube(f'Sideburn{side}', [
+            (side * 0.076, -0.024, HEAD_Z + 0.040), (side * 0.079, -0.030, HEAD_Z + 0.006),
+            (side * 0.076, -0.038, HEAD_Z - 0.020),
+        ], 0.0095, HAIR_BOSS)
 else:
     # shaved head: stubble cap (slightly darker, sits just above the skin) + crown scar
     add_uv_sphere('Stubble', (0, 0.014, HEAD_Z + 0.016), (0.0805, 0.0965, 0.1015), STUBBLE, 36, 24, level=1)
@@ -467,6 +463,11 @@ for side in (-1, 1):
                       rot=(hand_euler.x - 0.40, hand_euler.y, 0))
         add_uv_sphere(f'Finger{side}_{k}_c', hp(fx, -0.034, -0.104 - fl * 0.25), (0.0070, 0.0074, fl * 0.38), SKIN, 14, 10,
                       rot=(hand_euler.x - 0.80, hand_euler.y, 0))
+    for k in range(4):
+        fl = (0.034, 0.038, 0.040, 0.036)[k]
+        fx = -0.027 + k * 0.018
+        add_uv_sphere(f'Nail{side}_{k}', hp(fx, -0.028, -0.120 - fl * 0.22), (0.0055, 0.0030, 0.0085), NAIL, 12, 8,
+                      rot=(hand_euler.x - 0.70, hand_euler.y, 0))
     add_uv_sphere(f'Thumb{side}', hp(-sx * 0.038, -0.006, -0.040), (0.0115, 0.0135, 0.028), SKIN, 18, 12,
                   rot=(hand_euler.x + 0.25, hand_euler.y, sx * 0.6))
     add_uv_sphere(f'ThumbTip{side}', hp(-sx * 0.045, -0.020, -0.070), (0.0100, 0.0115, 0.021), SKIN, 16, 10,
@@ -499,6 +500,9 @@ for side in (-1, 1):
     for k in range(3):
         add_box(f'Lace{side}_{k}', (lx, -0.044 - k * 0.021, 0.106 + k * 0.013), (0.032, 0.006, 0.006),
                 JACKET_LIGHT, rot=(0.45, 0, 0))
+        for ex in (-1, 1):
+            add_uv_sphere(f'Eyelet{side}_{k}_{ex}', (lx + ex * 0.019, -0.036 - k * 0.021, 0.100 + k * 0.013),
+                          (0.0042, 0.0042, 0.0022), SOLE, 10, 6, rot=(0.45, 0, 0))
     add_uv_sphere(f'ShoeShine{side}', (lx - 0.016, -0.116, 0.074), (0.018, 0.028, 0.007), JACKET_LIGHT, 14, 8, rot=(0.3, 0, 0))
     add_torus(f'ShoeCollar{side}', (lx, -0.012, 0.100), 0.042, 0.009, SHOE, rot=(0.15, 0, 0))
     add_torus(f'SoleLip{side}', (lx, -0.052, 0.020), 0.045, 0.006, SOLE, rot=(math.pi / 2, 0, 0), maj_seg=28, min_seg=8)
@@ -529,6 +533,13 @@ for side in (-1, 1):
     add_tube(f'WaistFold{side}', [
         torso_surf(0.99, -80 * side, 0.985), torso_surf(0.94, -86 * side, 0.985),
         torso_surf(0.89, -82 * side, 0.985),
+    ], 0.0030, JACKET_FOLD)
+
+# Tailoring darts running from the chest down to the waist
+for side in (-1, 1):
+    add_tube(f'Dart{side}', [
+        torso_surf(1.285, -54 * side, 0.985), torso_surf(1.200, -58 * side, 0.985),
+        torso_surf(1.120, -64 * side, 0.985), torso_surf(1.050, -70 * side, 0.985),
     ], 0.0030, JACKET_FOLD)
 
 # Inner white shirt collar peeking out of the gakuran collar
@@ -613,6 +624,11 @@ for side in (-1, 1):
     add_tube(f'SeatFold{side}', [
         (lx - 0.050, 0.100, 0.870), (lx, 0.104, 0.845), (lx + 0.048, 0.098, 0.820),
     ], 0.0032, PANTS_FOLD)
+    # pressed centre crease down the front of the trouser leg
+    add_tube(f'PressCrease{side}', [
+        (lx, -0.095, 0.900), (lx, -0.084, 0.640), (lx, -0.080, 0.530),
+        (lx, -0.074, 0.360), (lx, -0.066, 0.200), (lx, -0.058, 0.115),
+    ], 0.0022, PANTS_FOLD)
     # fly seam down the front of the trousers
     add_tube(f'FlySeam{side}', [
         (lx * 0.28, -0.104, 0.900), (lx * 0.14, -0.102, 0.820), (0.0, -0.100, 0.800),
@@ -715,12 +731,12 @@ if len(argv) > 3 and argv[3] == 'glb':
     depsgraph = bpy.context.evaluated_depsgraph_get()
     head_pre = ('Head', 'Jaw', 'Occiput', 'Cheek', 'Ear', 'Nose', 'Nostril', 'NoseAla', 'UpperLip', 'LowerLip',
                 'Mouth', 'Chin', 'Brow', 'Lens', 'Temple', 'Bridge', 'Hair', 'Wave', 'Strand', 'Sheen',
-                'Sideburn', 'Fringe', 'Scar', 'Plaster', 'Stubble')
+                'Sideburn', 'Fringe', 'Lock', 'Quiff', 'Scar', 'Plaster', 'Stubble')
     side_prefixes = [
         ('Deltoid', 'arm'), ('UpperSleeve', 'arm'), ('SleeveFoldU', 'arm'),
         ('ForearmSleeve', 'forearm'), ('ElbowFold', 'forearm'), ('SleeveFoldF', 'forearm'),
         ('Wrist', 'hand'), ('Palm', 'hand'), ('Finger', 'hand'), ('Knuckle', 'hand'), ('Thumb', 'hand'),
-        ('CuffButton', 'hand'), ('CuffBand', 'hand'),
+        ('Nail', 'hand'), ('CuffButton', 'hand'), ('CuffBand', 'hand'),
         ('Trouser', 'leg'), ('KneeCrease', 'leg'), ('KneeFold', 'leg'), ('KneeBackFold', 'leg'),
         ('CalfFold', 'leg'), ('SeatFold', 'leg'), ('AnkleFold', 'leg'),
         ('Shoe', 'foot'), ('ToeCap', 'foot'), ('ToeStitch', 'foot'), ('Sole', 'foot'), ('Heel', 'foot'),
@@ -890,8 +906,8 @@ if len(argv) > 3 and argv[3] == 'glb':
     bvh = BVHTree.FromPolygons(verts_all, polys_all, all_triangles=True)
 
     hemi = []
-    for i in range(10):
-        u = (i + 0.5) / 10.0
+    for i in range(16):
+        u = (i + 0.5) / 16.0
         phi = i * 2.39996323
         rr = math.sqrt(u)
         hemi.append((rr * math.cos(phi), rr * math.sin(phi), math.sqrt(max(0.0, 1.0 - u))))
