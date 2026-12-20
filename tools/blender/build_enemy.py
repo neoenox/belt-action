@@ -34,7 +34,8 @@ def principled(name, color, roughness=0.55, metallic=0.0, spec=0.35):
     bsdf.inputs['Specular IOR Level'].default_value = spec
     return mat
 
-SKIN = principled('Skin', (0.68, 0.47, 0.36), 0.50)
+SKIN = principled('Skin', (0.75, 0.52, 0.37), 0.50)
+FACE = principled('Face', (0.75, 0.52, 0.37), 0.50)
 SKIN_SHADE = principled('SkinShade', (0.40, 0.23, 0.17), 0.58)
 LIP = principled('Lip', (0.37, 0.21, 0.18), 0.55)
 JACKET = principled('Jacket', (0.020, 0.028, 0.070), 0.72)
@@ -59,6 +60,7 @@ JACKET_FOLD = principled('JacketFold', (0.034, 0.044, 0.098), 0.72)
 PANTS_FOLD = principled('PantsFold', (0.026, 0.032, 0.064), 0.75)
 STUBBLE = principled('Stubble', (0.47, 0.34, 0.26), 0.60)
 SHIRT = principled('Shirt', (0.90, 0.87, 0.80), 0.65)
+BROW = principled('Brow', (0.060, 0.042, 0.030), 0.62)
 
 def bump_noise(mat, scale=14.0, strength=0.25, detail=4.0, roughness=0.5):
     nt = mat.node_tree
@@ -101,8 +103,29 @@ def place(obj, loc, rot=None):
         obj.rotation_euler = rot
     return obj
 
-def add_loft(name, rings, segments=32, mat=None, level=2, cap=True):
-    """rings: list of (z, rx, ry, cy) ellipse cross-sections."""
+def _catmull(p0, p1, p2, p3, t):
+    return 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t
+                  + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t * t * t)
+
+def _loft_samples(rings, rows_per_span):
+    n = len(rings)
+    out = []
+    for i in range(n - 1):
+        p1, p2 = rings[i], rings[i + 1]
+        p0 = rings[i - 1] if i > 0 else p1
+        p3 = rings[i + 2] if i + 2 < n else p2
+        for k in range(rows_per_span):
+            t = k / rows_per_span
+            out.append(tuple(_catmull(p0[c], p1[c], p2[c], p3[c], t) for c in range(4)))
+    out.append(tuple(rings[-1]))
+    return out
+
+def add_loft(name, rings, segments=32, mat=None, level=2, cap=True, fold=None, subdiv=4):
+    """rings: list of (z, rx, ry, cy) ellipse cross-sections.
+    fold(a, z, rx, ry, cy) -> radial offset in metres (cloth wrinkles)."""
+    if fold is not None:
+        rings = _loft_samples(rings, subdiv)
+        segments = max(segments, 48)
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
     loops = []
@@ -110,7 +133,8 @@ def add_loft(name, rings, segments=32, mat=None, level=2, cap=True):
         loop = []
         for j in range(segments):
             a = 2 * math.pi * j / segments
-            loop.append(bm.verts.new((rx * math.cos(a), cy + ry * math.sin(a), z)))
+            off = fold(a, z, rx, ry, cy) if fold is not None else 0.0
+            loop.append(bm.verts.new(((rx + off) * math.cos(a), cy + (ry + off) * math.sin(a), z)))
         loops.append(loop)
     for i in range(len(loops) - 1):
         a, b = loops[i], loops[i + 1]
@@ -201,6 +225,86 @@ def add_tube(name, points, radius, mat, resolution=16, cyclic=False):
     obj.data.materials.append(mat)
     return obj
 
+# ------------------------------------------------------------------ cloth wrinkle fields
+def _unwrap_fold(a, z, a0, z0, a1, z1, amp, width=0.026, period=0.058, r=0.165):
+    """Ridge+valley wrinkle along a segment in unrolled (angle*r, z) cloth space."""
+    deg = math.degrees(a)
+    u = (((deg - a0) + 180.0) % 360.0 - 180.0) * math.pi / 180.0 * r
+    u1 = (((a1 - a0) + 180.0) % 360.0 - 180.0) * math.pi / 180.0 * r
+    dx, dz = u1, z1 - z0
+    L2 = dx * dx + dz * dz
+    t = max(0.0, min(1.0, (u * dx + (z - z0) * dz) / L2))
+    cx, cz = dx * t, z0 + dz * t
+    dd = math.hypot(u - cx, z - cz)
+    env = math.sin(math.pi * t) ** 0.6
+    return amp * env * math.cos(2.0 * math.pi * dd / period) * math.exp(-(dd / width) ** 2)
+
+def jacket_fold(a, z, rx, ry, cy):
+    front = max(0.0, -math.sin(a))
+    back = max(0.0, math.sin(a))
+    off = 0.0
+    # waist blousing gathers (strongest at the front)
+    off += 0.0044 * math.exp(-((z - 1.010) / 0.058) ** 2) * (0.40 + 0.60 * front) \
+        * math.sin(2.0 * math.pi * (z - 0.965) / 0.044 + 2.2 * math.sin(2.0 * a + 0.5))
+    # lower-back gather
+    off += 0.0032 * math.exp(-((z - 0.990) / 0.050) ** 2) * back ** 1.5 \
+        * math.sin(2.0 * math.pi * (z - 0.952) / 0.050 + 1.5 * math.sin(a))
+    for sg in (-1, 1):
+        # armpit -> chest diagonal tension folds (front)
+        off += _unwrap_fold(a, z, -90 + sg * 42, 1.305, -90 + sg * 20, 1.135, 0.0038, 0.026, 0.064)
+        off += _unwrap_fold(a, z, -90 + sg * 36, 1.230, -90 + sg * 9, 1.065, 0.0030, 0.024, 0.056)
+        # shoulder blade -> lower back folds
+        off += _unwrap_fold(a, z, 90 - sg * 42, 1.295, 90 - sg * 17, 1.050, 0.0034, 0.026, 0.060)
+        off += _unwrap_fold(a, z, 90 - sg * 28, 1.195, 90 - sg * 7, 0.990, 0.0026, 0.024, 0.056)
+        # side seam under-arm drag
+        off += _unwrap_fold(a, z, sg * 1.0, 1.300, sg * 168.0, 1.060, 0.0024, 0.024, 0.058, 0.165) if False else 0.0
+    # keep the collar / shoulder yoke clean
+    fade = max(0.0, min(1.0, (1.425 - z) / 0.060))
+    return max(-0.0095, min(0.0095, off * fade * 1.28))
+
+def _sleeve_fold(kind):
+    r_arc = 0.052
+    def fn(a, z, rx, ry, cy):
+        front = 0.5 - 0.5 * math.sin(a)
+        if kind == 'upper':
+            env = math.exp(-((z + 0.232) / 0.070) ** 2)
+            off = 0.0040 * env * (0.28 + 0.72 * front) \
+                * math.sin(2.0 * math.pi * (z + 0.200) / 0.042 + 1.6 * math.sin(a))
+            off += _unwrap_fold(a, z, 25, -0.095, 75, -0.270, 0.0026, 0.022, 0.050, r_arc)
+            off += _unwrap_fold(a, z, 155, -0.110, 105, -0.275, 0.0022, 0.022, 0.050, r_arc)
+            return max(-0.0075, min(0.0075, off * 1.3))
+        env_el = math.exp(-(z / 0.045) ** 2)
+        off = 0.0034 * env_el * (0.32 + 0.68 * front) \
+            * math.sin(2.0 * math.pi * z / 0.032 + 1.8 * math.sin(a))
+        env_cf = math.exp(-((z + 0.195) / 0.042) ** 2)
+        off += 0.0026 * env_cf * math.sin(2.0 * math.pi * (z + 0.195) / 0.026 + 1.4 * math.sin(2.0 * a))
+        return max(-0.0075, min(0.0075, off * 1.3))
+    return fn
+
+def trouser_fold(a, z, rx, ry, cy):
+    front = 0.5 - 0.5 * math.sin(a)
+    back = 1.0 - front
+    off = 0.0
+    # knee compression rings (front biased)
+    off += 0.0038 * math.exp(-((z - 0.515) / 0.066) ** 2) * (0.28 + 0.72 * front) \
+        * math.sin(2.0 * math.pi * (z - 0.500) / 0.038 + 1.8 * math.sin(2.0 * a + 0.3))
+    # diagonal knee drag folds
+    off += _unwrap_fold(a, z, -55, 0.590, 35, 0.475, 0.0034, 0.024, 0.055, 0.072)
+    off += _unwrap_fold(a, z, 60, 0.565, -25, 0.498, 0.0028, 0.022, 0.048, 0.072)
+    # back-of-knee smile folds
+    for kz in (0.522, 0.480):
+        off += 0.0032 * back ** 1.5 \
+            * math.exp(-((z - kz - 0.012 * math.cos(a)) / 0.013) ** 2) * (0.75 + 0.25 * math.sin(2.0 * a))
+    # ankle stacking gathers
+    off += 0.0042 * math.exp(-((z - 0.150) / 0.045) ** 2) * (0.32 + 0.68 * back) \
+        * math.sin(2.0 * math.pi * (z - 0.145) / 0.030 + 1.5 * math.sin(a))
+    # pressed centre crease down the front
+    da = ((math.degrees(a) + 90.0 + 180.0) % 360.0) - 180.0
+    off += 0.0032 * math.exp(-(da / 9.0) ** 2) * (0.55 + 0.45 * math.exp(-((z - 0.52) / 0.30) ** 2))
+    # thigh drape
+    off += 0.0018 * math.sin(3.0 * a + 0.5) * math.exp(-((z - 0.720) / 0.10) ** 2) * front
+    return max(-0.0095, min(0.0095, off * 1.3))
+
 # ================================================================== TORSO
 add_loft('Jacket', [
     (0.870, 0.168, 0.120, 0.0),     # hem
@@ -212,7 +316,7 @@ add_loft('Jacket', [
     (1.405, 0.196, 0.116, 0.0),
     (1.440, 0.128, 0.096, 0.0),
     (1.465, 0.095, 0.088, 0.0),     # neck base
-], mat=JACKET)
+], mat=JACKET, fold=jacket_fold)
 
 # front placket + edge highlight + hem band + back/side seams
 add_box('Placket', (0.0, -0.132, 1.170), (0.034, 0.012, 0.560), JACKET_LIGHT, bevel=0.002)
@@ -462,13 +566,7 @@ def add_head_sculpt():
     obj = bpy.data.objects.new('HeadSculpt', mesh)
     bpy.context.collection.objects.link(obj)
     obj.location = (0, 0, HEAD_Z)
-    mesh.materials.append(SKIN)
-    mesh.materials.append(STUBBLE)
-    if not BOSS:
-        # buzz cut: assign the stubble material above the hairline on the same surface
-        for poly in mesh.polygons:
-            if poly.center.z > hairline_zr(poly.center.y):
-                poly.material_index = 1
+    mesh.materials.append(FACE)
     return smooth(obj, 1)
 
 add_head_sculpt()
@@ -476,10 +574,10 @@ add_head_sculpt()
 # mouth line + nostrils placed exactly on the sculpted surface
 mouth_pts = []
 for k in range(13):
-    mx = -0.027 + 0.054 * k / 12
-    mzr = -0.0605 - 0.0012 * (abs(mx) / 0.027) ** 2   # corners turn down a touch
-    mouth_pts.append((mx, head_front_y(mx, mzr) - 0.0004, HEAD_Z + mzr))
-add_tube('MouthLine', mouth_pts, 0.0013, HAIR)
+    mx = -0.0195 + 0.039 * k / 12
+    mzr = -0.0605 - 0.0008 * (abs(mx) / 0.0195) ** 2   # corners turn down a touch
+    mouth_pts.append((mx, head_front_y(mx, mzr) - 0.0003, HEAD_Z + mzr))
+add_tube('MouthLine', mouth_pts, 0.0011, BROW)
 for side in (-1, 1):
     ny = head_front_y(side * 0.0095, -0.0368)
     add_uv_sphere(f'Nostril{side}', (side * 0.0095, ny + 0.0012, HEAD_Z - 0.0368),
@@ -543,34 +641,67 @@ add_box('Bridge', (0.0, -0.096, HEAD_Z + 0.013), (0.018, 0.006, 0.006), BLACK, b
 add_rounded_plate('LensBrow', (0.0, -0.090, HEAD_Z + 0.029), 0.112, 0.008, 0.007, BLACK,
                   rot=(0.06, 0, 0), radius=0.004)
 
+# eyebrows: low straight scowl lines peeking just above the frames
+for side in (-1, 1):
+    brow_pts = []
+    for k in range(7):
+        t = k / 6.0
+        bx = side * (0.010 + 0.039 * t)
+        bz = HEAD_Z + 0.0400 + 0.0025 * math.sin(math.pi * t) - 0.0025 * t
+        brow_pts.append((bx, head_front_y(bx, bz - HEAD_Z) - 0.0006, bz))
+    add_tube(f'Brow{side}', brow_pts, 0.0024, BROW, resolution=10)
+    add_tube(f'BrowInner{side}', brow_pts[:4], 0.0012, BROW, resolution=8)
+
 if BOSS:
-    # pompadour sculpted from swept-back lock tubes over a fitted cap
+    # pompadour: fitted cap + base volumes + layered swept-back strands
     add_uv_sphere('HairCap', (0, 0.010, 1.690), (0.0795, 0.0955, 0.0965), HAIR_BOSS, 36, 24)
-    for li, (x0, rad) in enumerate(((0.0, 0.031), (0.026, 0.027), (-0.026, 0.027),
-                                    (0.050, 0.024), (-0.050, 0.024), (0.068, 0.020), (-0.068, 0.020))):
+    add_uv_sphere('HairBase', (0, 0.008, HEAD_Z + 0.082), (0.068, 0.090, 0.052), HAIR_BOSS, 28, 18,
+                  rot=(math.radians(-22), 0, 0), level=1)
+    add_uv_sphere('HairQuiffBase', (0, -0.058, HEAD_Z + 0.062), (0.056, 0.044, 0.040), HAIR_BOSS, 28, 18,
+                  rot=(math.radians(18), 0, 0), level=1)
+
+    def flow_pts(x0, lift=1.0, wave=0.0, y_tail=0.185, steps=9, zshift=0.0):
         pts = []
-        steps = 10
         for k in range(steps + 1):
             t = k / steps
-            y = -0.074 + 0.166 * t + 0.012 * math.sin(math.pi * t)
-            z = HEAD_Z + 0.050 + 0.118 * math.pow(math.sin(math.pi * min(1.0, t * 0.92)), 0.75)
-            x = x0 * (1.0 + 0.35 * math.sin(math.pi * t))
+            y = -0.080 + y_tail * t
+            env = math.pow(max(0.0, math.sin(math.pi * min(1.0, t * 0.96))), 0.72)
+            z = HEAD_Z + 0.048 + (0.122 * lift + zshift) * env - 0.010 * t
+            x = x0 * (1.0 + 0.32 * env) + 0.007 * wave * math.sin(5.2 * t + x0 * 55.0)
             pts.append((x, y, z))
-        add_tube(f'Lock{li}', pts, rad, HAIR_BOSS, resolution=24)
-    add_tube('QuiffRoll', [
-        (-0.058, -0.068, HEAD_Z + 0.070), (-0.030, -0.078, HEAD_Z + 0.084),
-        (0.000, -0.080, HEAD_Z + 0.088), (0.030, -0.078, HEAD_Z + 0.084),
-        (0.058, -0.068, HEAD_Z + 0.070),
-    ], 0.021, HAIR_BOSS)
-    add_tube('Sheen', [
-        (-0.030, -0.040, HEAD_Z + 0.150), (0.0, -0.028, HEAD_Z + 0.158),
-        (0.030, -0.040, HEAD_Z + 0.150),
-    ], 0.0055, HAIR_BOSS_HI)
+        return pts
+
+    prim_x = (-0.066, -0.050, -0.034, -0.017, 0.0, 0.017, 0.034, 0.050, 0.066)
+    for i, x0 in enumerate(prim_x):
+        rad = 0.0125 - 0.0035 * abs(x0) / 0.066
+        lift = 1.0 - 0.12 * (abs(x0) / 0.066) ** 2
+        add_tube(f'LockP{i}', flow_pts(x0, lift, 0.5 + 0.3 * (i % 3)), rad, HAIR_BOSS, resolution=9)
+    sec = (-0.058, -0.042, -0.025, -0.008, 0.008, 0.025, 0.042, 0.058)
+    for i, x0 in enumerate(sec):
+        rad = 0.0062 - 0.0012 * abs(x0) / 0.058
+        lift = 1.03 - 0.10 * (abs(x0) / 0.058) ** 2
+        mat = HAIR_BOSS_HI if i in (1, 4, 6) else HAIR_BOSS
+        add_tube(f'LockS{i}', flow_pts(x0 + 0.004, lift, 1.0), rad, mat, resolution=8)
+    for r_i, (yy, zz, rr) in enumerate(((-0.083, 0.050, 0.017), (-0.078, 0.068, 0.019), (-0.068, 0.086, 0.016))):
+        pts = []
+        for k in range(9):
+            t = k / 8.0
+            xx = -0.060 + 0.120 * t
+            arch = math.sin(math.pi * t)
+            pts.append((xx, yy - 0.014 * arch, HEAD_Z + zz + 0.012 * arch))
+        add_tube(f'QuiffRoll{r_i}', pts, rr, HAIR_BOSS, resolution=12)
     for side in (-1, 1):
+        for k, (dy, dz, rad) in enumerate(((-0.018, 0.034, 0.0075), (0.004, 0.030, 0.0082),
+                                            (0.026, 0.026, 0.0078), (0.048, 0.020, 0.0068))):
+            add_tube(f'TempleLock{side}_{k}', [
+                (side * 0.0755, dy - 0.014, HEAD_Z + dz + 0.010),
+                (side * 0.0810, dy, HEAD_Z + dz + 0.004),
+                (side * 0.0780, dy + 0.022, HEAD_Z + dz - 0.008),
+            ], rad, HAIR_BOSS if k % 2 == 0 else HAIR_BOSS_HI, resolution=8)
         add_tube(f'Sideburn{side}', [
-            (side * 0.076, -0.024, HEAD_Z + 0.040), (side * 0.079, -0.030, HEAD_Z + 0.006),
+            (side * 0.076, -0.024, HEAD_Z + 0.038), (side * 0.079, -0.030, HEAD_Z + 0.006),
             (side * 0.076, -0.038, HEAD_Z - 0.020),
-        ], 0.0095, HAIR_BOSS)
+        ], 0.0085, HAIR_BOSS, resolution=10)
 else:
     # crown scar (sits on the new forehead surface, above the hairline)
     add_box('Scar', (0.030, -0.0615, HEAD_Z + 0.079), (0.011, 0.036, 0.005), SCAR,
@@ -598,15 +729,13 @@ for side in (-1, 1):
         (-0.250, 0.052, 0.055, 0.0),
         (-0.295, 0.050, 0.052, 0.0),
         (-0.315, 0.044, 0.046, 0.0),
-    ], mat=JACKET, level=2)
+    ], mat=JACKET, level=2, fold=_sleeve_fold('upper'))
     upper = bpy.data.objects[f'UpperSleeve{side}']
     upper.matrix_world = Matrix.Translation(shoulder) @ Ru.to_4x4()
 
     elbow = shoulder + Ru @ Vector((0, 0, -0.300))
     bend = math.radians(-24)
     Rf = Ru @ Euler((bend, 0, 0), 'XYZ').to_matrix()
-    fold = add_torus(f'ElbowFold{side}', (0, 0, 0), 0.051, 0.005, JACKET_DARK, rot=(math.pi / 2, 0, 0), maj_seg=24, min_seg=8)
-    fold.matrix_world = Matrix.Translation(elbow) @ Rf.to_4x4() @ Matrix.Translation((0, 0, 0.010))
     add_loft(f'ForearmSleeve{side}', [
         (0.028, 0.040, 0.042, 0.0),
         (0.000, 0.052, 0.054, 0.0),
@@ -616,7 +745,7 @@ for side in (-1, 1):
         (-0.225, 0.046, 0.048, 0.0),
         (-0.238, 0.050, 0.052, 0.0),   # cuff
         (-0.255, 0.043, 0.045, 0.0),
-    ], mat=JACKET, level=2)
+    ], mat=JACKET, level=2, fold=_sleeve_fold('fore'))
     forearm = bpy.data.objects[f'ForearmSleeve{side}']
     forearm.matrix_world = Matrix.Translation(elbow) @ Rf.to_4x4()
 
@@ -664,9 +793,8 @@ for side in (-1, 1):
         (0.200, 0.057, 0.067, 0.0),
         (0.140, 0.052, 0.061, 0.0),
         (0.108, 0.049, 0.058, 0.0),
-    ], mat=PANTS, level=2).location = (lx, 0, 0)
-    for kz, r in ((0.512, 0.069), (0.470, 0.068)):
-        add_torus(f'KneeCrease{side}_{kz}', (lx, 0.006, kz), r, 0.0038, PANTS_DARK, rot=(math.radians(78), 0, 0))
+    ], mat=PANTS, level=2, fold=trouser_fold)
+    bpy.data.objects[f'Trouser{side}'].location = (lx, 0, 0)
     add_torus(f'TrouserCuff{side}', (lx, 0, 0.122), 0.055, 0.007, PANTS, rot=(0, 0, 0))
     # shoe: body, toe cap, sole, heel block, laces, shine
     add_uv_sphere(f'Shoe{side}', (lx, -0.058, 0.058), (0.054, 0.138, 0.053), SHOE, 28, 18)
@@ -686,54 +814,13 @@ for side in (-1, 1):
 
 
 # ================================================================== FINE DETAILS
-# Drape folds across the chest, back and waist (subtle, on the surface)
-for side in (-1, 1):
-    # chest folds running from the armpit towards the placket
-    add_tube(f'ChestDrape{side}_a', [
-        torso_surf(1.27, -50 * side, 0.985), torso_surf(1.19, -63 * side, 0.985),
-        torso_surf(1.12, -74 * side, 0.985),
-    ], 0.0036, JACKET_FOLD)
-    add_tube(f'ChestDrape{side}_b', [
-        torso_surf(1.16, -40 * side, 0.985), torso_surf(1.08, -58 * side, 0.985),
-        torso_surf(1.02, -72 * side, 0.985),
-    ], 0.0032, JACKET_FOLD)
-    # back folds from the shoulder blade toward the spine
-    add_tube(f'BackDrape{side}_a', [
-        torso_surf(1.30, 104 * side, 0.985), torso_surf(1.22, 116 * side, 0.985),
-        torso_surf(1.14, 124 * side, 0.985),
-    ], 0.0036, JACKET_FOLD)
-    add_tube(f'BackDrape{side}_b', [
-        torso_surf(1.10, 96 * side, 0.985), torso_surf(1.03, 108 * side, 0.985),
-        torso_surf(0.96, 112 * side, 0.985),
-    ], 0.0032, JACKET_FOLD)
-    # waist gathers beside the placket
-    add_tube(f'WaistFold{side}', [
-        torso_surf(0.99, -80 * side, 0.985), torso_surf(0.94, -86 * side, 0.985),
-        torso_surf(0.89, -82 * side, 0.985),
-    ], 0.0030, JACKET_FOLD)
-
-# Tailoring darts running from the chest down to the waist
-for side in (-1, 1):
-    add_tube(f'Dart{side}', [
-        torso_surf(1.285, -54 * side, 0.985), torso_surf(1.200, -58 * side, 0.985),
-        torso_surf(1.120, -64 * side, 0.985), torso_surf(1.050, -70 * side, 0.985),
-    ], 0.0030, JACKET_FOLD)
-
 # Inner white shirt collar peeking out of the gakuran collar
 add_loft('ShirtCollar', [
     (1.500, 0.066, 0.062, 0.0),
     (1.528, 0.063, 0.059, 0.0),
 ], mat=SHIRT, level=1, cap=False)
 
-# Jacket front tension folds (subtle ridges from the armpits toward the placket)
 for side in (-1, 1):
-    add_tube(f'FrontFoldA{side}', [
-        (side * 0.150, 0.000, 1.275), (side * 0.110, -0.105, 1.210), (side * 0.055, -0.122, 1.165),
-    ], 0.0040, JACKET_FOLD)
-    # raglan / shoulder seam running from the collar to the shoulder cap
-    add_tube(f'YokeSeam{side}', [
-        (side * 0.070, -0.062, 1.445), (side * 0.150, -0.050, 1.410), (side * 0.226, -0.020, 1.368),
-    ], 0.0038, JACKET_FOLD)
     # hem side vent slit
     add_box(f'HemVent{side}', (side * 0.150, -0.070, 0.900), (0.012, 0.010, 0.080), JACKET_FOLD,
             rot=(0, 0, side * 0.25))
@@ -741,9 +828,8 @@ for side in (-1, 1):
 add_uv_sphere('PocketButton', (0.100, -0.130, 1.262), (0.007, 0.005, 0.007), GOLD, 12, 8, level=0)
 add_box('PocketFlap', (0.074, -0.131, 1.252), (0.070, 0.008, 0.012), JACKET_LIGHT, rot=(0.05, 0.1, 0.30), bevel=0.002)
 
-# Sleeve folds + cuff buttons (stored per side while building arms)
+# Cuff buttons (same frames as the arm build)
 for side in (-1, 1):
-    # the upper sleeve is a child-like world matrix; place folds with the same frames
     import math as _m
     sx = side
     shoulder = Vector((sx * 0.200, 0.0, 1.350))
@@ -754,62 +840,9 @@ for side in (-1, 1):
     bendm = _m.radians(-24)
     Rf = Ru @ Euler((bendm, 0, 0), 'XYZ').to_matrix()
     wrist = elbow + Rf @ Vector((0, 0, -0.245))
-    # short arc wrinkles on the inner side of the elbow (no full rings)
-    inner_a = 0.0 if sx == -1 else math.pi
-
-    def arc_points(frame_t, frame_r, z, rad, a_center, span, n=12):
-        pts = []
-        for i in range(n + 1):
-            th = a_center - span + 2 * span * i / n
-            local = Vector((rad * math.cos(th), rad * math.sin(th), z))
-            pts.append(frame_t + frame_r @ local)
-        return pts
-
-    for k, (zz, rr, span) in enumerate(((-0.235, 0.056, 1.15), (-0.272, 0.054, 0.95))):
-        add_tube(f'SleeveFoldU{side}_{k}', arc_points(shoulder, Ru, zz, rr, inner_a, span), 0.0032, JACKET_FOLD)
-        add_tube(f'SleeveFoldUback{side}_{k}', arc_points(shoulder, Ru, zz + 0.012, rr, inner_a + 2.2, span * 0.8), 0.0030, JACKET_FOLD)
-    for k, (zz, rr, span) in enumerate(((-0.150, 0.051, 1.0), (-0.185, 0.047, 0.85), (-0.212, 0.046, 0.7))):
-        add_tube(f'SleeveFoldF{side}_{k}', arc_points(elbow, Rf, zz, rr, inner_a, span), 0.0030, JACKET_FOLD)
-    # two gold cuff buttons on the outer wrist
     for k in range(2):
         bp = wrist + Rf @ Vector((sx * 0.048, -0.020, 0.020 + k * 0.030))
         add_uv_sphere(f'CuffButton{side}_{k}', bp, (0.0065, 0.005, 0.0065), GOLD, 12, 8, rot=Rf.to_euler(), level=0)
-
-# Trouser fold lines (diagonal tension at the knee, stacking at the ankle)
-for side in (-1, 1):
-    lx = side * 0.100
-    add_tube(f'KneeFoldA{side}', [
-        (lx - 0.062, 0.000, 0.560), (lx - 0.010, -0.078, 0.520), (lx + 0.055, -0.028, 0.485),
-    ], 0.0038, PANTS_FOLD)
-    add_tube(f'KneeFoldB{side}', [
-        (lx + 0.054, 0.040, 0.505), (lx + 0.010, 0.084, 0.480), (lx - 0.054, 0.050, 0.460),
-    ], 0.0036, PANTS_FOLD)
-    def leg_arc(z, rad, a_center, span, n=14):
-        pts = []
-        for i in range(n + 1):
-            th = a_center - span + 2 * span * i / n
-            pts.append(Vector((lx + rad * math.cos(th), 0.004 + rad * math.sin(th), z)))
-        return pts
-    # stacking folds at the ankle: short arcs at the back and inner side
-    for k, (zz, rr, a_c, span) in enumerate(((0.165, 0.061, 1.45, 0.85), (0.140, 0.058, 1.75, 0.75),
-                                               (0.122, 0.056, 1.20, 0.70), (0.155, 0.060, -0.35, 0.65))):
-        add_tube(f'AnkleFold{side}_{k}', leg_arc(zz, rr, a_c, span), 0.0028, PANTS_FOLD)
-    # knee-back crease + calf fold
-    add_tube(f'KneeBackFold{side}', leg_arc(0.470, 0.071, -1.55, 0.85), 0.0030, PANTS_FOLD)
-    add_tube(f'CalfFold{side}', leg_arc(0.320, 0.064, 1.40, 0.75), 0.0028, PANTS_FOLD)
-    # seat fold at the back of the hip
-    add_tube(f'SeatFold{side}', [
-        (lx - 0.046, 0.095, 0.870), (lx, 0.099, 0.845), (lx + 0.044, 0.093, 0.820),
-    ], 0.0030, PANTS_FOLD)
-    # pressed centre crease down the front of the trouser leg
-    add_tube(f'PressCrease{side}', [
-        (lx, -0.091, 0.900), (lx, -0.079, 0.640), (lx, -0.074, 0.530),
-        (lx, -0.069, 0.360), (lx, -0.061, 0.200), (lx, -0.055, 0.115),
-    ], 0.0022, PANTS_FOLD)
-    # fly seam down the front of the trousers
-    add_tube(f'FlySeam{side}', [
-        (lx * 0.28, -0.104, 0.900), (lx * 0.14, -0.102, 0.820), (0.0, -0.100, 0.800),
-    ], 0.0035, PANTS_FOLD)
 
 # Shoe stitching around the toe cap + tongue
 for side in (-1, 1):
@@ -1145,7 +1178,7 @@ if len(argv) > 3 and argv[3] == 'glb':
         m1 = mix_mul(nt, base, mot.outputs['Color'])
         # sparse freckles / blemishes
         n2 = tex_noise(nt, 48.0, 2.0, 0.5, 0.5)
-        fr = color_ramp(nt, n2.outputs['Fac'], 0.795, 0.825, (1.0, 1.0, 1.0), (0.74, 0.56, 0.47))
+        fr = color_ramp(nt, n2.outputs['Fac'], 0.800, 0.828, (1.0, 1.0, 1.0), (0.80, 0.64, 0.54))
         m2 = mix_mul(nt, m1.outputs['Color'], fr.outputs['Color'])
         # fine pores
         n3 = tex_noise(nt, 380.0, 2.0, 0.6, 0.0)
@@ -1232,8 +1265,121 @@ if len(argv) > 3 and argv[3] == 'glb':
             nt.links.new(tint.outputs['Result'], comb.inputs[k])
         m4 = mix_mul(nt, m3c.outputs['Color'], comb.outputs['Vector'])
         m5 = mix_mul(nt, m4.outputs['Color'], lip_col.outputs['Color'])
-        nt.links.new(m5.outputs['Color'], bsdf.inputs['Base Color'])
-        bump_from(nt, n3.outputs['Fac'], 0.16, 0.008)
+        color_out = m5.outputs['Color']
+        if mat.name == 'Face':
+            color_out = face_extras(nt, color_out, tc0, sep0)
+        nt.links.new(color_out, bsdf.inputs['Base Color'])
+        bump_from(nt, n3.outputs['Fac'], 0.22 if mat.name == 'Face' else 0.16, 0.008)
+
+    def _mr(nt, sock, fmin, fmax, tmin=0.0, tmax=1.0):
+        m = nt.nodes.new('ShaderNodeMapRange')
+        m.clamp = True
+        m.inputs['From Min'].default_value = fmin
+        m.inputs['From Max'].default_value = fmax
+        m.inputs['To Min'].default_value = tmin
+        m.inputs['To Max'].default_value = tmax
+        nt.links.new(sock, m.inputs['Value'])
+        return m.outputs['Result']
+
+    def _mop(nt, op, a, b=None):
+        m = nt.nodes.new('ShaderNodeMath')
+        m.operation = op
+        if isinstance(a, (int, float)):
+            m.inputs[0].default_value = a
+        else:
+            nt.links.new(a, m.inputs[0])
+        if b is not None:
+            if isinstance(b, (int, float)):
+                m.inputs[1].default_value = b
+            else:
+                nt.links.new(b, m.inputs[1])
+        return m.outputs['Value']
+
+    def face_extras(nt, col_sock, tc0, sep0):
+        """High-resolution face-only colour details layered over skin_net."""
+        ax = _mop(nt, 'ABSOLUTE', sep0.outputs['X'])
+        # horizontal forehead creases (object-space stretched noise)
+        mv = nt.nodes.new('ShaderNodeVectorMath')
+        mv.operation = 'MULTIPLY'
+        nt.links.new(tc0.outputs['Object'], mv.inputs[0])
+        mv.inputs[1].default_value = (1.0, 1.0, 14.0)
+        fn = nt.nodes.new('ShaderNodeTexNoise')
+        fn.inputs['Scale'].default_value = 34.0
+        fn.inputs['Detail'].default_value = 3.0
+        fn.inputs['Roughness'].default_value = 0.55
+        fn.inputs['Distortion'].default_value = 0.25
+        nt.links.new(mv.outputs['Vector'], fn.inputs['Vector'])
+        fh_mask = _mop(nt, 'MULTIPLY',
+                       _mop(nt, 'MULTIPLY', _mr(nt, sep0.outputs['Z'], 1.700, 1.712, 0.0, 1.0),
+                            _mr(nt, sep0.outputs['Z'], 1.765, 1.750, 0.0, 1.0)),
+                       _mop(nt, 'MULTIPLY', _mr(nt, ax, 0.046, 0.070, 1.0, 0.0),
+                            _mr(nt, sep0.outputs['Y'], -0.010, -0.045, 0.0, 1.0)))
+        fh = _mop(nt, 'MULTIPLY', fh_mask, _mr(nt, fn.outputs['Fac'], 0.545, 0.63, 0.0, 1.0))
+        fh_col = color_ramp(nt, fh, 0.0, 0.55, (1.0, 1.0, 1.0), (0.80, 0.73, 0.70))
+        m = mix_mul(nt, col_sock, fh_col.outputs['Color'])
+        c = m.outputs['Color']
+
+        # frown lines between the brows (vertical, subtle)
+        mv2 = nt.nodes.new('ShaderNodeVectorMath')
+        mv2.operation = 'MULTIPLY'
+        nt.links.new(tc0.outputs['Object'], mv2.inputs[0])
+        mv2.inputs[1].default_value = (16.0, 1.0, 1.0)
+        vn = nt.nodes.new('ShaderNodeTexNoise')
+        vn.inputs['Scale'].default_value = 30.0
+        vn.inputs['Detail'].default_value = 2.0
+        nt.links.new(mv2.outputs['Vector'], vn.inputs['Vector'])
+        fr_mask = _mop(nt, 'MULTIPLY',
+                       _mop(nt, 'MULTIPLY', _mr(nt, sep0.outputs['Z'], 1.692, 1.700, 0.0, 1.0),
+                            _mr(nt, sep0.outputs['Z'], 1.728, 1.718, 0.0, 1.0)),
+                       _mop(nt, 'MULTIPLY', _mr(nt, ax, 0.012, 0.026, 1.0, 0.0),
+                            _mr(nt, sep0.outputs['Y'], -0.040, -0.065, 0.0, 1.0)))
+        fr = _mop(nt, 'MULTIPLY', fr_mask, _mr(nt, vn.outputs['Fac'], 0.55, 0.64, 0.0, 1.0))
+        fr_col = color_ramp(nt, fr, 0.0, 0.55, (1.0, 1.0, 1.0), (0.82, 0.74, 0.72))
+        m = mix_mul(nt, c, fr_col.outputs['Color'])
+        c = m.outputs['Color']
+
+        # under-eye / socket shadow
+        ue = _mop(nt, 'MULTIPLY',
+                  _mop(nt, 'MULTIPLY', _mr(nt, ax, 0.014, 0.020, 0.0, 1.0),
+                       _mr(nt, ax, 0.056, 0.046, 0.0, 1.0)),
+                  _mop(nt, 'MULTIPLY', _mr(nt, sep0.outputs['Z'], 1.672, 1.680, 0.0, 1.0),
+                       _mr(nt, sep0.outputs['Z'], 1.694, 1.686, 0.0, 1.0)))
+        ue = _mop(nt, 'MULTIPLY', ue, _mr(nt, sep0.outputs['Y'], -0.030, -0.060, 0.0, 1.0))
+        ue_col = color_ramp(nt, ue, 0.05, 0.85, (1.0, 1.0, 1.0), (0.84, 0.75, 0.76))
+        m = mix_mul(nt, c, ue_col.outputs['Color'])
+        c = m.outputs['Color']
+
+        # blemishes / small scars
+        bn = tex_noise(nt, 42.0, 2.0, 0.5, 0.0)
+        br_col = color_ramp(nt, bn.outputs['Fac'], 0.795, 0.825, (1.0, 1.0, 1.0), (0.80, 0.60, 0.55))
+        m = mix_mul(nt, c, br_col.outputs['Color'])
+        c = m.outputs['Color']
+
+        # a couple of small moles on the cheek / temple
+        for pos, rad in (((0.033, -0.070, 1.652), 0.0048), ((-0.041, -0.058, 1.690), 0.0040)):
+            vm = nt.nodes.new('ShaderNodeVectorMath')
+            vm.operation = 'DISTANCE'
+            nt.links.new(tc0.outputs['Object'], vm.inputs[0])
+            vm.inputs[1].default_value = pos
+            mk = _mr(nt, vm.outputs['Value'], rad, rad * 0.35, 0.0, 1.0)
+            mk_col = color_ramp(nt, mk, 0.05, 0.9, (1.0, 1.0, 1.0), (0.45, 0.30, 0.24))
+            m = mix_mul(nt, c, mk_col.outputs['Color'])
+            c = m.outputs['Color']
+
+        # buzz-cut scalp: smooth textured hairline (replaces the old material seam)
+        hl = _mop(nt, 'ADD',
+                  _mr(nt, sep0.outputs['Y'], -0.085, 0.020, 1.738, 1.706),
+                  _mr(nt, sep0.outputs['Y'], 0.020, 0.095, 0.0, -0.082))
+        scalp = _mr(nt, _mop(nt, 'SUBTRACT', sep0.outputs['Z'], hl), -0.004, 0.012, 0.0, 1.0)
+        dots = tex_noise(nt, 880.0, 1.0, 0.55, 0.0)
+        dots_f = _mr(nt, dots.outputs['Fac'], 0.46, 0.66, 0.40, 0.96)
+        scalp_f = _mop(nt, 'SUBTRACT', 1.0, _mop(nt, 'MULTIPLY', scalp, _mop(nt, 'SUBTRACT', 1.0, dots_f)))
+        comb_s = nt.nodes.new('ShaderNodeCombineXYZ')
+        for k in range(3):
+            nt.links.new(scalp_f, comb_s.inputs[k])
+        m = mix_mul(nt, c, comb_s.outputs['Vector'])
+        c = m.outputs['Color']
+        return c
 
     def hair_net(mat, scale=70.0):
         nt = mat.node_tree
@@ -1287,7 +1433,7 @@ if len(argv) > 3 and argv[3] == 'glb':
 
     CLOTH = ('Jacket', 'JacketLight', 'JacketDark', 'JacketFold', 'Collar', 'Coat', 'CoatInner',
              'Pants', 'PantsDark', 'PantsFold', 'Shirt')
-    SKIN = ('Skin', 'SkinShade', 'Lip')
+    SKIN = ('Skin', 'SkinShade', 'Lip', 'Face')
     HAIR = ('Hair', 'HairBoss', 'HairBossHi')
     LEATHER = ('Shoe', 'Sole')
     METAL = ('Gold', 'Chain')
@@ -1304,11 +1450,23 @@ if len(argv) > 3 and argv[3] == 'glb':
             nt = mat.node_tree
             bsdf = nt.nodes['Principled BSDF']
             base = tuple(bsdf.inputs['Base Color'].default_value)[:3]
-            dots = tex_noise(nt, 620.0, 1.0, 0.55, 0.0)
-            dot_r = color_ramp(nt, dots.outputs['Fac'], 0.50, 0.64, (0.55, 0.52, 0.50), (1.18, 1.15, 1.12))
+            dots = tex_noise(nt, 720.0, 1.0, 0.55, 0.0)
+            dot_r = color_ramp(nt, dots.outputs['Fac'], 0.48, 0.66, (0.50, 0.47, 0.45), (1.20, 1.17, 1.13))
             m1 = mix_mul(nt, base, dot_r.outputs['Color'])
-            nt.links.new(m1.outputs['Color'], bsdf.inputs['Base Color'])
-            bump_from(nt, dots.outputs['Fac'], 0.5, 0.01)
+            # fine directional grain (short cropped hairs)
+            mv = nt.nodes.new('ShaderNodeVectorMath')
+            mv.operation = 'MULTIPLY'
+            tc = nt.nodes.new('ShaderNodeTexCoord')
+            nt.links.new(tc.outputs['Object'], mv.inputs[0])
+            mv.inputs[1].default_value = (1.0, 1.0, 6.0)
+            grain = nt.nodes.new('ShaderNodeTexNoise')
+            grain.inputs['Scale'].default_value = 160.0
+            grain.inputs['Detail'].default_value = 2.0
+            nt.links.new(mv.outputs['Vector'], grain.inputs['Vector'])
+            gr = color_ramp(nt, grain.outputs['Fac'], 0.40, 0.68, (0.82, 0.82, 0.82), (1.10, 1.10, 1.10))
+            m2 = mix_mul(nt, m1.outputs['Color'], gr.outputs['Color'])
+            nt.links.new(m2.outputs['Color'], bsdf.inputs['Base Color'])
+            bump_from(nt, dots.outputs['Fac'], 0.65, 0.01)
         elif n in HAIR:
             hair_net(mat, 80.0)
         elif n in LEATHER:
@@ -1324,7 +1482,7 @@ if len(argv) > 3 and argv[3] == 'glb':
     bake_nodes = {}
     for mat in mats:
         nt = mat.node_tree
-        size = 1024 if mat.name in BIG else 512
+        size = 2048 if mat.name == 'Face' else (1024 if mat.name in BIG else 512)
         img_c = bpy.data.images.new('TX_C_' + mat.name, size, size, alpha=False)
         img_n = bpy.data.images.new('TX_N_' + mat.name, size, size, alpha=False, is_data=True)
         img_n.colorspace_settings.name = 'Non-Color'
