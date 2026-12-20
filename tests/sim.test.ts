@@ -611,7 +611,7 @@ describe('enemy AI and damage to the player', () => {
 
   it('picks a grunt kick by weight and applies its damage, reach and knockback', () => {
     const state = newGame();
-    state.rng = () => 0.99; // high roll selects the kick (weight 0.4 after the 0.6 punch)
+    state.rng = () => 0.8; // roll picks the kick (weights: punch 0.50, kick 0.35, grab 0.15)
     triggerWave(state, 0);
     state.player.x = 5;
     state.player.facing = 1;
@@ -698,6 +698,82 @@ describe('enemy AI and damage to the player', () => {
     expect(landed).toBe(true);
     expect(state.player.hp).toBe(100 - heavy.damage);
     expect(state.player.x).toBeCloseTo(20 - heavy.knockback, 5);
+  });
+
+  it('grab holds the player in place, then throws for damage and knockback', () => {
+    const state = newGame();
+    state.rng = () => 0.95; // grunt weights: punch .50, kick .35, grab .15 -> roll picks grab
+    triggerWave(state, 0);
+    state.player.x = 5;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.invuln = 0;
+    state.player.hp = 100;
+    placePassive(state, 1, 12);
+    const enemy = state.enemies[0]!;
+    enemy.x = 5.9;
+    enemy.facing = -1;
+    enemy.action = 'wait';
+    enemy.actionTime = 0;
+    enemy.cooldown = 0;
+    drainEvents(state);
+
+    stepGame(state, IDLE, DT);
+    expect(enemy.action).toBe('attack');
+    expect(enemy.attackId).toBe('grab');
+    expect(drainEvents(state).find((e) => e.type === 'enemy-attack')).toMatchObject({ attack: 'grab' });
+
+    expect(advanceUntil(state, () => state.player.action === 'grabbed', 1.5)).toBe(true);
+    expect(enemy.grabConnected).toBe(true);
+    const holdX = 5.9 - 0.62;
+    expect(state.player.x).toBeCloseTo(holdX, 5);
+    expect(state.player.facing).toBe(1);
+    expect(state.player.hp).toBe(100);
+
+    // No escaping with movement or attack inputs while held.
+    for (let i = 0; i < 5; i++) stepGame(state, { left: true, right: false, attack: 'combo' }, DT);
+    expect(state.player.action).toBe('grabbed');
+    expect(state.player.x).toBeCloseTo(holdX, 5);
+    expect(state.player.hp).toBe(100);
+
+    const throwAtk = ENEMIES.grunt.attacks.find((a) => a.id === 'grab')!;
+    const thrown = advanceUntil(state, () => state.player.hp < 100, 2);
+    expect(thrown).toBe(true);
+    expect(state.player.hp).toBe(100 - throwAtk.grab!.damage);
+    expect(state.player.action).toBe('hurt');
+    expect(state.player.x).toBeCloseTo(holdX - throwAtk.grab!.knockback, 5);
+    expect(state.player.grabbedBy).toBeNull();
+    expect(enemy.grabReleased).toBe(true);
+    const hits = drainEvents(state).filter((e) => e.type === 'enemy-hit');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ damage: throwAtk.grab!.damage });
+  });
+
+  it('grab whiffs while the player is invulnerable', () => {
+    const state = newGame();
+    state.rng = () => 0.95;
+    triggerWave(state, 0);
+    state.player.x = 5;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.invuln = 0.9;
+    state.player.hp = 100;
+    placePassive(state, 1, 12);
+    const enemy = state.enemies[0]!;
+    enemy.x = 5.9;
+    enemy.facing = -1;
+    enemy.action = 'wait';
+    enemy.actionTime = 0;
+    enemy.cooldown = 0;
+    drainEvents(state);
+
+    stepGame(state, IDLE, DT);
+    expect(enemy.attackId).toBe('grab');
+    advance(state, 1.5, IDLE);
+    expect(state.player.hp).toBe(100);
+    expect(state.player.action).toBe('idle');
+    expect(enemy.grabConnected).toBe(false);
+    expect(drainEvents(state).some((e) => e.type === 'enemy-hit')).toBe(false);
   });
 
   it('boss rush combo lands both hits when the first jab connects', () => {

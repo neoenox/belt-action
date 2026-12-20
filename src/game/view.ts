@@ -844,6 +844,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       key = `${id}#${p.attackSerial}`;
       speed = p.attack.speed;
       blend = 0.05;
+    } else if (p.action === 'grabbed') {
+      id = 'hurt';
+      key = `grabbed#${p.grabbedBy ?? 0}`;
+      speed = 0.6;
+      blend = 0.05;
     } else if (p.action === 'hurt') {
       id = 'hurt';
       key = 'hurt';
@@ -877,11 +882,12 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
           const angry = p.attack.id === 'high' || p.attack.id === 'upper' || p.attack.id === 'rush' || p.attack.id === 'axe' ? 0.7 : p.attack.id === 'kick' || p.attack.id === 'low' || p.attack.id === 'knee' || p.attack.id === 'elbow' ? 0.6 : 0.55;
           return { angry, aa: inWindow ? 0.45 : 0.1 };
         }
+        if (p.action === 'grabbed') return { surprised: 0.7, oh: 0.55, sad: 0.3, blink: Math.min(1, p.actionTime * 3) };
         if (p.action === 'hurt') return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };
         if (p.action === 'walk') return { relaxed: 0.25 };
         return { relaxed: 0.4 };
       })();
-      playerModel.retarget(player.rig, pose, dt, p.action === 'hurt' ? 0.75 : p.action === 'down' ? 0.55 : p.action === 'walk' ? 0.85 : p.action === 'idle' ? 0.85 : 1, expressions);
+      playerModel.retarget(player.rig, pose, dt, p.action === 'grabbed' ? 0.35 : p.action === 'hurt' ? 0.75 : p.action === 'down' ? 0.55 : p.action === 'walk' ? 0.85 : p.action === 'idle' ? 0.85 : 1, expressions);
     }
   }
 

@@ -15,7 +15,7 @@ function isComboRequest(value: InputState['attack']): value is ComboRequest {
 export const NO_INPUT: InputState = { left: false, right: false, attack: null };
 
 export type GamePhase = 'title' | 'playing' | 'clear' | 'gameover';
-export type PlayerAction = 'idle' | 'walk' | 'attack' | 'hurt' | 'down';
+export type PlayerAction = 'idle' | 'walk' | 'attack' | 'hurt' | 'down' | 'grabbed';
 
 export interface PlayerState {
   x: number;
@@ -41,6 +41,8 @@ export interface PlayerState {
   bufferedAttack: InputState['attack'];
   /** Direct attack queued while the current swing is still playing. */
   queuedAttack: InputState['attack'];
+  /** Enemy id currently holding the player in a grab (null when free). */
+  grabbedBy: number | null;
 }
 
 export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hurt' | 'down' | 'getup' | 'defeated';
@@ -61,6 +63,10 @@ export interface EnemyState {
   secondLanded: boolean;
   /** First strike actually connected (a combo follow-up only fires then). */
   attackConnected: boolean;
+  /** Grab move has caught the player. */
+  grabConnected: boolean;
+  /** Grab has released (thrown or broken). */
+  grabReleased: boolean;
   attackSerial: number;
   /** Move chosen for the current attack (null outside attacks). */
   attackId: EnemyAttackId | null;
@@ -119,6 +125,7 @@ function createPlayer(): PlayerState {
     comboChain: null,
     bufferedAttack: null,
     queuedAttack: null,
+    grabbedBy: null,
   };
 }
 
@@ -279,12 +286,13 @@ function applyEnemyHit(
   player.queuedAttack = null;
   player.comboStep = 0;
   player.comboTimer = 0;
+  player.grabbedBy = null;
   const dir = enemy.facing; // enemy faces the player, so this pushes the player away from it
   player.x += dir * knockback;
   player.facing = dir === 1 ? -1 : 1;
   state.shake = Math.max(
     state.shake,
-    move?.id === 'heavy' ? 0.34 : move?.id === 'kick' ? 0.24 : move?.id === 'combo' ? 0.28 : 0.2,
+    move?.id === 'heavy' ? 0.34 : move?.id === 'grab' ? 0.32 : move?.id === 'kick' ? 0.24 : move?.id === 'combo' ? 0.28 : 0.2,
   );
   state.events.push({
     type: 'enemy-hit',
@@ -356,6 +364,13 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
         else startDirectAttack(state, next);
       }
     }
+  } else if (player.action === 'grabbed') {
+    // Held by an enemy grab: no movement or attacks until the throw (the
+    // holding enemy drives the release in updateEnemies).
+    player.actionTime += dt;
+    player.queuedAttack = null;
+    player.comboQueued = false;
+    player.comboQueuedChain = null;
   } else if (player.action === 'hurt') {
     player.actionTime += dt;
     if (player.actionTime >= STAGE.hurtTime) {
@@ -401,6 +416,8 @@ function spawnWave(state: GameState, waveIndex: number): void {
       attackLanded: false,
       secondLanded: false,
       attackConnected: false,
+      grabConnected: false,
+      grabReleased: false,
       attackSerial: 0,
       attackId: null,
       cooldown: 0.2 + state.rng() * 0.4,
@@ -487,10 +504,35 @@ function updateEnemies(state: GameState, dt: number): void {
       const inFront = dxPlayer * enemy.facing > 0;
       if (!enemy.attackLanded && enemy.actionTime >= move.active) {
         enemy.attackLanded = true;
-        if (inFront && dist <= move.reach && player.action !== 'down' && player.invuln <= 0) {
-          enemy.attackConnected = true;
-          applyEnemyHit(state, enemy, def, move);
-          if (state.phase !== 'playing') return;
+        if (
+          inFront &&
+          dist <= move.reach &&
+          player.action !== 'down' &&
+          player.action !== 'grabbed' &&
+          player.invuln <= 0
+        ) {
+          if (move.grab) {
+            // Grab connects: hold the player in front of the enemy. The throw
+            // happens after `move.grab.hold` seconds (damage + knockback).
+            enemy.grabConnected = true;
+            player.action = 'grabbed';
+            player.actionTime = 0;
+            player.attack = null;
+            player.hitIds = [];
+            player.comboQueued = false;
+            player.comboQueuedChain = null;
+            player.comboChain = null;
+            player.queuedAttack = null;
+            player.comboStep = 0;
+            player.comboTimer = 0;
+            player.grabbedBy = enemy.id;
+            player.facing = enemy.facing === 1 ? -1 : 1;
+            player.x = enemy.x + enemy.facing * 0.62;
+          } else {
+            enemy.attackConnected = true;
+            applyEnemyHit(state, enemy, def, move);
+            if (state.phase !== 'playing') return;
+          }
         }
       }
       // Second hit of a combo move: only after the first connected, and it
@@ -500,6 +542,21 @@ function updateEnemies(state: GameState, dt: number): void {
         if (inFront && dist <= move.reach && player.action !== 'down') {
           applyEnemyHit(state, enemy, def, move, move.second.damage, move.second.knockback);
           if (state.phase !== 'playing') return;
+        }
+      }
+      // Hold and throw while a grab is active.
+      if (move.grab && enemy.grabConnected && !enemy.grabReleased) {
+        if (player.action !== 'grabbed' || player.grabbedBy !== enemy.id) {
+          enemy.grabReleased = true; // grab broken by another hit / state change
+        } else {
+          player.x = enemy.x + enemy.facing * 0.62;
+          player.facing = enemy.facing === 1 ? -1 : 1;
+          if (enemy.actionTime >= move.active + move.grab.hold) {
+            enemy.grabReleased = true;
+            player.grabbedBy = null;
+            applyEnemyHit(state, enemy, def, move, move.grab.damage, move.grab.knockback);
+            if (state.phase !== 'playing') return;
+          }
         }
       }
       if (enemy.actionTime >= move.duration) {
@@ -522,6 +579,8 @@ function updateEnemies(state: GameState, dt: number): void {
       enemy.attackLanded = false;
       enemy.secondLanded = false;
       enemy.attackConnected = false;
+      enemy.grabConnected = false;
+      enemy.grabReleased = false;
       enemy.attackId = move.id;
       enemy.attackSerial += 1;
       state.events.push({ type: 'enemy-attack', enemyId: enemy.id, attack: move.id });
@@ -553,6 +612,23 @@ function updateEnemies(state: GameState, dt: number): void {
     }
     enemy.action = moved ? 'approach' : 'wait';
     enemy.actionTime += dt;
+  }
+
+  // Safety: release the player if the holding enemy vanished or was interrupted.
+  if (player.action === 'grabbed') {
+    const held = state.enemies.some(
+      (enemy) =>
+        enemy.id === player.grabbedBy &&
+        enemy.action === 'attack' &&
+        enemy.grabConnected &&
+        !enemy.grabReleased &&
+        !enemy.removed,
+    );
+    if (!held) {
+      player.action = 'idle';
+      player.actionTime = 0;
+      player.grabbedBy = null;
+    }
   }
 
   state.enemies = state.enemies.filter((enemy) => !enemy.removed);
