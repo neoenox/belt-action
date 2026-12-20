@@ -102,7 +102,10 @@ blender -b --factory-startup -P tools/blender/build_enemy.py -- boss public/mode
 
 - 表示ビュー: `three-quarter` / `front` / `side` / `bust`、`glb` を第4引数に付けると PNG の代わりに GLB を出力（Blender 4.5 LTS で確認）
 - GLB は 13 パーツ（`part_head` / `part_chest` / `part_armR` など）＋17 ボーンのアーマチュア（`EnemyRig`: hips/spine/chest/neck/head/arm/forearm/hand/leg/shin/foot × 左右）で、関節まわりにスキンウェイトを塗って出力します
-- 全パーツは 1 メッシュ（`EnemySculpt`）に結合し、UV 展開後にプロシージャルな質感（布の斜文織りツイル・肌の毛穴/そばかす/顎と襟足の無精ひげ・革のシボ・髪の毛流れ筋・金具のムラ）を **カラーテクスチャと法線マップ**へベイクして埋め込みます。解像度は布・肌・髪が **1024px**、小物が 512px（JPEG 品質 88）。金属はベイク時に metallic を一時 0 にして色を焼き、書き出し時に元へ戻します
+- 頭部は単一の連続メッシュ（`HeadSculpt`）を解析的にスカルプトします：頭蓋〜顎の断面向（`HEAD_PROFILE`）に、眉弓・眼窩・鼻梁・鼻先・鼻翼・人中・上下唇・口角・頬骨・頬のこけ・顎・顎の溝・眉間のしわ・こめかみをガウス変位（`FEATURES`）で重ね、耳は耳介プレート＋helix チューブ＋concha＋tragus＋lobe で構成。grunt の刈り上げは同じ頭皮メッシュの面上で `Stubble` マテリアルを髪線（`hairline_zr`）より上に割り当てます
+- 体型は人間比率に調整：肩幅（肩リング 0.232）と腕の付け根 0.200、首の太さ、僧帽筋（`Trap`）スロープ、細すぎないストレートスラックス、大きめの靴。`blenderEnemy.ts` の `BONES` の肩・肘・手首の位置は Blender 側 `BONE_DEFS` と一致させています
+- サングラスは角丸プレート（`add_rounded_plate`）のレンズ＋リム＋テンプル＋ブリッジ構成で、白い反射シールは廃止
+- 全パーツは 1 メッシュ（`EnemySculpt`）に結合し、UV 展開後にプロシージャルな質感（布の斜文織りツイル・肌の毛穴/そばかす/唇の色/頬と鼻と耳の赤み/顎と襟足の無精ひげ・革のシボ・髪の毛流れ筋・金具のムラ）を **カラーテクスチャと法線マップ**へベイクして埋め込みます。解像度は布・肌・髪が **1024px**、小物が 512px（JPEG 品質 88）。金属はベイク時に metallic を一時 0 にして色を焼き、書き出し時に元へ戻します
 - 頂点カラー `COLOR_0` にはキャビティ AO と肌の赤みをベイクし、エンジン内で合成されます
 - GLB は Draco 圧縮（KHR_draco_mesh_compression）で書き出されます。デコーダーは `public/draco/` に配置し、`blenderEnemy.ts` が `DRACOLoader` で読み込みます
 - `src/enemy/blenderEnemy.ts` がそのボーンへ敵リグの関節回転を写して動かします（肩・肘・膝・股関節やコート裾が滑らかに曲がる）
