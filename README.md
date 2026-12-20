@@ -102,7 +102,7 @@ blender -b --factory-startup -P tools/blender/build_enemy.py -- boss public/mode
 
 - 表示ビュー: `three-quarter` / `front` / `side` / `bust`、`glb` を第4引数に付けると PNG の代わりに GLB を出力（Blender 4.5 LTS で確認）
 - GLB は 13 パーツ（`part_head` / `part_chest` / `part_armR` など）＋17 ボーンのアーマチュア（`EnemyRig`: hips/spine/chest/neck/head/arm/forearm/hand/leg/shin/foot × 左右）で、関節まわりにスキンウェイトを塗って出力します
-- 全パーツは 1 メッシュ（`EnemySculpt`）に結合し、UV 展開後にプロシージャルな質感（布の織り目・肌の毛穴・髭のザラつき・革のシボ・髪の筋）を **カラーテクスチャと法線マップ**（512px・各マテリアル）へベイクして埋め込みます
+- 全パーツは 1 メッシュ（`EnemySculpt`）に結合し、UV 展開後にプロシージャルな質感（布の斜文織りツイル・肌の毛穴/そばかす/顎と襟足の無精ひげ・革のシボ・髪の毛流れ筋・金具のムラ）を **カラーテクスチャと法線マップ**へベイクして埋め込みます。解像度は布・肌・髪が **1024px**、小物が 512px（JPEG 品質 88）。金属はベイク時に metallic を一時 0 にして色を焼き、書き出し時に元へ戻します
 - 頂点カラー `COLOR_0` にはキャビティ AO と肌の赤みをベイクし、エンジン内で合成されます
 - GLB は Draco 圧縮（KHR_draco_mesh_compression）で書き出されます。デコーダーは `public/draco/` に配置し、`blenderEnemy.ts` が `DRACOLoader` で読み込みます
 - `src/enemy/blenderEnemy.ts` がそのボーンへ敵リグの関節回転を写して動かします（肩・肘・膝・股関節やコート裾が滑らかに曲がる）

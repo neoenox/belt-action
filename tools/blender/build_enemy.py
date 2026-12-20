@@ -874,65 +874,227 @@ if len(argv) > 3 and argv[3] == 'glb':
                              area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
     bpy.ops.object.mode_set(mode='OBJECT')
 
-    # ---- 5) procedural detail (woven cloth, pores, stubble, leather, hair) --
-    def add_tex_detail(mat, scale, color_amount, bump_scale, bump_strength, bump_detail):
+    # Normalise the UVs per material: smart project packs all islands together,
+    # but every material gets its own texture, so stretch each material's UV
+    # bounds to fill the whole 0..1 square (higher texel density than shared UVs).
+    me_uv = body.data
+    uv_data = me_uv.uv_layers.active.data
+    loops_by_mat = {}
+    for poly in me_uv.polygons:
+        loops_by_mat.setdefault(poly.material_index, []).extend(poly.loop_indices)
+    for mi, loops in loops_by_mat.items():
+        us = [uv_data[li].uv[0] for li in loops]
+        vs = [uv_data[li].uv[1] for li in loops]
+        minu, maxu, minv, maxv = min(us), max(us), min(vs), max(vs)
+        du = max(1e-6, maxu - minu)
+        dv = max(1e-6, maxv - minv)
+        pad = 0.008
+        for li in loops:
+            u, v = uv_data[li].uv
+            uv_data[li].uv = (pad + (u - minu) / du * (1.0 - 2.0 * pad),
+                              pad + (v - minv) / dv * (1.0 - 2.0 * pad))
+
+    # ---- 5) procedural detail networks (twill, pores, stubble, hair, leather)
+    def tex_noise(nt, scale, detail=4.0, rough=0.55, distortion=0.0):
+        n = nt.nodes.new('ShaderNodeTexNoise')
+        n.inputs['Scale'].default_value = scale
+        n.inputs['Detail'].default_value = detail
+        n.inputs['Roughness'].default_value = rough
+        n.inputs['Distortion'].default_value = distortion
+        return n
+
+    def color_ramp(nt, in_socket, p0, p1, c0, c1):
+        r = nt.nodes.new('ShaderNodeValToRGB')
+        e0, e1 = r.color_ramp.elements[0], r.color_ramp.elements[1]
+        e0.position, e1.position = p0, p1
+        e0.color, e1.color = (*c0, 1.0), (*c1, 1.0)
+        nt.links.new(in_socket, r.inputs['Fac'])
+        return r
+
+    def mix_mul(nt, color1, sock2):
+        m = nt.nodes.new('ShaderNodeMixRGB')
+        m.blend_type = 'MULTIPLY'
+        m.inputs['Fac'].default_value = 1.0
+        if isinstance(color1, tuple):
+            m.inputs['Color1'].default_value = (*color1, 1.0)
+        else:
+            nt.links.new(color1, m.inputs['Color1'])
+        nt.links.new(sock2, m.inputs['Color2'])
+        return m
+
+    def bump_from(nt, height_socket, strength, distance=0.01):
+        bsdf = nt.nodes['Principled BSDF']
+        bmp = nt.nodes.new('ShaderNodeBump')
+        bmp.inputs['Strength'].default_value = strength
+        bmp.inputs['Distance'].default_value = distance
+        nt.links.new(height_socket, bmp.inputs['Height'])
+        nt.links.new(bmp.outputs['Normal'], bsdf.inputs['Normal'])
+
+    def cloth_net(mat, weave_scale, dark, light, bump=0.55, mottle_amt=0.14):
         nt = mat.node_tree
         bsdf = nt.nodes['Principled BSDF']
         base = tuple(bsdf.inputs['Base Color'].default_value)[:3]
-        noise = nt.nodes.new('ShaderNodeTexNoise')
-        noise.inputs['Scale'].default_value = scale
-        noise.inputs['Detail'].default_value = 5.0
-        noise.inputs['Roughness'].default_value = 0.55
-        noise.inputs['Distortion'].default_value = 0.25
-        ramp = nt.nodes.new('ShaderNodeValToRGB')
-        ramp.color_ramp.elements[0].position = 0.32
-        ramp.color_ramp.elements[0].color = (1 - color_amount, 1 - color_amount, 1 - color_amount, 1)
-        ramp.color_ramp.elements[1].position = 0.68
-        ramp.color_ramp.elements[1].color = (1 + color_amount * 0.7, 1 + color_amount * 0.7, 1 + color_amount * 0.7, 1)
-        mix = nt.nodes.new('ShaderNodeMixRGB')
-        mix.blend_type = 'MULTIPLY'
-        mix.inputs['Fac'].default_value = 1.0
-        mix.inputs['Color1'].default_value = (base[0], base[1], base[2], 1)
-        nt.links.new(noise.outputs['Fac'], ramp.inputs['Fac'])
-        nt.links.new(ramp.outputs['Color'], mix.inputs['Color2'])
-        nt.links.new(mix.outputs['Color'], bsdf.inputs['Base Color'])
-        if bump_strength > 0:
-            bn = nt.nodes.new('ShaderNodeTexNoise')
-            bn.inputs['Scale'].default_value = bump_scale
-            bn.inputs['Detail'].default_value = bump_detail
-            bn.inputs['Roughness'].default_value = 0.6
-            bmp = nt.nodes.new('ShaderNodeBump')
-            bmp.inputs['Strength'].default_value = bump_strength
-            nt.links.new(bn.outputs['Fac'], bmp.inputs['Height'])
-            nt.links.new(bmp.outputs['Normal'], bsdf.inputs['Normal'])
+        wave = nt.nodes.new('ShaderNodeTexWave')
+        wave.wave_type = 'BANDS'
+        wave.bands_direction = 'DIAGONAL'
+        wave.wave_profile = 'SIN'
+        wave.inputs['Scale'].default_value = weave_scale
+        wave.inputs['Distortion'].default_value = 1.4
+        wave.inputs['Detail'].default_value = 2.0
+        wave.inputs['Detail Scale'].default_value = 1.6
+        weave = color_ramp(nt, wave.outputs['Color'], 0.30, 0.70, (dark,) * 3, (light,) * 3)
+        mottle_n = tex_noise(nt, max(6.0, weave_scale * 0.07), 4.0, 0.55, 0.6)
+        lo = 1.0 - mottle_amt
+        hi = 1.0 + mottle_amt * 0.7
+        mottle = color_ramp(nt, mottle_n.outputs['Fac'], 0.34, 0.66, (lo,) * 3, (hi,) * 3)
+        m1 = mix_mul(nt, base, weave.outputs['Color'])
+        m2 = mix_mul(nt, m1.outputs['Color'], mottle.outputs['Color'])
+        nt.links.new(m2.outputs['Color'], bsdf.inputs['Base Color'])
+        fine = tex_noise(nt, weave_scale * 2.4, 5.0, 0.62)
+        mix_h = nt.nodes.new('ShaderNodeMixRGB')
+        mix_h.blend_type = 'ADD'
+        mix_h.inputs['Fac'].default_value = 1.0
+        nt.links.new(weave.outputs['Color'], mix_h.inputs['Color1'])
+        nt.links.new(fine.outputs['Fac'], mix_h.inputs['Color2'])
+        bump_from(nt, mix_h.outputs['Color'], bump, 0.012)
+
+    def skin_net(mat):
+        nt = mat.node_tree
+        bsdf = nt.nodes['Principled BSDF']
+        base = tuple(bsdf.inputs['Base Color'].default_value)[:3]
+        # broad mottling
+        n1 = tex_noise(nt, 16.0, 3.0, 0.5, 0.7)
+        mot = color_ramp(nt, n1.outputs['Fac'], 0.34, 0.67, (0.92, 0.90, 0.90), (1.08, 1.04, 1.02))
+        m1 = mix_mul(nt, base, mot.outputs['Color'])
+        # sparse freckles / blemishes
+        n2 = tex_noise(nt, 48.0, 2.0, 0.5, 0.5)
+        fr = color_ramp(nt, n2.outputs['Fac'], 0.795, 0.825, (1.0, 1.0, 1.0), (0.74, 0.56, 0.47))
+        m2 = mix_mul(nt, m1.outputs['Color'], fr.outputs['Color'])
+        # fine pores
+        n3 = tex_noise(nt, 380.0, 2.0, 0.6, 0.0)
+        pores = color_ramp(nt, n3.outputs['Fac'], 0.42, 0.60, (0.94, 0.93, 0.93), (1.03, 1.02, 1.02))
+        m3 = mix_mul(nt, m2.outputs['Color'], pores.outputs['Color'])
+        # 5-o'clock shadow on jaw + neck (object-space z band), speckled so it
+        # disappears on the hands (z < 1.05) and forehead (z > 1.64)
+        tc = nt.nodes.new('ShaderNodeTexCoord')
+        sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+        nt.links.new(tc.outputs['Object'], sep.inputs['Vector'])
+        mask = nt.nodes.new('ShaderNodeMapRange')
+        mask.clamp = True
+        mask.inputs['From Min'].default_value = 1.47
+        mask.inputs['From Max'].default_value = 1.62
+        mask.inputs['To Min'].default_value = 0.0
+        mask.inputs['To Max'].default_value = 1.0
+        nt.links.new(sep.outputs['Z'], mask.inputs['Value'])
+        dots = tex_noise(nt, 520.0, 1.0, 0.6, 0.0)
+        dot_r = color_ramp(nt, dots.outputs['Fac'], 0.56, 0.67, (0.62,) * 3, (1.0,) * 3)
+        mul = nt.nodes.new('ShaderNodeMath')
+        mul.operation = 'MULTIPLY'
+        nt.links.new(mask.outputs['Result'], mul.inputs[0])
+        nt.links.new(dot_r.outputs['Color'], mul.inputs[1])
+        tint = nt.nodes.new('ShaderNodeMapRange')
+        tint.inputs['To Min'].default_value = 1.0
+        tint.inputs['To Max'].default_value = 0.74
+        nt.links.new(mul.outputs['Value'], tint.inputs['Value'])
+        comb = nt.nodes.new('ShaderNodeCombineXYZ')
+        for k in range(3):
+            nt.links.new(tint.outputs['Result'], comb.inputs[k])
+        m4 = mix_mul(nt, m3.outputs['Color'], comb.outputs['Vector'])
+        nt.links.new(m4.outputs['Color'], bsdf.inputs['Base Color'])
+        bump_from(nt, n3.outputs['Fac'], 0.16, 0.008)
+
+    def hair_net(mat, scale=70.0):
+        nt = mat.node_tree
+        bsdf = nt.nodes['Principled BSDF']
+        base = tuple(bsdf.inputs['Base Color'].default_value)[:3]
+        wave = nt.nodes.new('ShaderNodeTexWave')
+        wave.wave_type = 'BANDS'
+        wave.bands_direction = 'Z'
+        wave.wave_profile = 'SIN'
+        wave.inputs['Scale'].default_value = scale
+        wave.inputs['Distortion'].default_value = 3.5
+        wave.inputs['Detail'].default_value = 3.0
+        wave.inputs['Detail Scale'].default_value = 2.0
+        streak = color_ramp(nt, wave.outputs['Color'], 0.25, 0.78, (0.80, 0.76, 0.70), (1.18, 1.14, 1.06))
+        m1 = mix_mul(nt, base, streak.outputs['Color'])
+        nt.links.new(m1.outputs['Color'], bsdf.inputs['Base Color'])
+        bump_from(nt, wave.outputs['Color'], 0.5, 0.01)
+
+    def leather_net(mat):
+        nt = mat.node_tree
+        bsdf = nt.nodes['Principled BSDF']
+        base = tuple(bsdf.inputs['Base Color'].default_value)[:3]
+        n = tex_noise(nt, 30.0, 4.0, 0.55, 0.8)
+        mot = color_ramp(nt, n.outputs['Fac'], 0.35, 0.68, (0.86, 0.86, 0.86), (1.10, 1.10, 1.10))
+        m1 = mix_mul(nt, base, mot.outputs['Color'])
+        nt.links.new(m1.outputs['Color'], bsdf.inputs['Base Color'])
+        vor = nt.nodes.new('ShaderNodeTexVoronoi')
+        vor.feature = 'F1'
+        vor.inputs['Scale'].default_value = 420.0
+        vor.inputs['Randomness'].default_value = 1.0
+        grain = color_ramp(nt, vor.outputs['Distance'], 0.0, 0.55, (0.6,) * 3, (1.0,) * 3)
+        bump_from(nt, grain.outputs['Color'], 0.30, 0.006)
+
+    def metal_net(mat):
+        nt = mat.node_tree
+        bsdf = nt.nodes['Principled BSDF']
+        base = tuple(bsdf.inputs['Base Color'].default_value)[:3]
+        n = tex_noise(nt, 55.0, 3.0, 0.5, 0.4)
+        mot = color_ramp(nt, n.outputs['Fac'], 0.35, 0.65, (0.90, 0.90, 0.90), (1.08, 1.06, 1.04))
+        m1 = mix_mul(nt, base, mot.outputs['Color'])
+        nt.links.new(m1.outputs['Color'], bsdf.inputs['Base Color'])
+
+    def flat_net(mat):
+        nt = mat.node_tree
+        bsdf = nt.nodes['Principled BSDF']
+        base = tuple(bsdf.inputs['Base Color'].default_value)[:3]
+        n = tex_noise(nt, 28.0, 3.0, 0.5, 0.3)
+        mot = color_ramp(nt, n.outputs['Fac'], 0.35, 0.65, (0.94, 0.94, 0.94), (1.05, 1.05, 1.05))
+        m1 = mix_mul(nt, base, mot.outputs['Color'])
+        nt.links.new(m1.outputs['Color'], bsdf.inputs['Base Color'])
+
+    CLOTH = ('Jacket', 'JacketLight', 'JacketDark', 'JacketFold', 'Collar', 'Coat', 'CoatInner',
+             'Pants', 'PantsDark', 'PantsFold', 'Shirt')
+    SKIN = ('Skin', 'SkinShade', 'Lip')
+    HAIR = ('Hair', 'HairBoss', 'HairBossHi')
+    LEATHER = ('Shoe', 'Sole')
+    METAL = ('Gold', 'Chain')
+    BIG = set(CLOTH) | set(SKIN) | set(HAIR) | {'Stubble'}
 
     for mat in mats:
         n = mat.name
-        if n in ('Jacket', 'JacketLight', 'JacketDark', 'JacketFold', 'Collar', 'Coat', 'CoatInner',
-                 'Pants', 'PantsDark', 'PantsFold', 'Shirt'):
-            add_tex_detail(mat, 58.0, 0.15, 250.0, 0.40, 6.0)
-        elif n in ('Skin', 'SkinShade', 'Lip'):
-            add_tex_detail(mat, 36.0, 0.07, 330.0, 0.12, 3.0)
+        if n in CLOTH:
+            cloth_net(mat, 340.0, 0.86, 1.07, 0.32, 0.10)
+        elif n in SKIN:
+            skin_net(mat)
         elif n == 'Stubble':
-            add_tex_detail(mat, 190.0, 0.45, 430.0, 0.55, 2.0)
-        elif n in ('Hair', 'HairBoss', 'HairBossHi'):
-            add_tex_detail(mat, 30.0, 0.16, 130.0, 0.35, 5.0)
-        elif n in ('Shoe', 'Sole'):
-            add_tex_detail(mat, 32.0, 0.10, 190.0, 0.22, 4.0)
-        elif n in ('Gold', 'Chain'):
-            add_tex_detail(mat, 42.0, 0.05, 150.0, 0.05, 2.0)
+            # dense speckled stubble on the shaved scalp, stronger than the skin dots
+            nt = mat.node_tree
+            bsdf = nt.nodes['Principled BSDF']
+            base = tuple(bsdf.inputs['Base Color'].default_value)[:3]
+            dots = tex_noise(nt, 620.0, 1.0, 0.55, 0.0)
+            dot_r = color_ramp(nt, dots.outputs['Fac'], 0.50, 0.64, (0.55, 0.52, 0.50), (1.18, 1.15, 1.12))
+            m1 = mix_mul(nt, base, dot_r.outputs['Color'])
+            nt.links.new(m1.outputs['Color'], bsdf.inputs['Base Color'])
+            bump_from(nt, dots.outputs['Fac'], 0.5, 0.01)
+        elif n in HAIR:
+            hair_net(mat, 80.0)
+        elif n in LEATHER:
+            leather_net(mat)
+        elif n in METAL:
+            metal_net(mat)
         else:
-            add_tex_detail(mat, 32.0, 0.04, 170.0, 0.08, 2.0)
+            flat_net(mat)
 
-    # ---- 6) bake colour + tangent normals into per-material 512px textures ---
+    # ---- 6) bake colour + tangent normals into per-material textures --------
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
-    bake_size = 512
     bake_nodes = {}
     for mat in mats:
         nt = mat.node_tree
-        img_c = bpy.data.images.new('TX_C_' + mat.name, bake_size, bake_size, alpha=False)
-        img_n = bpy.data.images.new('TX_N_' + mat.name, bake_size, bake_size, alpha=False, is_data=True)
+        size = 1024 if mat.name in BIG else 512
+        img_c = bpy.data.images.new('TX_C_' + mat.name, size, size, alpha=False)
+        img_n = bpy.data.images.new('TX_N_' + mat.name, size, size, alpha=False, is_data=True)
         img_n.colorspace_settings.name = 'Non-Color'
         nc = nt.nodes.new('ShaderNodeTexImage')
         nc.image = img_c
@@ -952,13 +1114,20 @@ if len(argv) > 3 and argv[3] == 'glb':
     bpy.ops.object.select_all(action='DESELECT')
     body.select_set(True)
     bpy.context.view_layer.objects.active = body
-    scene.render.bake.margin = 4
+    scene.render.bake.margin = 6
     scene.render.bake.use_clear = True
 
+    saved_metallic = {}
     for mat in mats:
+        bsdf = mat.node_tree.nodes['Principled BSDF']
+        saved_metallic[mat.name] = bsdf.inputs['Metallic'].default_value
+        if bsdf.inputs['Metallic'].default_value > 0.0:
+            bsdf.inputs['Metallic'].default_value = 0.0
         make_active_node(bake_nodes[mat.name][0])
     scene.cycles.samples = 1
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'})
+    for mat in mats:
+        mat.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value = saved_metallic[mat.name]
 
     for mat in mats:
         make_active_node(bake_nodes[mat.name][1])
@@ -1087,12 +1256,12 @@ if len(argv) > 3 and argv[3] == 'glb':
         filepath=OUT, export_format='GLB', use_selection=True,
         export_apply=False, export_yup=True, export_skins=True, export_animations=False,
         export_vertex_color='ACTIVE', export_all_vertex_colors=False,
-        export_image_format='JPEG', export_jpeg_quality=82,
+        export_image_format='JPEG', export_jpeg_quality=88,
         export_draco_mesh_compression_enable=True,
         export_draco_mesh_compression_level=6,
         export_draco_position_quantization=14,
         export_draco_normal_quantization=10,
-        export_draco_texcoord_quantization=12,
+        export_draco_texcoord_quantization=14,
         export_draco_color_quantization=10,
         export_draco_generic_quantization=12,
     )
