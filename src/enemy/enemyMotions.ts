@@ -709,6 +709,173 @@ const ENEMY_RUSH = defineMotion({
   ],
 });
 
+// ------------------------------------------------------------------ enemy-grab (both-hands grab -> hold -> throw, 1.30s; grab at 0.40s, throw at 0.95s)
+const GRAB_REACH = v(
+  {
+    hips: d(0, 4, 0),
+    spine: d(6, 2, 0),
+    chest: d(10, 3, 0),
+    neck: d(-4, 0, 0),
+    head: d(-6, 0, 0),
+    armR: d(-74, 0, 6),
+    forearmR: d(-32, 0, 0),
+    armL: d(-78, 0, 4),
+    forearmL: d(-30, 0, 0),
+    legL: d(-16, 0, 9),
+    shinL: d(43, 0, 0),
+    footL: d(-27, 0, 0),
+    legR: d(16, 0, -10),
+    shinR: d(16, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  [0.02, -0.058, 0.025],
+);
+
+const GRAB_CATCH = v(
+  {
+    hips: d(0, 0, 0),
+    spine: d(4, 0, 0),
+    chest: d(6, 0, 0),
+    neck: d(-2, 0, 0),
+    head: d(-3, 0, 0),
+    armR: d(-68, 0, -22),
+    forearmR: d(-52, 0, 0),
+    armL: d(-68, 0, 22),
+    forearmL: d(-52, 0, 0),
+    legL: d(-14, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-28, 0, 0),
+    legR: d(15, 0, -10),
+    shinR: d(15, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  [0.01, -0.06, 0.018],
+);
+
+const GRAB_LIFT = v(
+  {
+    hips: d(-2, -4, 0),
+    spine: d(-2, -2, 0),
+    chest: d(-3, -3, 0),
+    neck: d(2, 0, 0),
+    head: d(4, 0, 0),
+    armR: d(-86, 0, -26),
+    forearmR: d(-74, 0, 0),
+    armL: d(-86, 0, 26),
+    forearmL: d(-74, 0, 0),
+    legL: d(-10, 0, 10),
+    shinL: d(40, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(12, 0, -10),
+    shinR: d(14, 0, 0),
+    footR: d(-26, 0, 0),
+  },
+  [0, -0.056, 0.004],
+);
+
+const GRAB_SHAKE = v(
+  {
+    hips: d(-1, 2, 0),
+    spine: d(-1, 0, 0),
+    chest: d(-2, -2, 0),
+    neck: d(2, 0, 0),
+    head: d(3, 0, 0),
+    armR: d(-84, 0, -28),
+    forearmR: d(-68, 0, 0),
+    armL: d(-88, 0, 24),
+    forearmL: d(-76, 0, 0),
+    legL: d(-10, 0, 10),
+    shinL: d(40, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(12, 0, -10),
+    shinR: d(14, 0, 0),
+    footR: d(-26, 0, 0),
+  },
+  [0.005, -0.054, 0.008],
+);
+
+const GRAB_THROW = v(
+  {
+    hips: d(6, 6, 0),
+    spine: d(12, 3, 0),
+    chest: d(16, 5, 0),
+    neck: d(-6, -3, 0),
+    head: d(-8, -6, 0),
+    armR: d(-30, 0, -10),
+    forearmR: d(-18, 0, 0),
+    armL: d(-30, 0, 10),
+    forearmL: d(-18, 0, 0),
+    legL: d(-20, 0, 9),
+    shinL: d(44, 0, 0),
+    footL: d(-24, 0, 0),
+    legR: d(20, 0, -10),
+    shinR: d(18, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  [0.02, -0.06, 0.04],
+);
+
+const GRAB_RETRACT = v(
+  {
+    hips: d(0, 0, 0),
+    spine: d(4, 0, 0),
+    chest: d(7, 0, 0),
+    neck: d(-2, 0, 0),
+    head: d(-3, 0, 0),
+    armR: d(-30, 0, 8),
+    forearmR: d(-46, 0, 0),
+    armL: d(-34, 0, 12),
+    forearmL: d(-54, 0, 0),
+    legL: d(-14, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-28, 0, 0),
+    legR: d(15, 0, -10),
+    shinR: d(16, 0, 0),
+    footR: d(-28, 0, 0),
+  },
+  [0.008, -0.062, 0.01],
+);
+
+const GRAB_SETTLE = v(
+  {
+    hips: d(0, 0, 0),
+    spine: d(2, 0, 0),
+    chest: d(5, 0, 0),
+    neck: d(-2, 0, 0),
+    head: d(-3, 0, 0),
+    armR: d(-16, 0, 17),
+    forearmR: d(-60, 0, 0),
+    armL: d(-27, 0, 19),
+    forearmL: d(-76, 0, 0),
+    legL: d(-13, 0, 10),
+    shinL: d(43, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(14, 0, -10),
+    shinR: d(18, 0, 0),
+    footR: d(-26, 0, 0),
+  },
+  [0, -0.063, 0],
+);
+
+const ENEMY_GRAB = defineMotion({
+  id: 'enemy-grab',
+  label: 'つかみ',
+  sublabel: 'GRAB',
+  duration: 1.3,
+  loop: false,
+  keys: [
+    k(0, BASE, 'easeInOutSine'),
+    k(0.2, GRAB_REACH, 'easeInOutSine'),
+    k(0.4, GRAB_CATCH, 'easeInOutSine'),
+    k(0.58, GRAB_LIFT, 'easeInOutSine'),
+    k(0.76, GRAB_SHAKE, 'easeInOutSine'),
+    k(0.95, GRAB_THROW, 'easeInOutSine'),
+    k(1.1, GRAB_RETRACT, 'easeInOutSine'),
+    k(1.22, GRAB_SETTLE, 'easeInOutSine'),
+    k(1.3, BASE),
+  ],
+});
+
 // ------------------------------------------------------------------ hurt (flinch, 0.34s)
 const HURT_RECOIL = v(
   {
@@ -1026,7 +1193,7 @@ const ENEMY_GETUP = defineMotion({
   ],
 });
 
-export const ENEMY_MOTIONS = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_KICK, ENEMY_RUSH, ENEMY_SWEEP, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP] satisfies Motion[];
+export const ENEMY_MOTIONS = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_KICK, ENEMY_RUSH, ENEMY_SWEEP, ENEMY_GRAB, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP] satisfies Motion[];
 
 /** Every enemy motion id, derived from the authored motions. */
 export type EnemyMotionId = (typeof ENEMY_MOTIONS)[number]['id'];

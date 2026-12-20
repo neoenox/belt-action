@@ -227,7 +227,7 @@ export const COMBO_WINDOW = 1.1;
 
 export type EnemyKind = 'grunt' | 'boss';
 
-export type EnemyAttackId = 'attack' | 'kick' | 'heavy' | 'combo';
+export type EnemyAttackId = 'attack' | 'kick' | 'heavy' | 'combo' | 'grab';
 
 export interface EnemyAttackDef {
   id: EnemyAttackId;
@@ -250,6 +250,8 @@ export interface EnemyAttackDef {
   knockback: number;
   /** Optional second strike of a combo (lands only if the first connected). */
   second?: { active: number; damage: number; knockback: number };
+  /** Grab move: on active hit the player is held for `hold` seconds, then thrown. */
+  grab?: { hold: number; damage: number; knockback: number };
 }
 
 export interface EnemyDef {
@@ -307,7 +309,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.72,
         reach: 1.0,
         triggerRange: 0.95,
-        weight: 0.6,
+        weight: 0.5,
         knockback: 0.3,
       },
       {
@@ -320,8 +322,22 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.86,
         reach: 1.15,
         triggerRange: 0.95,
-        weight: 0.4,
+        weight: 0.35,
         knockback: 0.34,
+      },
+      {
+        id: 'grab',
+        motion: 'enemy-grab',
+        label: 'つかみ',
+        sublabel: 'GRAB',
+        damage: 0,
+        active: 0.4,
+        duration: 1.3,
+        reach: 1.0,
+        triggerRange: 0.95,
+        weight: 0.15,
+        knockback: 0,
+        grab: { hold: 0.55, damage: 8, knockback: 0.38 },
       },
     ],
     cooldownMin: 0.9,
@@ -355,7 +371,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.72,
         reach: 1.08,
         triggerRange: 1.02,
-        weight: 0.4,
+        weight: 0.35,
         knockback: 0.3,
       },
       {
@@ -368,7 +384,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.86,
         reach: 1.2,
         triggerRange: 1.02,
-        weight: 0.25,
+        weight: 0.22,
         knockback: 0.38,
       },
       {
@@ -386,6 +402,20 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         second: { active: 0.58, damage: 11, knockback: 0.46 },
       },
       {
+        id: 'grab',
+        motion: 'enemy-grab',
+        label: 'つかみ',
+        sublabel: 'GRAB',
+        damage: 0,
+        active: 0.4,
+        duration: 1.3,
+        reach: 1.06,
+        triggerRange: 1.02,
+        weight: 0.13,
+        knockback: 0,
+        grab: { hold: 0.55, damage: 14, knockback: 0.55 },
+      },
+      {
         id: 'heavy',
         motion: 'enemy-sweep',
         label: '大振り',
@@ -395,7 +425,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.96,
         reach: 1.24,
         triggerRange: 1.02,
-        weight: 0.15,
+        weight: 0.1,
         knockback: 0.48,
       },
     ],

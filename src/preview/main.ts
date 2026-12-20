@@ -113,7 +113,7 @@ function selectMotion(id: string, speed = 1): void {
 // ------------------------------------------------------------------ combo timings
 // Contact times and playback speeds come from the same rules the game uses,
 // so the viewer shows the real active windows instead of hand-tuned delays.
-type ComboName = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'elbow' | 'knee' | 'axe' | 'enemy-attack' | 'enemy-kick' | 'enemy-combo' | 'enemy-sweep';
+type ComboName = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'elbow' | 'knee' | 'axe' | 'enemy-attack' | 'enemy-kick' | 'enemy-combo' | 'enemy-sweep' | 'enemy-grab';
 type HitTarget = 'enemy' | 'player';
 
 interface Combo {
@@ -234,6 +234,25 @@ const COMBOS: Record<ComboName, Combo> = {
       fx: 'enemy',
       knockback: move.knockback,
       hitstop: 0.05,
+    } satisfies Combo;
+  })(),
+  'enemy-grab': (() => {
+    const move = ENEMIES.boss.attacks.find((a) => a.id === 'grab')!;
+    return {
+      label: '敵のつかみ',
+      sub: 'GRAB → THROW',
+      player: 'idle',
+      playerSpeed: 1,
+      contact: move.active,
+      active: { start: move.active, end: move.duration },
+      target: 'player',
+      reaction: 'hurt',
+      reactionSpeed: PLAYER_HURT_SPEED,
+      distance: move.reach - 0.08,
+      enemyStart: move.motion,
+      fx: 'enemy',
+      knockback: move.grab?.knockback ?? 0,
+      hitstop: 0.08,
     } satisfies Combo;
   })(),
   'enemy-sweep': (() => {
@@ -537,7 +556,7 @@ if (import.meta.env.DEV) {
       enemyFrozen = null;
       enemyAnimator.play('idle', { blendDuration: 0 });
     },
-    /** Run a scripted fight combo (punch / kick / high / low / upper / rush / elbow / knee / axe / enemy-attack / enemy-kick / enemy-combo / enemy-sweep).
+    /** Run a scripted fight combo (punch / kick / high / low / upper / rush / elbow / knee / axe / enemy-attack / enemy-kick / enemy-combo / enemy-sweep / enemy-grab).
      * Optional second argument shifts the contact by that many seconds. */
     combo(name: ComboName, contactOffset = 0): void {
       combo(name, contactOffset);
