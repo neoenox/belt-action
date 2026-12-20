@@ -132,6 +132,14 @@ interface HitLightFx {
   peak: number;
 }
 
+interface BoltFx {
+  line: THREE.LineSegments;
+  geo: THREE.BufferGeometry;
+  mat: THREE.LineBasicMaterial;
+  age: number;
+  life: number;
+}
+
 /** Trailing-ribbon style per attack: which limb joint to trace and its glow. */
 const TRAIL_STYLES: Record<AttackId, { color: number; width: number; joint: string }> = {
   punch: { color: 0xffe9a8, width: 0.085, joint: 'handR' },
@@ -338,16 +346,122 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   motes.frustumCulled = false;
   scene.add(motes);
 
-  // Screen-space impact feedback (flash overlay + combo popup).
+  // Sun halo + horizontal lens streak in the sunset sky.
+  const streakCanvas = document.createElement('canvas');
+  streakCanvas.width = 256;
+  streakCanvas.height = 32;
+  const streakCtx = streakCanvas.getContext('2d');
+  if (streakCtx) {
+    const g = streakCtx.createLinearGradient(0, 0, 256, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.95)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    streakCtx.fillStyle = g;
+    streakCtx.fillRect(0, 0, 256, 32);
+    streakCtx.globalCompositeOperation = 'destination-in';
+    const vg = streakCtx.createLinearGradient(0, 0, 0, 32);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(0.5, 'rgba(0,0,0,1)');
+    vg.addColorStop(1, 'rgba(0,0,0,0)');
+    streakCtx.fillStyle = vg;
+    streakCtx.fillRect(0, 0, 256, 32);
+  }
+  const sunStreakTex = new THREE.CanvasTexture(streakCanvas);
+  const sunHaloMat = new THREE.SpriteMaterial({
+    map: moteTex,
+    color: 0xffe4ac,
+    transparent: true,
+    opacity: 0.45,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const sunHalo = new THREE.Sprite(sunHaloMat);
+  sunHalo.scale.set(9, 9, 1);
+  sunHalo.position.set(7.2, 3.2, -27.1);
+  scene.add(sunHalo);
+  const sunStreakMat = new THREE.SpriteMaterial({
+    map: sunStreakTex,
+    color: 0xffd9a0,
+    transparent: true,
+    opacity: 0.3,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const sunStreak = new THREE.Sprite(sunStreakMat);
+  sunStreak.scale.set(11, 1.3, 1);
+  sunStreak.position.set(7.2, 3.2, -27.0);
+  scene.add(sunStreak);
+
+  // Glowing head for the active attack ribbon + combo aura sprite/light.
+  const trailGlowMat = new THREE.SpriteMaterial({
+    map: moteTex,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const trailGlow = new THREE.Sprite(trailGlowMat);
+  trailGlow.renderOrder = 24;
+  trailGlow.scale.setScalar(0.4);
+  scene.add(trailGlow);
+  const comboGlowMat = new THREE.SpriteMaterial({
+    map: moteTex,
+    color: 0xffd27a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const comboGlow = new THREE.Sprite(comboGlowMat);
+  comboGlow.position.set(0, 1.15, 0.85);
+  comboGlow.renderOrder = 15;
+  scene.add(comboGlow);
+  const comboAura = new THREE.PointLight(0xffd27a, 0, 6.5, 2);
+  scene.add(comboAura);
+
+  // Electric crackle bolts.
+  const bolts: BoltFx[] = [];
+  const boltGroup = new THREE.Group();
+  scene.add(boltGroup);
+  const COMBO_HOLD_TIME = 1.6;
+  const COMBO_COLORS = [0xfff2c8, 0xffd27a, 0xff9f4a, 0xff6fb0, 0xc08bff, 0x7fe8ff, 0xfff07a, 0xff6a5a];
+  function comboColor(count: number): number {
+    return COMBO_COLORS[Math.min(count, COMBO_COLORS.length - 1)] ?? COMBO_COLORS[COMBO_COLORS.length - 1]!;
+  }
+
+  // Screen-space impact feedback (flash overlay + combo meter).
   const parentEl = canvas.parentElement;
   const flashEl = document.createElement('div');
   flashEl.className = 'hit-flash';
   flashEl.setAttribute('aria-hidden', 'true');
   parentEl?.appendChild(flashEl);
-  const comboEl = document.createElement('div');
-  comboEl.className = 'combo-pop';
-  comboEl.setAttribute('aria-hidden', 'true');
-  parentEl?.appendChild(comboEl);
+  const comboWrap = document.createElement('div');
+  comboWrap.className = 'combo-meter';
+  comboWrap.setAttribute('aria-hidden', 'true');
+  comboWrap.dataset.tier = '1';
+  const comboNumEl = document.createElement('span');
+  comboNumEl.className = 'combo-meter__num';
+  comboNumEl.textContent = '1';
+  const comboBody = document.createElement('span');
+  comboBody.className = 'combo-meter__body';
+  const comboHitEl = document.createElement('span');
+  comboHitEl.className = 'combo-meter__hit';
+  comboHitEl.textContent = 'HIT';
+  const comboRankEl = document.createElement('span');
+  comboRankEl.className = 'combo-meter__rank';
+  const comboDmgEl = document.createElement('span');
+  comboDmgEl.className = 'combo-meter__dmg';
+  const comboBar = document.createElement('span');
+  comboBar.className = 'combo-meter__bar';
+  const comboBarFill = document.createElement('span');
+  comboBarFill.className = 'combo-meter__barfill';
+  comboBar.append(comboBarFill);
+  comboBody.append(comboHitEl, comboRankEl, comboDmgEl);
+  comboWrap.append(comboNumEl, comboBody, comboBar);
+  parentEl?.appendChild(comboWrap);
   const speedEl = document.createElement('div');
   speedEl.className = 'speed-lines';
   speedEl.setAttribute('aria-hidden', 'true');
@@ -356,6 +470,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   let speedLevel = 0;
   let camKick = 0;
   let comboCount = 0;
+  let comboDamage = 0;
   let comboTimer = 0;
   let lastSlashSerial = -1;
 
@@ -549,6 +664,59 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     shockRings.push({ mesh, mat, age: 0, life, scale });
   }
 
+  function spawnBolt(x: number, y: number, color: number, branches = 2): void {
+    for (let b = 0; b < branches; b++) {
+      const pts: number[] = [];
+      let cx = x + (Math.random() - 0.5) * 0.2;
+      let cy = y + (Math.random() - 0.5) * 0.2;
+      const angle = Math.random() * Math.PI * 2;
+      const len = 0.45 + Math.random() * 0.45;
+      const segs = 5;
+      for (let i = 0; i < segs; i++) {
+        const t = (i + 1) / segs;
+        let nx = x + Math.cos(angle) * len * t + (Math.random() - 0.5) * 0.16;
+        let ny = y + Math.sin(angle) * len * t + (Math.random() - 0.5) * 0.16;
+        if (i === segs - 1) {
+          nx = x + Math.cos(angle) * len;
+          ny = y + Math.sin(angle) * len;
+        }
+        pts.push(cx, cy, 0.54, nx, ny, 0.54);
+        cx = nx;
+        cy = ny;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const mat = new THREE.LineBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const line = new THREE.LineSegments(geo, mat);
+      line.renderOrder = 24;
+      boltGroup.add(line);
+      bolts.push({ line, geo, mat, age: 0, life: 0.18 + Math.random() * 0.08 });
+    }
+  }
+
+  function updateBolts(dt: number): void {
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const bolt = bolts[i]!;
+      bolt.age += dt;
+      const t = Math.min(1, bolt.age / bolt.life);
+      if (t >= 1) {
+        boltGroup.remove(bolt.line);
+        bolt.geo.dispose();
+        bolt.mat.dispose();
+        bolts.splice(i, 1);
+        continue;
+      }
+      bolt.mat.opacity = (1 - t) ** 1.3 * 0.95;
+    }
+  }
+
   function spawnPillar(x: number, color: number): void {
     const mat = new THREE.MeshBasicMaterial({
       color,
@@ -675,6 +843,16 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     } else if (currentTrail) {
       currentTrail.active = false;
     }
+    if (inEmit && attack && currentTrail && currentTrail.points.length > 0) {
+      const tip = currentTrail.points[currentTrail.points.length - 1]!;
+      const style = TRAIL_STYLES[attack.id];
+      trailGlow.position.set(tip.x, tip.y, 0.54);
+      trailGlowMat.color.setHex(style.color);
+      trailGlowMat.opacity = 0.85;
+      trailGlow.scale.setScalar(0.3 + 0.1 * Math.sin(now * 42));
+    } else {
+      trailGlowMat.opacity = Math.max(0, trailGlowMat.opacity - 0.12);
+    }
     for (let i = trails.length - 1; i >= 0; i--) {
       const trail = trails[i]!;
       if (!trail.active) {
@@ -738,17 +916,52 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     }
   }
 
-  function registerHit(killed: boolean): void {
-    if (comboTimer <= 0) comboCount = 0;
+  function registerHit(killed: boolean, damage: number, hitX: number, playerX: number): void {
+    if (comboTimer <= 0) {
+      comboCount = 0;
+      comboDamage = 0;
+    }
     comboCount += 1;
-    comboTimer = 1.6;
+    comboDamage += damage;
+    comboTimer = killed ? COMBO_HOLD_TIME + 0.4 : COMBO_HOLD_TIME;
     const count = comboCount;
-    comboEl.textContent = killed ? `K.O.!! ${count} HIT` : count >= 2 ? `${count} HIT COMBO!` : 'HIT!';
-    comboEl.classList.remove('is-show', 'is-kill', 'is-big');
-    void comboEl.offsetWidth; // restart the CSS pop animation
-    if (killed) comboEl.classList.add('is-kill');
-    else if (count >= 3) comboEl.classList.add('is-big');
-    comboEl.classList.add('is-show');
+    const tier = Math.min(6, count);
+    comboWrap.dataset.tier = String(tier);
+    comboNumEl.textContent = String(count);
+    comboHitEl.textContent = killed ? 'K.O.!!' : 'HIT';
+    comboDmgEl.textContent = `${comboDamage} DMG`;
+    comboRankEl.textContent = killed
+      ? 'FINISH'
+      : count >= 5
+        ? 'UNSTOPPABLE!'
+        : count >= 4
+          ? 'BRUTAL!'
+          : count >= 3
+            ? 'GREAT!'
+            : count >= 2
+              ? 'NICE!'
+              : '';
+    comboGlowMat.color.setHex(comboColor(count));
+    comboWrap.classList.toggle('is-ko', killed);
+    comboWrap.classList.remove('is-pulse');
+    void comboWrap.offsetWidth; // restart the CSS pulse animation
+    comboWrap.classList.add('is-on', 'is-pulse');
+
+    // Milestone burst: rings, extra light, crackling bolts and speed lines.
+    const color = comboColor(count);
+    if (count >= 2) {
+      spawnShockRing(playerX, 1.05, color, 0.55 + count * 0.07, 0.3);
+      spawnHitLight(playerX, 1.25, color, 9 + Math.min(count, 8) * 4, 0.24);
+      if (count >= 3) {
+        spawnBolt(hitX, 1.25, color, count >= 4 ? 3 : 2);
+        speedLevel = Math.max(speedLevel, Math.min(0.55, 0.24 + count * 0.045));
+        camKick = Math.max(camKick, 0.05 + Math.min(count, 6) * 0.012);
+      }
+      if (count >= 4) {
+        spawnShockRing(playerX, 0.04, color, 0.8 + count * 0.06, 0.4, true);
+        flashLevel = Math.max(flashLevel, 0.16 + Math.min(count, 6) * 0.035);
+      }
+    }
   }
 
   function spawnSlash(state: GameState): void {
@@ -1077,7 +1290,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         spawnSpark(event.x, event.heavy ? 1.35 : 1.1, kind);
         camKick = Math.max(camKick, event.killed ? 0.2 : event.heavy ? 0.15 : 0.06);
         triggerFlash(event.killed ? 'kill' : event.heavy ? 'heavy' : 'light');
-        registerHit(event.killed);
+        registerHit(event.killed, event.damage, event.x, state.player.x);
+        if (event.heavy || event.killed) {
+          spawnBolt(event.x, event.heavy ? 1.35 : 1.15, event.killed ? 0xfff0c8 : 0xffd27a, event.killed ? 3 : 1);
+        }
         const lightColor = event.killed ? 0xfff0c0 : event.heavy ? 0xffc070 : 0xfff0d0;
         spawnHitLight(event.x, event.heavy ? 1.4 : 1.15, lightColor, event.killed ? 22 : event.heavy ? 14 : 7, event.killed ? 0.36 : event.heavy ? 0.28 : 0.2);
         spawnShockRing(event.x, event.heavy ? 1.2 : 1.02, event.killed ? 0xffe9b0 : event.heavy ? 0xffb45a : 0xffdf9a, event.killed ? 1.15 : event.heavy ? 0.95 : 0.65, event.heavy ? 0.36 : 0.28);
@@ -1091,15 +1307,37 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         triggerFlash('enemy');
         spawnHitLight(event.x, 1.2, 0xff6a5a, 10, 0.26);
         spawnShockRing(event.x, 1.1, 0xff6a5a, 0.7, 0.28);
+        spawnBolt(event.x, 1.2, 0xff6a5a, 1);
         comboTimer = 0;
         comboCount = 0;
+        comboDamage = 0;
+        comboWrap.classList.remove('is-on', 'is-pulse', 'is-ko');
       }
     }
     comboTimer = Math.max(0, comboTimer - dt);
-    if (comboTimer <= 0) comboCount = 0;
-    flashLevel = Math.max(0, flashLevel - dt * 4.2);
+    if (comboTimer <= 0) {
+      comboCount = 0;
+      comboDamage = 0;
+      comboWrap.classList.remove('is-on', 'is-pulse', 'is-ko');
+    }
+    comboBarFill.style.transform = `scaleX(${Math.min(1, comboTimer / COMBO_HOLD_TIME).toFixed(3)})`;
+    // Combo aura (world light + soft glow sprite on the player).
+    const auraOn = comboCount >= 2 && comboTimer > 0;
+    const auraPulse = 0.72 + 0.28 * Math.sin(viewTime * 17);
+    const auraTarget = auraOn ? (9 + Math.min(comboCount, 8) * 5.5) * auraPulse : 0;
+    comboAura.intensity += (auraTarget - comboAura.intensity) * Math.min(1, dt * 14);
+    comboAura.color.setHex(comboColor(comboCount));
+    comboAura.position.set(state.player.x + 0.12, 1.05, 1.6);
+    const glowTarget = auraOn ? Math.min(0.6, 0.28 + comboCount * 0.045) * auraPulse : 0;
+    comboGlowMat.opacity += (glowTarget - comboGlowMat.opacity) * Math.min(1, dt * 14);
+    comboGlowMat.color.setHex(comboColor(comboCount));
+    comboGlow.position.set(state.player.x, 1.12, 0.8);
+    const glowScale = 1.35 + Math.min(comboCount, 8) * 0.12 + 0.1 * Math.sin(viewTime * 13);
+    comboGlow.scale.set(glowScale, glowScale, 1);
+
+    flashLevel = Math.max(0, flashLevel - dt * 3.4);
     flashEl.style.opacity = flashLevel.toFixed(3);
-    speedLevel = Math.max(0, speedLevel - dt * 4.6);
+    speedLevel = Math.max(0, speedLevel - dt * 3.8);
     speedEl.style.opacity = speedLevel.toFixed(3);
     camKick *= Math.exp(-dt * 9);
 
@@ -1107,6 +1345,13 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     const target = desiredCamX(state);
     camX += (target - camX) * (1 - Math.exp(-dt * 5.5));
     applyCamera(state.shake, camKick);
+
+    // Keep the sun halo / lens streak glued to the backdrop sun.
+    const flareScale = Math.min(1, Math.max(0.45, aspect / 1.6));
+    sunHalo.position.set(camX + 7.2 * flareScale, 3.2, -27.1);
+    sunStreak.position.set(camX + 7.2 * flareScale, 3.2, -27.0);
+    sunHaloMat.opacity = 0.42 + 0.08 * Math.sin(viewTime * 1.3);
+    sunStreakMat.opacity = 0.24 + 0.06 * Math.sin(viewTime * 1.7 + 1.0);
 
     spawnSlash(state);
     updatePlayer(state, dt);
@@ -1117,6 +1362,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     updateShockRings(dt);
     updatePillars(dt);
     updateHitLights(dt);
+    updateBolts(dt);
     updateMotes(dt, camX);
   }
 
@@ -1157,6 +1403,15 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       slot.life = 1;
       slot.peak = 0;
     }
+    for (const bolt of bolts) {
+      boltGroup.remove(bolt.line);
+      bolt.geo.dispose();
+      bolt.mat.dispose();
+    }
+    bolts.length = 0;
+    comboAura.intensity = 0;
+    comboGlowMat.opacity = 0;
+    trailGlowMat.opacity = 0;
     speedLevel = 0;
     speedEl.style.opacity = '0';
     player.key = '';
@@ -1165,10 +1420,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     camKick = 0;
     flashLevel = 0;
     comboCount = 0;
+    comboDamage = 0;
     comboTimer = 0;
     lastSlashSerial = -1;
     flashEl.style.opacity = '0';
-    comboEl.classList.remove('is-show', 'is-kill', 'is-big');
+    comboWrap.classList.remove('is-on', 'is-pulse', 'is-ko');
     applyCamera(0);
   }
 
@@ -1176,7 +1432,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     window.removeEventListener('resize', resize);
     reset();
     flashEl.remove();
-    comboEl.remove();
+    comboWrap.remove();
     speedEl.remove();
     starGeometry.dispose();
     ringGeometry.dispose();
@@ -1190,6 +1446,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     moteGeo.dispose();
     moteTex.dispose();
     moteMat.dispose();
+    sunStreakTex.dispose();
+    sunHaloMat.dispose();
+    sunStreakMat.dispose();
+    trailGlowMat.dispose();
+    comboGlowMat.dispose();
     renderer.setAnimationLoop(null);
     renderer.dispose();
   }
