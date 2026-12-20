@@ -873,6 +873,69 @@ if len(argv) > 3 and argv[3] == 'glb':
         obj.parent = arm_obj
         obj.matrix_parent_inverse = Matrix.Identity(4)
 
+    # ---- vertex-colour cavity AO so creases read in-engine ---------------
+    from mathutils.bvhtree import BVHTree
+    verts_all = []
+    polys_all = []
+    base = 0
+    for obj in part_objs.values():
+        mw = obj.matrix_world
+        for v in obj.data.vertices:
+            verts_all.append(mw @ v.co)
+        for poly in obj.data.polygons:
+            idx = [base + i for i in poly.vertices]
+            for k in range(1, len(idx) - 1):
+                polys_all.append((idx[0], idx[k], idx[k + 1]))
+        base += len(obj.data.vertices)
+    bvh = BVHTree.FromPolygons(verts_all, polys_all, all_triangles=True)
+
+    hemi = []
+    for i in range(10):
+        u = (i + 0.5) / 10.0
+        phi = i * 2.39996323
+        rr = math.sqrt(u)
+        hemi.append((rr * math.cos(phi), rr * math.sin(phi), math.sqrt(max(0.0, 1.0 - u))))
+    MAX_D = 0.085
+
+    def skin_warmth(p):
+        r = max(0.0, 1.0 - (p - Vector((0, -0.092, HEAD_Z))).length / 0.055)
+        for sgn in (-1, 1):
+            r = max(r, 0.85 * max(0.0, 1.0 - (p - Vector((sgn * 0.080, 0.004, HEAD_Z))).length / 0.050))
+            r = max(r, 0.70 * max(0.0, 1.0 - (p - Vector((sgn * 0.045, -0.058, HEAD_Z - 0.030))).length / 0.050))
+        return min(1.0, r)
+
+    for group, obj in part_objs.items():
+        mesh = obj.data
+        mw = obj.matrix_world
+        rot = mw.to_3x3()
+        attr = mesh.color_attributes.new(name='Col', type='FLOAT_COLOR', domain='POINT')
+        for i, v in enumerate(mesh.vertices):
+            n = (rot @ v.normal).normalized()
+            p = mw @ v.co
+            up = Vector((0, 0, 1)) if abs(n.z) < 0.9 else Vector((1, 0, 0))
+            t = n.cross(up).normalized()
+            b = n.cross(t)
+            origin = p + n * 0.0025
+            occ = 0.0
+            for hx, hy, hz in hemi:
+                d = (t * hx + b * hy + n * hz).normalized()
+                hit = bvh.ray_cast(origin, d, MAX_D)
+                if hit[0] is not None:
+                    occ += 1.0 - hit[3] / MAX_D
+            ao = 1.0 - 0.30 * min(1.0, (occ / len(hemi)) * 1.5)
+            warm = 0.0
+            if group in ('head', 'neck'):
+                warm = skin_warmth(p)
+            elif group.startswith('hand'):
+                warm = 0.35
+            attr.data[i].color = (ao, ao * (1.0 - 0.10 * warm) * 0.992, ao * (1.0 - 0.13 * warm) * 0.98, 1.0)
+        idx_col = mesh.color_attributes.find('Col')
+        mesh.color_attributes.active_color_index = idx_col
+        try:
+            mesh.color_attributes.render_color_index = idx_col
+        except Exception:
+            pass
+
     bpy.ops.object.select_all(action='DESELECT')
     arm_obj.select_set(True)
     for o in part_objs.values():
@@ -881,6 +944,7 @@ if len(argv) > 3 and argv[3] == 'glb':
     bpy.ops.export_scene.gltf(
         filepath=OUT, export_format='GLB', use_selection=True,
         export_apply=False, export_yup=True, export_skins=True, export_animations=False,
+        export_vertex_color='ACTIVE', export_all_vertex_colors=False,
     )
     print('EXPORTED', OUT, 'parts:', [o.name for o in part_objs.values()])
     raise SystemExit(0)
