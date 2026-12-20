@@ -224,15 +224,33 @@ add_loft('HemBand', [
 ], mat=JACKET_LIGHT, level=1, cap=False)
 for ang in (0.0,):
     pass
+# The torso cross-section (rx, ry) by height, same control rings as the Jacket
+# loft, so the seams sit on the surface instead of hovering at the flanks.
+TORSO_RINGS = [
+    (0.885, 0.178, 0.130), (0.985, 0.165, 0.124), (1.060, 0.150, 0.116),
+    (1.190, 0.186, 0.136), (1.300, 0.226, 0.146), (1.362, 0.250, 0.138),
+    (1.405, 0.205, 0.118), (1.440, 0.128, 0.096),
+]
+def torso_radii(z):
+    if z <= TORSO_RINGS[0][0]:
+        return TORSO_RINGS[0][1], TORSO_RINGS[0][2]
+    for (z0, rx0, ry0), (z1, rx1, ry1) in zip(TORSO_RINGS, TORSO_RINGS[1:]):
+        if z <= z1:
+            t = (z - z0) / (z1 - z0)
+            return rx0 + (rx1 - rx0) * t, ry0 + (ry1 - ry0) * t
+    return TORSO_RINGS[-1][1], TORSO_RINGS[-1][2]
+
 for side in (-1, 1):
-    add_tube(f'SideSeam{side}', [
-        (side * 0.176, 0.004, 0.91), (side * 0.163, 0.006, 1.06),
-        (side * 0.200, 0.010, 1.20), (side * 0.236, 0.012, 1.33),
-    ], 0.0035, JACKET_DARK)
-    add_tube(f'BackSeam{side}', [
-        (side * 0.030, 0.132, 0.90), (side * 0.026, 0.134, 1.06),
-        (side * 0.032, 0.146, 1.20), (side * 0.040, 0.140, 1.34),
-    ], 0.0035, JACKET_DARK)
+    side_pts = []
+    back_pts = []
+    for z in (0.905, 0.965, 1.03, 1.10, 1.18, 1.26, 1.325):
+        rx, _ = torso_radii(z)
+        side_pts.append((side * rx * 0.975, 0.0, z))
+    for z in (0.90, 0.965, 1.03, 1.10, 1.18, 1.26, 1.34):
+        rx, ry = torso_radii(z)
+        back_pts.append((side * 0.030, ry * math.sqrt(max(0.0, 1.0 - (0.030 / rx) ** 2)) * 0.97, z))
+    add_tube(f'SideSeam{side}', side_pts, 0.0032, JACKET_DARK)
+    add_tube(f'BackSeam{side}', back_pts, 0.0032, JACKET_DARK)
 
 # Buttons (disc + rim), 5 across the chest
 for i in range(5):
@@ -444,19 +462,24 @@ for side in (-1, 1):
     # hand frame: follows the forearm; slight wrist tilt
     Rh = Rf @ Euler((math.radians(8), 0, 0), 'XYZ').to_matrix()
     def hp(x, y, z, _w=wrist, _R=Rh):
-        return _w + _R @ (Vector((x, y, z)) * 1.12)
+        return _w + _R @ Vector((x, y, z))
     hand_euler = Rh.to_euler()
-    add_uv_sphere(f'Wrist{side}', hp(0, 0, 0.022), (0.038, 0.038, 0.056), SKIN, 22, 14, rot=hand_euler)
-    add_box(f'Palm{side}', hp(0, 0.002, -0.048), (0.080, 0.058, 0.082), SKIN, rot=hand_euler, bevel=0.024)
-    for k in range(4):
-        fx = -0.029 + k * 0.0195
-        add_uv_sphere(f'Finger{side}_{k}_a', hp(fx, -0.014, -0.084), (0.0105, 0.0135, 0.027), SKIN, 16, 12, rot=hand_euler)
-        add_uv_sphere(f'Finger{side}_{k}_b', hp(fx, -0.033, -0.062), (0.0100, 0.0125, 0.023), SKIN_SHADE, 16, 12,
-                      rot=(hand_euler.x - 0.55, hand_euler.y, hand_euler.z))
-        add_uv_sphere(f'Knuckle{side}_{k}', hp(fx, -0.026, -0.096), (0.0115, 0.0135, 0.014), SKIN, 14, 10)
-    add_uv_sphere(f'Thumb{side}', hp(-sx * 0.042, -0.016, -0.050), (0.017, 0.025, 0.038), SKIN, 18, 12,
+    curl_euler = (Rh @ Euler((-0.55, 0, 0), 'XYZ').to_matrix()).to_euler()
+    add_uv_sphere(f'Wrist{side}', hp(0, 0, 0.018), (0.034, 0.034, 0.046), SKIN, 22, 14, rot=hand_euler)
+    # Rounded fist: palm block + one curled finger pillow, tucked together.
+    add_uv_sphere(f'Palm{side}', hp(0, 0.002, -0.036), (0.041, 0.036, 0.046), SKIN, 24, 16, rot=hand_euler)
+    add_box(f'FingerBlock{side}', hp(0, -0.020, -0.062), (0.068, 0.046, 0.050), SKIN,
+            rot=curl_euler, bevel=0.020)
+    # shallow grooves between the four fingers + a soft knuckle ridge
+    for k in range(3):
+        gx = -0.017 + k * 0.017
+        add_tube(f'FingerLine{side}_{k}', [
+            hp(gx, -0.044, -0.050), hp(gx, -0.047, -0.064), hp(gx, -0.041, -0.078),
+        ], 0.0022, SKIN_SHADE)
+    add_uv_sphere(f'Knuckles{side}', hp(0, -0.026, -0.048), (0.034, 0.015, 0.017), SKIN, 20, 12, rot=hand_euler)
+    add_uv_sphere(f'Thumb{side}', hp(-sx * 0.036, -0.016, -0.040), (0.016, 0.021, 0.032), SKIN, 18, 12,
                   rot=(hand_euler.x + 0.4, hand_euler.y, sx * 0.5))
-    add_uv_sphere(f'ThumbTip{side}', hp(-sx * 0.040, -0.034, -0.070), (0.014, 0.018, 0.022), SKIN, 16, 10,
+    add_uv_sphere(f'ThumbTip{side}', hp(-sx * 0.032, -0.030, -0.060), (0.012, 0.016, 0.020), SKIN, 16, 10,
                   rot=(hand_euler.x + 0.5, hand_euler.y, sx * 0.6))
 
 # ================================================================== LEGS & SHOES
@@ -501,11 +524,8 @@ add_loft('ShirtCollar', [
 # Jacket front tension folds (subtle ridges from the armpits toward the placket)
 for side in (-1, 1):
     add_tube(f'FrontFoldA{side}', [
-        (side * 0.170, 0.020, 1.275), (side * 0.130, -0.118, 1.210), (side * 0.060, -0.128, 1.165),
-    ], 0.0045, JACKET_FOLD)
-    add_tube(f'FrontFoldB{side}', [
-        (side * 0.130, 0.096, 1.120), (side * 0.070, 0.124, 1.065), (side * 0.020, 0.126, 1.030),
-    ], 0.004, JACKET_FOLD)
+        (side * 0.150, 0.000, 1.275), (side * 0.110, -0.105, 1.210), (side * 0.055, -0.122, 1.165),
+    ], 0.0040, JACKET_FOLD)
     # raglan / shoulder seam running from the collar to the shoulder cap
     add_tube(f'YokeSeam{side}', [
         (side * 0.070, -0.062, 1.445), (side * 0.150, -0.050, 1.410), (side * 0.226, -0.020, 1.368),
@@ -778,7 +798,7 @@ if len(argv) > 3 and argv[3] == 'glb':
         if group.startswith('arm'):
             side = group[-1]
             proj = (co - ARM_S[side]).dot(ARM_DIR[side])
-            w = sstep(-0.03, 0.075, proj)
+            w = sstep(-0.02, 0.10, proj)
             return {group: w, 'chest': 1.0 - w}
         if group.startswith('forearm'):
             side = group[-1]
