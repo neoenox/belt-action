@@ -745,3 +745,72 @@ kbd {
     backdrop-filter: none;
   }
 }
+
+/* ------------------------------------------------------------------ hit feedback */
+.hit-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  will-change: opacity;
+}
+
+.combo-pop {
+  position: absolute;
+  top: 21%;
+  left: 50%;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(1.9rem, 5.2vw, 4rem);
+  letter-spacing: 0.06em;
+  color: #fff7d6;
+  white-space: nowrap;
+  text-shadow:
+    0 0 18px rgba(255, 190, 90, 0.95),
+    0 3px 0 rgba(120, 36, 30, 0.75),
+    0 0 42px rgba(255, 110, 70, 0.65);
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+.combo-pop.is-show {
+  animation: combo-pop 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.combo-pop.is-big {
+  color: #ffe9a8;
+  font-size: clamp(2.3rem, 6.4vw, 4.8rem);
+}
+
+.combo-pop.is-kill {
+  color: #fff2b0;
+  font-size: clamp(2.6rem, 7.4vw, 5.6rem);
+  text-shadow:
+    0 0 24px rgba(255, 140, 80, 1),
+    0 4px 0 rgba(150, 30, 50, 0.85),
+    0 0 60px rgba(255, 70, 110, 0.85);
+}
+
+@keyframes combo-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -38%) scale(0.5) rotate(-7deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, -52%) scale(1.28) rotate(4deg);
+  }
+  48% {
+    opacity: 1;
+    transform: translate(-50%, -58%) scale(1.02) rotate(-1.5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -76%) scale(1.08) rotate(0deg);
+  }
+}
