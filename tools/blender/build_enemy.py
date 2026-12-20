@@ -36,7 +36,7 @@ def principled(name, color, roughness=0.55, metallic=0.0, spec=0.35):
 
 SKIN = principled('Skin', (0.58, 0.36, 0.26), 0.55)
 SKIN_SHADE = principled('SkinShade', (0.42, 0.24, 0.17), 0.58)
-LIP = principled('Lip', (0.40, 0.20, 0.18), 0.55)
+LIP = principled('Lip', (0.37, 0.21, 0.18), 0.55)
 JACKET = principled('Jacket', (0.020, 0.028, 0.070), 0.72)
 JACKET_LIGHT = principled('JacketLight', (0.058, 0.074, 0.150), 0.65)
 JACKET_DARK = principled('JacketDark', (0.010, 0.014, 0.038), 0.75)
@@ -240,6 +240,11 @@ def torso_radii(z):
             return rx0 + (rx1 - rx0) * t, ry0 + (ry1 - ry0) * t
     return TORSO_RINGS[-1][1], TORSO_RINGS[-1][2]
 
+def torso_surf(z, ang_deg, k=1.0):
+    rx, ry = torso_radii(z)
+    a = math.radians(ang_deg)
+    return (rx * k * math.cos(a), ry * k * math.sin(a), z)
+
 for side in (-1, 1):
     side_pts = []
     back_pts = []
@@ -318,6 +323,9 @@ HEAD_Z = 1.665
 add_uv_sphere('Head', (0, 0.010, HEAD_Z + 0.010), (0.078, 0.096, 0.102), SKIN, 40, 28, level=1)
 add_uv_sphere('Jaw', (0, -0.012, HEAD_Z - 0.040), (0.064, 0.070, 0.068), SKIN, 32, 20, level=1)
 add_uv_sphere('Chin', (0, -0.056, HEAD_Z - 0.088), (0.032, 0.030, 0.028), SKIN, 24, 16, level=1)
+add_uv_sphere('Occiput', (0, 0.046, HEAD_Z + 0.012), (0.064, 0.062, 0.072), SKIN, 28, 18, level=1)
+for side in (-1, 1):
+    add_uv_sphere(f'JawAngle{side}', (side * 0.047, -0.008, HEAD_Z - 0.058), (0.017, 0.022, 0.024), SKIN, 20, 14, level=1)
 # ears with helix, concha and lobe
 for side in (-1, 1):
     add_uv_sphere(f'Ear{side}', (side * 0.079, 0.006, HEAD_Z + 0.000), (0.010, 0.024, 0.034), SKIN, 20, 14)
@@ -333,8 +341,8 @@ for side in (-1, 1):
     add_uv_sphere(f'NoseAla{side}', (side * 0.011, -0.092, HEAD_Z - 0.010), (0.0075, 0.010, 0.008), SKIN, 14, 10)
     add_uv_sphere(f'Nostril{side}', (side * 0.009, -0.094, HEAD_Z - 0.016), (0.0038, 0.006, 0.003), SKIN_SHADE, 10, 8)
 # lips + mouth line (scowl, corners down)
-add_uv_sphere('UpperLip', (0, -0.081, HEAD_Z - 0.056), (0.021, 0.009, 0.0045), LIP, 20, 12)
-add_uv_sphere('LowerLip', (0, -0.079, HEAD_Z - 0.069), (0.019, 0.010, 0.006), LIP, 20, 12)
+add_uv_sphere('UpperLip', (0, -0.081, HEAD_Z - 0.056), (0.019, 0.007, 0.0038), LIP, 20, 12)
+add_uv_sphere('LowerLip', (0, -0.079, HEAD_Z - 0.068), (0.017, 0.008, 0.0050), SKIN_SHADE, 20, 12)
 add_tube('Mouth', [(-0.027, -0.079, HEAD_Z - 0.060), (-0.010, -0.086, HEAD_Z - 0.061),
                    (0.010, -0.086, HEAD_Z - 0.061), (0.027, -0.079, HEAD_Z - 0.060)], 0.0024, HAIR)
 # chin crease
@@ -493,9 +501,36 @@ for side in (-1, 1):
                 JACKET_LIGHT, rot=(0.45, 0, 0))
     add_uv_sphere(f'ShoeShine{side}', (lx - 0.016, -0.116, 0.074), (0.018, 0.028, 0.007), JACKET_LIGHT, 14, 8, rot=(0.3, 0, 0))
     add_torus(f'ShoeCollar{side}', (lx, -0.012, 0.100), 0.042, 0.009, SHOE, rot=(0.15, 0, 0))
+    add_torus(f'SoleLip{side}', (lx, -0.052, 0.020), 0.045, 0.006, SOLE, rot=(math.pi / 2, 0, 0), maj_seg=28, min_seg=8)
 
 
 # ================================================================== FINE DETAILS
+# Drape folds across the chest, back and waist (subtle, on the surface)
+for side in (-1, 1):
+    # chest folds running from the armpit towards the placket
+    add_tube(f'ChestDrape{side}_a', [
+        torso_surf(1.27, -50 * side, 0.985), torso_surf(1.19, -63 * side, 0.985),
+        torso_surf(1.12, -74 * side, 0.985),
+    ], 0.0036, JACKET_FOLD)
+    add_tube(f'ChestDrape{side}_b', [
+        torso_surf(1.16, -40 * side, 0.985), torso_surf(1.08, -58 * side, 0.985),
+        torso_surf(1.02, -72 * side, 0.985),
+    ], 0.0032, JACKET_FOLD)
+    # back folds from the shoulder blade toward the spine
+    add_tube(f'BackDrape{side}_a', [
+        torso_surf(1.30, 104 * side, 0.985), torso_surf(1.22, 116 * side, 0.985),
+        torso_surf(1.14, 124 * side, 0.985),
+    ], 0.0036, JACKET_FOLD)
+    add_tube(f'BackDrape{side}_b', [
+        torso_surf(1.10, 96 * side, 0.985), torso_surf(1.03, 108 * side, 0.985),
+        torso_surf(0.96, 112 * side, 0.985),
+    ], 0.0032, JACKET_FOLD)
+    # waist gathers beside the placket
+    add_tube(f'WaistFold{side}', [
+        torso_surf(0.99, -80 * side, 0.985), torso_surf(0.94, -86 * side, 0.985),
+        torso_surf(0.89, -82 * side, 0.985),
+    ], 0.0030, JACKET_FOLD)
+
 # Inner white shirt collar peeking out of the gakuran collar
 add_loft('ShirtCollar', [
     (1.500, 0.058, 0.055, 0.0),
@@ -571,6 +606,13 @@ for side in (-1, 1):
     for k, (zz, rr, a_c, span) in enumerate(((0.165, 0.066, 1.45, 0.85), (0.140, 0.062, 1.75, 0.75),
                                                (0.122, 0.060, 1.20, 0.70), (0.155, 0.064, -0.35, 0.65))):
         add_tube(f'AnkleFold{side}_{k}', leg_arc(zz, rr, a_c, span), 0.0030, PANTS_FOLD)
+    # knee-back crease + calf fold
+    add_tube(f'KneeBackFold{side}', leg_arc(0.470, 0.075, -1.55, 0.85), 0.0032, PANTS_FOLD)
+    add_tube(f'CalfFold{side}', leg_arc(0.320, 0.068, 1.40, 0.75), 0.0030, PANTS_FOLD)
+    # seat fold at the back of the hip
+    add_tube(f'SeatFold{side}', [
+        (lx - 0.050, 0.100, 0.870), (lx, 0.104, 0.845), (lx + 0.048, 0.098, 0.820),
+    ], 0.0032, PANTS_FOLD)
     # fly seam down the front of the trousers
     add_tube(f'FlySeam{side}', [
         (lx * 0.28, -0.104, 0.900), (lx * 0.14, -0.102, 0.820), (0.0, -0.100, 0.800),
@@ -671,15 +713,16 @@ if BOSS:
 # ================================================================== GLB EXPORT
 if len(argv) > 3 and argv[3] == 'glb':
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    head_pre = ('Head', 'Jaw', 'Cheek', 'Ear', 'Nose', 'Nostril', 'UpperLip', 'LowerLip', 'Mouth', 'Chin',
-                'Brow', 'Lens', 'Temple', 'Bridge', 'Hair', 'Wave', 'Strand', 'Sheen', 'Sideburn', 'Fringe',
-                'Scar', 'Plaster', 'Stubble')
+    head_pre = ('Head', 'Jaw', 'Occiput', 'Cheek', 'Ear', 'Nose', 'Nostril', 'NoseAla', 'UpperLip', 'LowerLip',
+                'Mouth', 'Chin', 'Brow', 'Lens', 'Temple', 'Bridge', 'Hair', 'Wave', 'Strand', 'Sheen',
+                'Sideburn', 'Fringe', 'Scar', 'Plaster', 'Stubble')
     side_prefixes = [
         ('Deltoid', 'arm'), ('UpperSleeve', 'arm'), ('SleeveFoldU', 'arm'),
         ('ForearmSleeve', 'forearm'), ('ElbowFold', 'forearm'), ('SleeveFoldF', 'forearm'),
         ('Wrist', 'hand'), ('Palm', 'hand'), ('Finger', 'hand'), ('Knuckle', 'hand'), ('Thumb', 'hand'),
         ('CuffButton', 'hand'), ('CuffBand', 'hand'),
-        ('Trouser', 'leg'), ('KneeCrease', 'leg'), ('KneeFold', 'leg'), ('AnkleFold', 'leg'),
+        ('Trouser', 'leg'), ('KneeCrease', 'leg'), ('KneeFold', 'leg'), ('KneeBackFold', 'leg'),
+        ('CalfFold', 'leg'), ('SeatFold', 'leg'), ('AnkleFold', 'leg'),
         ('Shoe', 'foot'), ('ToeCap', 'foot'), ('ToeStitch', 'foot'), ('Sole', 'foot'), ('Heel', 'foot'),
         ('Lace', 'foot'), ('Tongue', 'foot'),
     ]
