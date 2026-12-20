@@ -1574,7 +1574,494 @@ const RUSH_PUNCH = defineMotion({
   ],
 });
 
-export const MOTIONS = [IDLE, WALK, GYAKU_ZUKI, MAE_GERI, MAWASHI_GERI, LOW_KICK, UPPER_CUT, RUSH_PUNCH] satisfies Motion[];
+
+// ------------------------------------------------------------------ elbow-strike (right horizontal elbow, 0.50s, impact 0.14-0.24)
+// Coil the torso to the right with the elbow folded -> hips whip through ->
+// the elbow leads a tight arc at close range -> follow -> fold back.
+const ELBOW_COIL = stance(
+  [0.01, -0.085, -0.015],
+  {
+    hips: d(0, -24, 0),
+    spine: d(4, -12, -2),
+    chest: d(5, -16, -3),
+    neck: d(2, 16, 0),
+    head: d(-4, 26, 1),
+    armR: d(-58, -10, -10),
+    forearmR: d(-122, 0, 6),
+    armL: d(-30, 8, 10),
+    forearmL: d(-92, 0, 4),
+  },
+  -28,
+);
+
+const ELBOW_DRIVE = stance(
+  [0.02, -0.07, 0.0],
+  {
+    hips: d(0, 4, 0),
+    spine: d(4, 4, 0),
+    chest: d(5, 7, 0),
+    neck: d(0, -6, 0),
+    head: d(-2, -12, 0),
+    armR: d(-78, -4, -24),
+    forearmR: d(-130, 0, 4),
+    armL: d(-24, 6, 10),
+    forearmL: d(-96, 0, 4),
+  },
+  -24,
+);
+
+const ELBOW_IMPACT = stance(
+  [0.03, -0.066, 0.02],
+  {
+    hips: d(4, 38, 0),
+    spine: d(8, 13, -2),
+    chest: d(10, 18, -3),
+    neck: d(-2, -14, 0),
+    head: d(-6, -24, 2),
+    armR: d(-86, 0, -40),
+    forearmR: d(-134, 0, 2),
+    armL: d(10, 6, 10),
+    forearmL: d(-80, 0, 4),
+    legR: d(8, 0, -8),
+    shinR: d(16, 0, 0),
+    footR: d(-24, 0, 0),
+  },
+  -20,
+);
+
+const ELBOW_FOLLOW = stance(
+  [0.035, -0.068, 0.026],
+  {
+    hips: d(4, 40, 0),
+    spine: d(9, 13, -2),
+    chest: d(11, 19, -3),
+    neck: d(-2, -14, 0),
+    head: d(-6, -24, 2),
+    armR: d(-88, 0, -46),
+    forearmR: d(-132, 0, 2),
+    armL: d(14, 6, 10),
+    forearmL: d(-78, 0, 4),
+    legR: d(8, 0, -8),
+    shinR: d(18, 0, 0),
+    footR: d(-26, 0, 0),
+  },
+  -20,
+);
+
+const ELBOW_RETRACT = stance(
+  [0.02, -0.078, 0.008],
+  {
+    hips: d(0, 16, 0),
+    spine: d(4, 6, 0),
+    chest: d(5, 8, 0),
+    neck: d(0, -6, 0),
+    head: d(-3, -10, 0),
+    armR: d(-46, -6, -12),
+    forearmR: d(-116, 0, 4),
+    armL: d(-22, 8, 8),
+    forearmL: d(-96, 0, 4),
+  },
+  -24,
+);
+
+const ELBOW_SETTLE = stance(
+  [0.004, -0.082, 0],
+  {
+    hips: d(0, -4, 0),
+    spine: d(2, -5, 0),
+    chest: d(4, -7, 0),
+    neck: d(2, 9, 0),
+    head: d(-3, 15, 1),
+    armL: d(-24, 8, 8),
+    forearmL: d(-98, 0, 4),
+    armR: d(12, -4, -8),
+    forearmR: d(-88, 0, 6),
+  },
+  -24,
+);
+
+const ELBOW_STRIKE = defineMotion({
+  id: 'elbow-strike',
+  label: '肘打ち',
+  sublabel: 'ELBOW STRIKE',
+  duration: 0.5,
+  loop: false,
+  keys: [
+    k(0, GUARD, 'easeInOutSine'),
+    k(0.06, ELBOW_COIL, 'easeInOutSine'),
+    k(0.12, ELBOW_DRIVE, 'easeInQuad'),
+    k(0.16, ELBOW_IMPACT, 'easeInQuad'),
+    k(0.23, ELBOW_FOLLOW, 'easeInOutSine'),
+    k(0.31, ELBOW_RETRACT, 'easeInOutSine'),
+    k(0.40, ELBOW_SETTLE, 'easeInOutSine'),
+    k(0.50, GUARD),
+  ],
+});
+
+// ------------------------------------------------------------------ knee-strike (right knee thrust, 0.56s, impact 0.15-0.25)
+// Crouch and reach for the collar -> pull down while the right knee lifts ->
+// knee drives up into the target -> hold -> lower -> plant -> settle.
+const KNEE_COIL = stance(
+  [0.02, -0.085, -0.008],
+  {
+    hips: d(0, -6, 0),
+    spine: d(5, 2, 0),
+    chest: d(6, 3, 0),
+    neck: d(2, 0, 0),
+    head: d(0, -2, 0),
+    armR: d(-52, -4, -8),
+    forearmR: d(-66, 0, 4),
+    armL: d(-50, 4, 8),
+    forearmL: d(-68, 0, 4),
+    legR: d(40, 0, -8),
+    shinR: d(70, 0, 0),
+    footR: d(-60, 0, 0),
+  },
+  -30,
+);
+
+const KNEE_LIFT = stance(
+  [0.03, -0.03, 0.005],
+  {
+    hips: d(0, 4, 0),
+    spine: d(6, 2, 0),
+    chest: d(8, 4, 0),
+    neck: d(0, -2, 0),
+    head: d(2, -4, 0),
+    armR: d(-30, -4, -6),
+    forearmR: d(-56, 0, 4),
+    armL: d(-28, 4, 6),
+    forearmL: d(-58, 0, 4),
+    legR: d(-48, 0, -6),
+    shinR: d(110, 0, 0),
+    footR: d(16, 0, 0),
+    footL: d(18, 0, 0),
+  },
+  -14,
+);
+
+const KNEE_IMPACT = stance(
+  [0.035, 0.0, 0.025],
+  {
+    hips: d(0, 8, 0),
+    spine: d(10, 2, 0),
+    chest: d(12, 4, 0),
+    neck: d(2, -4, 0),
+    head: d(6, -6, 0),
+    armR: d(-6, -4, -4),
+    forearmR: d(-48, 0, 4),
+    armL: d(-6, 4, 4),
+    forearmL: d(-50, 0, 4),
+    legR: d(-112, 0, -4),
+    shinR: d(122, 0, 0),
+    footR: d(30, 0, 0),
+  },
+  -8,
+);
+
+const KNEE_FOLLOW = stance(
+  [0.038, 0.008, 0.028],
+  {
+    hips: d(0, 9, 0),
+    spine: d(11, 2, 0),
+    chest: d(13, 4, 0),
+    neck: d(2, -4, 0),
+    head: d(7, -6, 0),
+    armR: d(-2, -4, -4),
+    forearmR: d(-46, 0, 4),
+    armL: d(-2, 4, 4),
+    forearmL: d(-48, 0, 4),
+    legR: d(-116, 0, -4),
+    shinR: d(116, 0, 0),
+    footR: d(26, 0, 0),
+  },
+  -6,
+);
+
+const KNEE_DROP = stance(
+  [0.025, -0.04, 0.008],
+  {
+    hips: d(0, 4, 0),
+    spine: d(5, 0, 0),
+    chest: d(6, 0, 0),
+    neck: d(2, 0, 0),
+    head: d(0, 0, 0),
+    armR: d(-30, -4, -6),
+    forearmR: d(-72, 0, 4),
+    armL: d(-30, 4, 6),
+    forearmL: d(-74, 0, 4),
+    legR: d(-30, 0, -6),
+    shinR: d(72, 0, 0),
+    footR: d(-14, 0, 0),
+  },
+  -18,
+);
+
+const KNEE_PLANT = stance(
+  [0.01, -0.078, 0],
+  {
+    hips: d(0, -2, 0),
+    spine: d(3, -5, 0),
+    chest: d(5, -7, 0),
+    neck: d(2, 8, 0),
+    head: d(-2, 14, 1),
+    armL: d(-27, 8, 8),
+    forearmL: d(-94, 0, 4),
+    armR: d(12, -4, -8),
+    forearmR: d(-80, 0, 6),
+    legR: d(16, 0, -9),
+    shinR: d(30, 0, 0),
+    footR: d(-22, 0, 0),
+  },
+  -22,
+);
+
+const KNEE_SETTLE = stance(
+  [0.0, -0.058, 0],
+  {
+    spine: d(2, -6, 0),
+    chest: d(4, -8, 0),
+    neck: d(2, 10, 0),
+    head: d(-3, 16, 1),
+    armL: d(-25, 8, 8),
+    forearmL: d(-99, 0, 4),
+    armR: d(17, -4, -8),
+    forearmR: d(-85, 0, 6),
+  },
+  -19,
+);
+
+const KNEE_STRIKE = defineMotion({
+  id: 'knee-strike',
+  label: '膝蹴り',
+  sublabel: 'KNEE STRIKE',
+  duration: 0.56,
+  loop: false,
+  keys: [
+    k(0, GUARD, 'easeInOutSine'),
+    k(0.05, KNEE_COIL, 'easeInOutSine'),
+    k(0.09, KNEE_LIFT, 'easeInOutSine'),
+    k(0.15, KNEE_IMPACT, 'easeInQuad'),
+    k(0.22, KNEE_FOLLOW, 'easeInOutSine'),
+    k(0.30, KNEE_DROP, 'easeInOutSine'),
+    k(0.38, KNEE_PLANT, 'easeInOutSine'),
+    k(0.46, KNEE_SETTLE, 'easeInOutSine'),
+    k(0.56, GUARD),
+  ],
+});
+
+// ------------------------------------------------------------------ axe-kick (right heel drop, 0.72s, impact 0.30-0.40)
+// Shift onto the left leg -> lift the right knee high over the head -> hold ->
+// snap the heel straight down -> follow through low -> fold back -> plant.
+const AXE_COIL = stance(
+  [0.02, -0.08, -0.01],
+  {
+    hips: d(0, -6, 0),
+    spine: d(3, -2, 0),
+    chest: d(4, -3, 0),
+    neck: d(2, 4, 0),
+    head: d(-2, 8, 0),
+    armL: d(-34, 8, 10),
+    forearmL: d(-88, 0, 4),
+    armR: d(18, -4, -8),
+    forearmR: d(-80, 0, 6),
+    legR: d(22, 0, -8),
+    shinR: d(36, 0, 0),
+    footR: d(-58, 0, 0),
+  },
+  -26,
+);
+
+const AXE_LIFT = stance(
+  [0.03, -0.02, -0.002],
+  {
+    hips: d(0, 4, 0),
+    spine: d(-2, 2, 0),
+    chest: d(-3, 3, 0),
+    neck: d(2, -2, 0),
+    head: d(-2, -4, 0),
+    armL: d(-28, 8, 16),
+    forearmL: d(-84, 0, 4),
+    armR: d(22, -4, -10),
+    forearmR: d(-74, 0, 6),
+    legR: d(-82, 0, -8),
+    shinR: d(96, 0, 0),
+    footR: d(8, 0, 0),
+  },
+  -6,
+);
+
+const AXE_RAISE = stance(
+  [0.03, 0.01, 0.0],
+  {
+    hips: d(-4, 2, 0),
+    spine: d(-8, 0, 0),
+    chest: d(-10, 2, 0),
+    neck: d(2, 0, 0),
+    head: d(4, 0, 0),
+    armL: d(-24, 8, 20),
+    forearmL: d(-80, 0, 4),
+    armR: d(18, -2, -12),
+    forearmR: d(-72, 0, 6),
+    legR: d(-122, 0, -4),
+    shinR: d(10, 0, 0),
+    footR: d(26, 0, 0),
+  },
+  0,
+);
+
+const AXE_HOLD = stance(
+  [0.03, 0.004, 0.004],
+  {
+    hips: d(-3, 2, 0),
+    spine: d(-6, 0, 0),
+    chest: d(-8, 2, 0),
+    neck: d(2, 0, 0),
+    head: d(3, 0, 0),
+    armL: d(-25, 8, 18),
+    forearmL: d(-82, 0, 4),
+    armR: d(18, -2, -12),
+    forearmR: d(-72, 0, 6),
+    legR: d(-120, 0, -4),
+    shinR: d(8, 0, 0),
+    footR: d(30, 0, 0),
+  },
+  0,
+);
+
+const AXE_IMPACT = stance(
+  [0.04, -0.045, 0.02],
+  {
+    hips: d(4, 6, 0),
+    spine: d(10, 2, 0),
+    chest: d(12, 4, 0),
+    neck: d(-2, -2, 0),
+    head: d(-4, -4, 0),
+    armL: d(-30, 8, 14),
+    forearmL: d(-86, 0, 4),
+    armR: d(20, -4, -10),
+    forearmR: d(-74, 0, 6),
+    legR: d(-52, 0, -4),
+    shinR: d(6, 0, 0),
+    footR: d(52, 0, 0),
+  },
+  -18,
+);
+
+const AXE_FOLLOW = stance(
+  [0.045, -0.06, 0.028],
+  {
+    hips: d(6, 8, 0),
+    spine: d(12, 2, 0),
+    chest: d(14, 4, 0),
+    neck: d(-2, -2, 0),
+    head: d(-5, -4, 0),
+    armL: d(-30, 8, 14),
+    forearmL: d(-84, 0, 4),
+    armR: d(22, -4, -12),
+    forearmR: d(-72, 0, 6),
+    legR: d(-34, 0, -4),
+    shinR: d(8, 0, 0),
+    footR: d(48, 0, 0),
+  },
+  -20,
+);
+
+const AXE_RETRACT = stance(
+  [0.03, -0.05, 0.008],
+  {
+    hips: d(2, 2, 0),
+    spine: d(5, 0, 0),
+    chest: d(6, -2, 0),
+    neck: d(2, 2, 0),
+    head: d(0, 4, 0),
+    armL: d(-30, 8, 10),
+    forearmL: d(-90, 0, 4),
+    armR: d(18, -4, -9),
+    forearmR: d(-80, 0, 6),
+    legR: d(-26, 0, -6),
+    shinR: d(54, 0, 0),
+    footR: d(-4, 0, 0),
+  },
+  -16,
+);
+
+const AXE_DESCEND = stance(
+  [0.02, -0.068, 0.002],
+  {
+    hips: d(0, 0, 0),
+    spine: d(3, -3, 0),
+    chest: d(4, -5, 0),
+    neck: d(2, 5, 0),
+    head: d(-1, 10, 1),
+    armL: d(-28, 8, 9),
+    forearmL: d(-92, 0, 4),
+    armR: d(16, -4, -8),
+    forearmR: d(-82, 0, 6),
+    legR: d(-14, 0, -7),
+    shinR: d(36, 0, 0),
+    footR: d(-14, 0, 0),
+  },
+  -20,
+);
+
+const AXE_PLANT = stance(
+  [0.008, -0.076, 0],
+  {
+    hips: d(0, -2, 0),
+    spine: d(3, -5, 0),
+    chest: d(5, -7, 0),
+    neck: d(2, 8, 0),
+    head: d(-2, 14, 1),
+    armL: d(-27, 8, 8),
+    forearmL: d(-94, 0, 4),
+    armR: d(12, -4, -8),
+    forearmR: d(-80, 0, 6),
+    legR: d(18, 0, -9),
+    shinR: d(32, 0, 0),
+    footR: d(-24, 0, 0),
+  },
+  -22,
+);
+
+const AXE_SETTLE = stance(
+  [0.0, -0.056, 0],
+  {
+    spine: d(2, -6, 0),
+    chest: d(4, -8, 0),
+    neck: d(2, 10, 0),
+    head: d(-3, 16, 1),
+    armL: d(-25, 8, 8),
+    forearmL: d(-99, 0, 4),
+    armR: d(17, -4, -8),
+    forearmR: d(-85, 0, 6),
+  },
+  -19,
+);
+
+const AXE_KICK = defineMotion({
+  id: 'axe-kick',
+  label: '踵落とし',
+  sublabel: 'AXE KICK',
+  duration: 0.72,
+  loop: false,
+  keys: [
+    k(0, GUARD, 'easeInOutSine'),
+    k(0.06, AXE_COIL, 'easeInOutSine'),
+    k(0.12, AXE_LIFT, 'easeInOutSine'),
+    k(0.20, AXE_RAISE, 'easeInOutSine'),
+    k(0.27, AXE_HOLD, 'easeInOutSine'),
+    k(0.33, AXE_IMPACT, 'easeInQuad'),
+    k(0.40, AXE_FOLLOW, 'easeInOutSine'),
+    k(0.48, AXE_RETRACT, 'easeInOutSine'),
+    k(0.56, AXE_DESCEND, 'easeInOutSine'),
+    k(0.61, AXE_PLANT, 'easeInOutSine'),
+    k(0.67, AXE_SETTLE, 'easeInOutSine'),
+    k(0.72, GUARD),
+  ],
+});
+
+export const MOTIONS = [IDLE, WALK, GYAKU_ZUKI, MAE_GERI, MAWASHI_GERI, LOW_KICK, UPPER_CUT, RUSH_PUNCH, ELBOW_STRIKE, KNEE_STRIKE, AXE_KICK] satisfies Motion[];
 
 /** Every player motion id, derived from the authored motions. */
 export type PlayerMotionId = (typeof MOTIONS)[number]['id'];

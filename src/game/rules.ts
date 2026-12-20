@@ -1,7 +1,9 @@
 import type { PlayerMotionId } from '../character/motions';
 import type { EnemyMotionId } from '../enemy/enemyMotions';
 
-export type AttackId = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush';
+export type AttackId = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'elbow' | 'knee' | 'axe';
+
+export type ComboRequest = 'combo' | 'combo-low';
 
 export interface AttackDef {
   id: AttackId;
@@ -150,18 +152,82 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     stagger: 0,
     advance: 0.55,
   },
+  elbow: {
+    id: 'elbow',
+    motion: 'elbow-strike',
+    label: '肘打ち',
+    sublabel: 'ELBOW',
+    keyHint: 'U',
+    damage: 14,
+    speed: 1.75,
+    duration: 0.50 / 1.75,
+    activeStart: 0.14 / 1.75,
+    activeEnd: 0.24 / 1.75,
+    reach: 0.78,
+    knockback: 0.2,
+    knockdown: false,
+    hitstop: 0.06,
+    heavy: false,
+    stagger: 0.18,
+    advance: 0.1,
+  },
+  knee: {
+    id: 'knee',
+    motion: 'knee-strike',
+    label: '膝蹴り',
+    sublabel: 'KNEE',
+    keyHint: 'K',
+    damage: 14,
+    speed: 1.6,
+    duration: 0.56 / 1.6,
+    activeStart: 0.15 / 1.6,
+    activeEnd: 0.25 / 1.6,
+    reach: 0.8,
+    knockback: 0.18,
+    knockdown: false,
+    hitstop: 0.065,
+    heavy: false,
+    stagger: 0.1,
+    advance: 0.12,
+  },
+  axe: {
+    id: 'axe',
+    motion: 'axe-kick',
+    label: '踵落とし',
+    sublabel: 'AXE KICK',
+    keyHint: 'K',
+    damage: 26,
+    speed: 1.35,
+    duration: 0.72 / 1.35,
+    activeStart: 0.30 / 1.35,
+    activeEnd: 0.40 / 1.35,
+    reach: 0.98,
+    knockback: 0.32,
+    knockdown: true,
+    hitstop: 0.095,
+    heavy: true,
+    stagger: 0,
+    advance: 0,
+  },
 };
 
-export const ATTACK_ORDER: AttackId[] = ['punch', 'kick', 'high', 'low', 'upper', 'rush'];
+export const ATTACK_ORDER: AttackId[] = ['punch', 'kick', 'high', 'low', 'upper', 'rush', 'elbow', 'knee', 'axe'];
 
-/** One-button combo order: each press chains to the next hit. */
-export const COMBO_CHAIN: AttackId[] = ['punch', 'kick', 'high'];
+/** Combo chains: each press of the mapped button steps to the next move. */
+export const COMBO_CHAINS: Record<ComboRequest, AttackId[]> = {
+  /** J: jab -> front kick -> roundhouse */
+  combo: ['punch', 'kick', 'high'],
+  /** K: low kick -> knee -> axe kick */
+  'combo-low': ['low', 'knee', 'axe'],
+};
+/** Back-compatible alias for the main J chain. */
+export const COMBO_CHAIN: AttackId[] = COMBO_CHAINS.combo;
 /** Seconds after a combo hit during which the next press continues the chain. */
 export const COMBO_WINDOW = 1.1;
 
 export type EnemyKind = 'grunt' | 'boss';
 
-export type EnemyAttackId = 'attack' | 'kick' | 'heavy';
+export type EnemyAttackId = 'attack' | 'kick' | 'heavy' | 'combo';
 
 export interface EnemyAttackDef {
   id: EnemyAttackId;
@@ -182,6 +248,8 @@ export interface EnemyAttackDef {
   weight: number;
   /** Push applied to the player on hit. */
   knockback: number;
+  /** Optional second strike of a combo (lands only if the first connected). */
+  second?: { active: number; damage: number; knockback: number };
 }
 
 export interface EnemyDef {
@@ -287,7 +355,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.72,
         reach: 1.08,
         triggerRange: 1.02,
-        weight: 0.45,
+        weight: 0.4,
         knockback: 0.3,
       },
       {
@@ -300,8 +368,22 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.86,
         reach: 1.2,
         triggerRange: 1.02,
-        weight: 0.3,
+        weight: 0.25,
         knockback: 0.38,
+      },
+      {
+        id: 'combo',
+        motion: 'enemy-rush',
+        label: '連撃',
+        sublabel: 'RUSH',
+        damage: 7,
+        active: 0.3,
+        duration: 1.04,
+        reach: 1.1,
+        triggerRange: 1.02,
+        weight: 0.2,
+        knockback: 0.18,
+        second: { active: 0.58, damage: 11, knockback: 0.46 },
       },
       {
         id: 'heavy',
@@ -313,7 +395,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.96,
         reach: 1.24,
         triggerRange: 1.02,
-        weight: 0.25,
+        weight: 0.15,
         knockback: 0.48,
       },
     ],

@@ -349,7 +349,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         if (p.action === 'down') return { sad: 0.55, blink: 1 };
         if (p.action === 'attack' && p.attack) {
           const inWindow = p.actionTime >= p.attack.activeStart && p.actionTime <= p.attack.activeEnd;
-          const angry = p.attack.id === 'high' || p.attack.id === 'upper' || p.attack.id === 'rush' ? 0.7 : p.attack.id === 'kick' || p.attack.id === 'low' ? 0.6 : 0.55;
+          const angry = p.attack.id === 'high' || p.attack.id === 'upper' || p.attack.id === 'rush' || p.attack.id === 'axe' ? 0.7 : p.attack.id === 'kick' || p.attack.id === 'low' || p.attack.id === 'knee' || p.attack.id === 'elbow' ? 0.6 : 0.55;
           return { angry, aa: inWindow ? 0.45 : 0.1 };
         }
         if (p.action === 'hurt') return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };

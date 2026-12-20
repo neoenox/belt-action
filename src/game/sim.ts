@@ -1,11 +1,15 @@
-import { ATTACKS, COMBO_CHAIN, COMBO_WINDOW, ENEMIES, STAGE, WAVES, type AttackDef, type AttackId, type EnemyAttackDef, type EnemyAttackId, type EnemyDef, type EnemyKind } from './rules';
+import { ATTACKS, COMBO_CHAINS, COMBO_WINDOW, ENEMIES, STAGE, WAVES, type AttackDef, type AttackId, type ComboRequest, type EnemyAttackDef, type EnemyAttackId, type EnemyDef, type EnemyKind } from './rules';
 
 export interface InputState {
   left: boolean;
   right: boolean;
   /** Edge-triggered attack request (consumed by the simulation step that receives it).
-   *  `'combo'` asks the simulation for the next hit of the one-button chain. */
-  attack: AttackId | 'combo' | null;
+   *  `'combo'` / `'combo-low'` ask the simulation for the next hit of a combo chain. */
+  attack: AttackId | ComboRequest | null;
+}
+
+function isComboRequest(value: InputState['attack']): value is ComboRequest {
+  return value === 'combo' || value === 'combo-low';
 }
 
 export const NO_INPUT: InputState = { left: false, right: false, attack: null };
@@ -29,6 +33,10 @@ export interface PlayerState {
   comboStep: number;
   comboTimer: number;
   comboQueued: boolean;
+  /** Which chain the queued combo press belongs to. */
+  comboQueuedChain: ComboRequest | null;
+  /** Chain currently being advanced (null when not in a chain). */
+  comboChain: ComboRequest | null;
   /** Attack press received while the world was frozen (hitstop); consumed next update. */
   bufferedAttack: InputState['attack'];
   /** Direct attack queued while the current swing is still playing. */
@@ -49,6 +57,10 @@ export interface EnemyState {
   action: EnemyAction;
   actionTime: number;
   attackLanded: boolean;
+  /** Second (follow-up) strike of a combo move has been checked. */
+  secondLanded: boolean;
+  /** First strike actually connected (a combo follow-up only fires then). */
+  attackConnected: boolean;
   attackSerial: number;
   /** Move chosen for the current attack (null outside attacks). */
   attackId: EnemyAttackId | null;
@@ -103,6 +115,8 @@ function createPlayer(): PlayerState {
     comboStep: 0,
     comboTimer: 0,
     comboQueued: false,
+    comboQueuedChain: null,
+    comboChain: null,
     bufferedAttack: null,
     queuedAttack: null,
   };
@@ -166,13 +180,26 @@ function startPlayerAttack(state: GameState, attackId: AttackId): void {  const 
   state.events.push({ type: 'player-attack', attack: attackId, facing: player.facing, x: player.x });
 }
 
-/** Next hit of the one-button chain; restarts at punch when the window lapsed. */
-function startComboAttack(state: GameState): void {
+/** Next hit of a combo chain; restarts at the first move when the window lapsed or the chain changed. */
+function startComboAttack(state: GameState, chain: ComboRequest = 'combo'): void {
   const player = state.player;
-  if (player.comboTimer <= 0) player.comboStep = 0;
-  const attackId = COMBO_CHAIN[player.comboStep % COMBO_CHAIN.length] ?? 'punch';
-  player.comboStep = (player.comboStep + 1) % COMBO_CHAIN.length;
+  if (player.comboTimer <= 0 || player.comboChain !== chain) player.comboStep = 0;
+  const sequence = COMBO_CHAINS[chain];
+  const attackId = sequence[player.comboStep % sequence.length] ?? 'punch';
+  player.comboStep = (player.comboStep + 1) % sequence.length;
+  player.comboChain = chain;
   player.comboTimer = COMBO_WINDOW;
+  startPlayerAttack(state, attackId);
+}
+
+/** Start a direct (non-chain) attack; cancels any pending combo chain. */
+function startDirectAttack(state: GameState, attackId: AttackId): void {
+  const player = state.player;
+  player.comboStep = 0;
+  player.comboTimer = 0;
+  player.comboChain = null;
+  player.comboQueued = false;
+  player.comboQueuedChain = null;
   startPlayerAttack(state, attackId);
 }
 
@@ -233,15 +260,22 @@ function pickEnemyMove(def: EnemyDef, dist: number, rng: () => number): EnemyAtt
   return pool[pool.length - 1]!;
 }
 
-function applyEnemyHit(state: GameState, enemy: EnemyState, def: EnemyDef, move: EnemyAttackDef): void {
+function applyEnemyHit(
+  state: GameState,
+  enemy: EnemyState,
+  def: EnemyDef,
+  move: EnemyAttackDef,
+  damage = move?.damage ?? def.damage,
+  knockback = move?.knockback ?? STAGE.playerKnockback,
+): void {
   const player = state.player;
-  const damage = move?.damage ?? def.damage;
-  const knockback = move?.knockback ?? STAGE.playerKnockback;
   player.hp = Math.max(0, player.hp - damage);
   player.invuln = STAGE.invulnTime;
   player.attack = null;
   player.hitIds = [];
   player.comboQueued = false;
+  player.comboQueuedChain = null;
+  player.comboChain = null;
   player.queuedAttack = null;
   player.comboStep = 0;
   player.comboTimer = 0;
@@ -282,8 +316,12 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     const attack = player.attack;
     // Buffer the next combo press so a mash during a swing still chains.
     // Other attack buttons queue as the follow-up once this swing finishes.
-    if (attackInput === 'combo') player.comboQueued = true;
-    else if (attackInput) player.queuedAttack = attackInput;
+    if (isComboRequest(attackInput)) {
+      player.comboQueued = true;
+      player.comboQueuedChain = attackInput;
+    } else if (attackInput) {
+      player.queuedAttack = attackInput;
+    }
     // Forward slide (dash punch): move linearly across the active window,
     // counting only the portion of this step that overlaps it.
     if (attack && attack.advance > 0) {
@@ -304,13 +342,15 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
       player.attack = null;
       player.hitIds = [];
       if (player.comboQueued) {
+        const chain = player.comboQueuedChain ?? 'combo';
         player.comboQueued = false;
-        startComboAttack(state);
+        player.comboQueuedChain = null;
+        startComboAttack(state, chain);
       } else if (player.queuedAttack) {
         const next = player.queuedAttack;
         player.queuedAttack = null;
-        if (next === 'combo') startComboAttack(state);
-        else startPlayerAttack(state, next);
+        if (isComboRequest(next)) startComboAttack(state, next);
+        else startDirectAttack(state, next);
       }
     }
   } else if (player.action === 'hurt') {
@@ -323,8 +363,8 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     player.actionTime += dt;
   } else if (attackInput) {
     player.queuedAttack = null;
-    if (attackInput === 'combo') startComboAttack(state);
-    else startPlayerAttack(state, attackInput);
+    if (isComboRequest(attackInput)) startComboAttack(state, attackInput);
+    else startDirectAttack(state, attackInput);
   } else {
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (dir !== 0) {
@@ -356,6 +396,8 @@ function spawnWave(state: GameState, waveIndex: number): void {
       action: 'approach',
       actionTime: 0,
       attackLanded: false,
+      secondLanded: false,
+      attackConnected: false,
       attackSerial: 0,
       attackId: null,
       cooldown: 0.2 + state.rng() * 0.4,
@@ -439,11 +481,21 @@ function updateEnemies(state: GameState, dt: number): void {
     if (enemy.action === 'attack') {
       const move = enemyMove(def, enemy.attackId);
       enemy.actionTime += dt;
+      const inFront = dxPlayer * enemy.facing > 0;
       if (!enemy.attackLanded && enemy.actionTime >= move.active) {
         enemy.attackLanded = true;
-        const inFront = dxPlayer * enemy.facing > 0;
         if (inFront && dist <= move.reach && player.action !== 'down' && player.invuln <= 0) {
+          enemy.attackConnected = true;
           applyEnemyHit(state, enemy, def, move);
+          if (state.phase !== 'playing') return;
+        }
+      }
+      // Second hit of a combo move: only after the first connected, and it
+      // deliberately ignores the short invulnerability from its own first hit.
+      if (move.second && enemy.attackConnected && !enemy.secondLanded && enemy.actionTime >= move.second.active) {
+        enemy.secondLanded = true;
+        if (inFront && dist <= move.reach && player.action !== 'down') {
+          applyEnemyHit(state, enemy, def, move, move.second.damage, move.second.knockback);
           if (state.phase !== 'playing') return;
         }
       }
@@ -465,6 +517,8 @@ function updateEnemies(state: GameState, dt: number): void {
       enemy.action = 'attack';
       enemy.actionTime = 0;
       enemy.attackLanded = false;
+      enemy.secondLanded = false;
+      enemy.attackConnected = false;
       enemy.attackId = move.id;
       enemy.attackSerial += 1;
       state.events.push({ type: 'enemy-attack', enemyId: enemy.id, attack: move.id });

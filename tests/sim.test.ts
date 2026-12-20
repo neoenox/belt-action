@@ -389,6 +389,123 @@ describe('player attacks', () => {
     advanceUntil(state, () => state.player.action === 'idle', 2);
     expect(state.player.attack).toBeNull();
   });
+
+  it('J combo chains punch -> kick -> high when mashed', () => {
+    const state = newGame();
+    const press = (attack: InputState['attack']): void => {
+      stepGame(state, { left: false, right: false, attack }, DT);
+    };
+    press('combo');
+    expect(state.player.attack?.id).toBe('punch');
+    advance(state, 0.05);
+    press('combo');
+    expect(advanceUntil(state, () => state.player.attack?.id === 'kick', 1.5)).toBe(true);
+    advance(state, 0.05);
+    press('combo');
+    expect(advanceUntil(state, () => state.player.attack?.id === 'high', 1.5)).toBe(true);
+    expect(advanceUntil(state, () => state.player.action === 'idle', 2)).toBe(true);
+  });
+
+  it('K combo chains low -> knee -> axe and all three hits land (axe knocks down)', () => {
+    // Order of the chain without targets.
+    const order = newGame();
+    const press = (attack: InputState['attack']): void => {
+      stepGame(order, { left: false, right: false, attack }, DT);
+    };
+    press('combo-low');
+    expect(order.player.attack?.id).toBe('low');
+    advance(order, 0.05);
+    press('combo-low');
+    expect(advanceUntil(order, () => order.player.attack?.id === 'knee', 1.5)).toBe(true);
+    advance(order, 0.03);
+    press('combo-low');
+    expect(advanceUntil(order, () => order.player.attack?.id === 'axe', 1.5)).toBe(true);
+    expect(advanceUntil(order, () => order.player.action === 'idle', 2)).toBe(true);
+
+    // Full connect against a durable grunt.
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    placePassive(state, 0, 4.5, 80);
+    placePassive(state, 1, 12);
+    drainEvents(state);
+    for (let i = 0; i < 300 && state.enemies[0]!.action !== 'down'; i++) {
+      if (state.enemies[0]!.hp === 80) state.enemies[0]!.x = 4.5;
+      stepGame(state, { left: false, right: false, attack: 'combo-low' }, DT);
+    }
+    const enemy = state.enemies[0]!;
+    expect(enemy.action).toBe('down');
+    const expected = ATTACKS.low.damage + ATTACKS.knee.damage + ATTACKS.axe.damage;
+    expect(enemy.hp).toBe(80 - expected);
+    const hits = drainEvents(state).filter((e) => e.type === 'player-hit');
+    expect(hits.map((e) => (e.type === 'player-hit' ? e.attack : ''))).toEqual(['low', 'knee', 'axe']);
+    expect(hits.map((e) => (e.type === 'player-hit' ? e.damage : 0))).toEqual([
+      ATTACKS.low.damage,
+      ATTACKS.knee.damage,
+      ATTACKS.axe.damage,
+    ]);
+  });
+
+  it('elbow strikes in close, staggers and steps forward', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    const pinX = 4.72;
+    placePassive(state, 0, pinX);
+    placePassive(state, 1, 12);
+    drainEvents(state);
+    attackOnce(state, 'elbow');
+    expect(state.player.attack?.id).toBe('elbow');
+    for (let i = 0; i < 40 && state.enemies[0]!.hp === 45; i++) {
+      state.enemies[0]!.x = pinX;
+      stepGame(state, IDLE, DT);
+    }
+    expect(state.enemies[0]!.hp).toBe(45 - ATTACKS.elbow.damage);
+    expect(state.enemies[0]!.action).toBe('hurt');
+    expect(state.enemies[0]!.stun).toBe(ATTACKS.elbow.stagger);
+    advanceUntil(state, () => state.player.action === 'idle', 2);
+    expect(state.player.x).toBeCloseTo(4 + ATTACKS.elbow.advance, 2);
+  });
+
+  it('knee strike closes a small gap and axe kick knocks down from range', () => {
+    // Knee: 0.85m away, advance 0.12m brings it into its 0.80m reach.
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    const pinX = 4.85;
+    placePassive(state, 0, pinX, 80);
+    placePassive(state, 1, 12);
+    drainEvents(state);
+    attackOnce(state, 'knee');
+    for (let i = 0; i < 40 && state.enemies[0]!.hp === 80; i++) {
+      state.enemies[0]!.x = pinX;
+      stepGame(state, IDLE, DT);
+    }
+    expect(state.enemies[0]!.hp).toBe(80 - ATTACKS.knee.damage);
+    expect(state.enemies[0]!.action).toBe('hurt');
+
+    // Axe: 0.95m away, fast knockdown finisher.
+    advanceUntil(state, () => state.player.action === 'idle', 2);
+    state.player.x = 4;
+    state.player.attack = null;
+    state.player.action = 'idle';
+    placePassive(state, 0, 4.95, 80);
+    state.player.action = 'idle';
+    attackOnce(state, 'axe');
+    for (let i = 0; i < 50 && state.enemies[0]!.hp === 80; i++) {
+      state.enemies[0]!.x = 4.95;
+      stepGame(state, IDLE, DT);
+    }
+    expect(state.enemies[0]!.hp).toBe(80 - ATTACKS.axe.damage);
+    expect(state.enemies[0]!.action).toBe('down');
+    expect(state.hitstop).toBeGreaterThan(0);
+  });
 });
 
 describe('enemy AI and damage to the player', () => {
@@ -581,6 +698,69 @@ describe('enemy AI and damage to the player', () => {
     expect(landed).toBe(true);
     expect(state.player.hp).toBe(100 - heavy.damage);
     expect(state.player.x).toBeCloseTo(20 - heavy.knockback, 5);
+  });
+
+  it('boss rush combo lands both hits when the first jab connects', () => {
+    const state = newGame();
+    state.rng = () => 0.75; // boss weights: attack .40, kick .25, combo .20 -> 0.65..0.85 picks combo
+    state.clearedWaves = 2;
+    triggerWave(state, 2);
+    state.player.x = 20;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.invuln = 0;
+    state.player.hp = 100;
+    const boss = state.enemies[0]!;
+    expect(boss.kind).toBe('boss');
+    boss.x = 20.9;
+    boss.facing = -1;
+    boss.action = 'wait';
+    boss.actionTime = 0;
+    boss.cooldown = 0;
+    drainEvents(state);
+
+    stepGame(state, IDLE, DT);
+    expect(boss.attackId).toBe('combo');
+    expect(drainEvents(state).find((e) => e.type === 'enemy-attack')).toMatchObject({ attack: 'combo' });
+
+    const move = ENEMIES.boss.attacks.find((a) => a.id === 'combo')!;
+    expect(move.second).toBeDefined();
+    const first = advanceUntil(state, () => state.player.hp < 100, 2);
+    expect(first).toBe(true);
+    expect(state.player.hp).toBe(100 - move.damage);
+
+    const second = advanceUntil(state, () => state.player.hp < 100 - move.damage, 2);
+    expect(second).toBe(true);
+    expect(state.player.hp).toBe(100 - move.damage - move.second!.damage);
+    expect(state.player.x).toBeCloseTo(20 - move.knockback - move.second!.knockback, 5);
+    const hits = drainEvents(state).filter((e) => e.type === 'enemy-hit');
+    expect(hits.map((e) => (e.type === 'enemy-hit' ? e.damage : 0))).toEqual([move.damage, move.second!.damage]);
+  });
+
+  it('boss rush combo follow-up does not land when the first jab misses', () => {
+    const state = newGame();
+    state.rng = () => 0.75;
+    state.clearedWaves = 2;
+    triggerWave(state, 2);
+    state.player.x = 20;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.invuln = 0;
+    state.player.hp = 100;
+    const boss = state.enemies[0]!;
+    boss.x = 20.9;
+    boss.facing = -1;
+    boss.action = 'wait';
+    boss.actionTime = 0;
+    boss.cooldown = 0;
+    drainEvents(state);
+
+    stepGame(state, IDLE, DT);
+    expect(boss.attackId).toBe('combo');
+    state.player.x = 22.3; // step out during the windup: first jab whiffs
+    advance(state, 1.2, IDLE);
+    expect(state.player.hp).toBe(100);
+    expect(drainEvents(state).some((e) => e.type === 'enemy-hit')).toBe(false);
   });
 
   it('simulates the remainder of a step that crosses the end of hitstop', () => {
