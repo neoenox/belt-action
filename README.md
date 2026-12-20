@@ -72,8 +72,8 @@ src/
     vrmPlayer.ts    VRM読込とリターゲット（任意）
     materials.ts    トゥーン素材・輪郭線
   enemy/            学ラン不良（造形とモーション）
-    buildEnemy.ts   手続き型の学ラン造形（GLB 読込前のフォールバック）
-    blenderEnemy.ts Blender 製 GLB の読み込みと敵リグへの追従
+    buildEnemy.ts   手続き型の学ラン造形（現在の標準の敵モデル）
+    blenderEnemy.ts Blender 製 GLB の読み込みと敵リグへの追従（未使用・任意）
     enemyMotions.ts 敵モーション
 tools/blender/
   build_enemy.py    Blender ヘッドレスで敵モデルを生成・描画・GLB 出力
@@ -87,9 +87,11 @@ tests/
   feet.test.ts      全モーションの接地チェック
 ```
 
-## 敵モデル（Blender → GLB）
+## 敵モデル（three.js 手続き型が標準／Blender → GLB は任意）
 
-敵の見た目は Blender 4.5 のヘッドレス実行でスクリプトから生成し、GLB として `public/models/` に置きます（読み込めない場合は手続き型モデルにフォールバック）。
+ゲームとビューアの敵は `src/enemy/buildEnemy.ts` の three.js 手続き型モデルを使用します（`src/game/view.ts`・`src/preview/main.ts` に Blender GLB の読み込みは接続していません）。
+
+以下は任意の Blender 4.5 ヘッドレス生成パイプラインの説明です（`public/models/enemy-blender*.glb` と `tools/blender/build_enemy.py` はリポジトリに残していますが、現在は未使用）。
 
 ```bash
 # 下っ端（grunt）: 描画確認 → GLB 書き出し
