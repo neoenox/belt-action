@@ -113,7 +113,7 @@ function selectMotion(id: string, speed = 1): void {
 // ------------------------------------------------------------------ combo timings
 // Contact times and playback speeds come from the same rules the game uses,
 // so the viewer shows the real active windows instead of hand-tuned delays.
-type ComboName = 'punch' | 'kick' | 'high' | 'enemy-attack';
+type ComboName = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'enemy-attack';
 type HitTarget = 'enemy' | 'player';
 
 interface Combo {
@@ -174,6 +174,9 @@ const COMBOS: Record<ComboName, Combo> = {
   punch: playerCombo('punch', 'パンチ被弾', 'JAB → HURT'),
   kick: playerCombo('kick', '蹴り被弾', 'MAE-GERI → HURT'),
   high: playerCombo('high', 'ハイキック', 'MAWASHI → DOWN'),
+  low: playerCombo('low', '下段蹴り', 'LOW → STAGGER'),
+  upper: playerCombo('upper', 'アッパー', 'UPPER → DOWN'),
+  rush: playerCombo('rush', '踏み込み正拳', 'DASH → HURT'),
   'enemy-attack': {
     label: '敵の攻撃',
     sub: 'ATTACK → HURT',

@@ -1010,7 +1010,571 @@ const MAWASHI_GERI = defineMotion({
   ],
 });
 
-export const MOTIONS = [IDLE, WALK, GYAKU_ZUKI, MAE_GERI, MAWASHI_GERI] satisfies Motion[];
+
+// ------------------------------------------------------------------ low-kick (right low kick, 0.68s, impact 0.20-0.32)
+// Weight drops onto the lead leg -> rear shin folds low -> knee drives out and
+// the shin snaps through at shin height -> short follow -> fold -> plant.
+const LOW_COIL = stance(
+  [0.03, -0.08, -0.008],
+  {
+    hips: d(0, -8, 0),
+    spine: d(5, -4, -1),
+    chest: d(7, -6, -2),
+    neck: d(2, 8, 0),
+    head: d(-4, 14, 1),
+    armL: d(-30, 8, 8),
+    forearmL: d(-96, 0, 4),
+    armR: d(14, -4, -8),
+    forearmR: d(-84, 0, 6),
+  },
+  -28,
+);
+
+const LOW_LIFT = stance(
+  [0.042, -0.05, -0.01],
+  {
+    hips: d(0, 0, 0),
+    spine: d(3, -3, -1),
+    chest: d(4, -5, -2),
+    neck: d(2, 6, 0),
+    head: d(-1, 10, 1),
+    armL: d(-33, 8, 10),
+    forearmL: d(-92, 0, 4),
+    armR: d(18, -4, -10),
+    forearmR: d(-82, 0, 6),
+    legR: d(-8, 0, -8),
+    shinR: d(52, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  -20,
+);
+
+const LOW_CHAMBER = stance(
+  [0.05, -0.012, -0.012],
+  {
+    hips: d(2, 8, 0),
+    spine: d(5, -2, -2),
+    chest: d(7, -4, -3),
+    neck: d(0, 2, 0),
+    head: d(-2, 4, 0),
+    armL: d(-36, 8, 14),
+    forearmL: d(-84, 0, 4),
+    armR: d(22, -4, -12),
+    forearmR: d(-76, 0, 6),
+    legR: d(-48, 0, -12),
+    shinR: d(118, 0, 0),
+    footR: d(20, 0, 0),
+    footL: d(16, 0, 0),
+  },
+  -10,
+);
+
+const LOW_DRIVE = stance(
+  [0.052, 0.004, 0.010],
+  {
+    hips: d(3, 8, 0),
+    spine: d(8, -3, -3),
+    chest: d(9, -4, -4),
+    neck: d(0, 0, 1),
+    head: d(-3, 4, 1),
+    armL: d(-32, 7, 18),
+    forearmL: d(-80, 0, 4),
+    armR: d(24, -4, -14),
+    forearmR: d(-70, 0, 6),
+    legR: d(-68, 0, -6),
+    shinR: d(56, 0, 0),
+    footR: d(30, 0, 0),
+    footL: d(18, 0, 0),
+  },
+  -8,
+);
+
+const LOW_SNAP = stance(
+  [0.055, 0.015, 0.020],
+  {
+    hips: d(4, 10, 0),
+    spine: d(10, -3, -4),
+    chest: d(11, -4, -5),
+    neck: d(-2, 0, 2),
+    head: d(-5, 4, 2),
+    armL: d(-28, 6, 22),
+    forearmL: d(-74, 0, 4),
+    armR: d(26, -4, -16),
+    forearmR: d(-64, 0, 6),
+    legR: d(-84, 0, -4),
+    shinR: d(6, 0, 0),
+    footR: d(44, 0, 0),
+    footL: d(20, 0, 0),
+  },
+  -6,
+);
+
+const LOW_FOLLOW = stance(
+  [0.056, 0.02, 0.026],
+  {
+    hips: d(4, 12, 0),
+    spine: d(11, -3, -4),
+    chest: d(12, -4, -5),
+    neck: d(-2, -2, 2),
+    head: d(-5, 2, 2),
+    armL: d(-27, 6, 24),
+    forearmL: d(-72, 0, 4),
+    armR: d(28, -4, -18),
+    forearmR: d(-60, 0, 6),
+    legR: d(-90, 0, -4),
+    shinR: d(2, 0, 0),
+    footR: d(40, 0, 0),
+    footL: d(20, 0, 0),
+  },
+  -6,
+);
+
+const LOW_RETRACT = stance(
+  [0.05, 0.006, 0.008],
+  {
+    hips: d(2, 6, 0),
+    spine: d(6, -2, 0),
+    chest: d(6, -4, -1),
+    neck: d(0, 2, 0),
+    head: d(-2, 6, 0),
+    armL: d(-32, 8, 12),
+    forearmL: d(-86, 0, 4),
+    armR: d(22, -4, -12),
+    forearmR: d(-78, 0, 6),
+    legR: d(-56, 0, -8),
+    shinR: d(100, 0, 0),
+    footR: d(22, 0, 0),
+    footL: d(14, 0, 0),
+  },
+  -12,
+);
+
+const LOW_DESCEND = stance(
+  [0.03, -0.05, -0.004],
+  {
+    hips: d(0, 2, 0),
+    spine: d(3, -4, 0),
+    chest: d(4, -6, 0),
+    neck: d(2, 5, 0),
+    head: d(0, 10, 1),
+    armL: d(-29, 8, 10),
+    forearmL: d(-93, 0, 4),
+    armR: d(18, -4, -9),
+    forearmR: d(-83, 0, 6),
+    legR: d(-22, 0, -6),
+    shinR: d(46, 0, 0),
+    footR: d(-18, 0, 0),
+  },
+  -16,
+);
+
+const LOW_PLANT = stance(
+  [0.008, -0.074, 0],
+  {
+    hips: d(0, -2, 0),
+    spine: d(3, -5, 0),
+    chest: d(5, -7, 0),
+    neck: d(2, 8, 0),
+    head: d(-2, 14, 1),
+    armL: d(-27, 8, 8),
+    forearmL: d(-94, 0, 4),
+    armR: d(12, -4, -8),
+    forearmR: d(-80, 0, 6),
+    legR: d(18, 0, -9),
+    shinR: d(30, 0, 0),
+    footR: d(-22, 0, 0),
+  },
+  -22,
+);
+
+const LOW_SETTLE = stance(
+  [0.0, -0.055, 0],
+  {
+    spine: d(2, -6, 0),
+    chest: d(4, -8, 0),
+    neck: d(2, 10, 0),
+    head: d(-3, 16, 1),
+    armL: d(-25, 8, 8),
+    forearmL: d(-99, 0, 4),
+    armR: d(17, -4, -8),
+    forearmR: d(-85, 0, 6),
+  },
+  -19,
+);
+
+const LOW_KICK = defineMotion({
+  id: 'low-kick',
+  label: '下段蹴り',
+  sublabel: 'LOW KICK',
+  duration: 0.68,
+  loop: false,
+  keys: [
+    k(0, GUARD, 'easeInOutSine'),
+    k(0.06, LOW_COIL, 'easeInOutSine'),
+    k(0.11, LOW_LIFT, 'easeInOutSine'),
+    k(0.16, LOW_CHAMBER, 'easeInOutSine'),
+    k(0.20, LOW_DRIVE, 'easeInQuad'),
+    k(0.25, LOW_SNAP, 'easeInOutSine'),
+    k(0.31, LOW_FOLLOW, 'easeInOutSine'),
+    k(0.40, LOW_RETRACT, 'easeInOutSine'),
+    k(0.49, LOW_DESCEND, 'easeInOutSine'),
+    k(0.57, LOW_PLANT, 'easeInOutSine'),
+    k(0.63, LOW_SETTLE, 'easeInOutSine'),
+    k(0.68, GUARD),
+  ],
+});
+
+// ------------------------------------------------------------------ upper-cut (right rising uppercut, 0.60s, impact 0.17-0.28)
+// Crouch and drop the right fist below the hip -> drive up through the legs,
+// elbow leading -> fist punches upward as the hips rise -> follow -> fold back.
+const UPPER_COIL = stance(
+  [0.02, -0.078, -0.02],
+  {
+    hips: d(0, -16, 0),
+    spine: d(6, -8, -2),
+    chest: d(8, -12, -3),
+    neck: d(2, 12, 0),
+    head: d(-6, 20, 1),
+    armL: d(-30, 8, 10),
+    forearmL: d(-94, 0, 4),
+    armR: d(32, -6, -12),
+    forearmR: d(-40, 0, 4),
+  },
+  -28,
+);
+
+const UPPER_LOAD = stance(
+  [0.025, -0.092, -0.024],
+  {
+    hips: d(0, -20, 0),
+    spine: d(8, -10, -2),
+    chest: d(10, -14, -3),
+    neck: d(2, 14, 0),
+    head: d(-8, 22, 1),
+    armL: d(-28, 8, 10),
+    forearmL: d(-92, 0, 4),
+    armR: d(38, -8, -14),
+    forearmR: d(-28, 0, 4),
+  },
+  -30,
+);
+
+const UPPER_DRIVE = stance(
+  [0.035, -0.035, 0.0],
+  {
+    hips: d(0, 0, 0),
+    spine: d(2, -4, 0),
+    chest: d(2, -6, 0),
+    neck: d(2, 4, 0),
+    head: d(0, 6, 0),
+    armL: d(-32, 8, 12),
+    forearmL: d(-90, 0, 4),
+    armR: d(-52, -6, -8),
+    forearmR: d(-96, 0, 4),
+    legR: d(10, 0, -8),
+    shinR: d(22, 0, 0),
+    footR: d(-32, 0, 0),
+  },
+  -18,
+);
+
+const UPPER_IMPACT = stance(
+  [0.045, 0.0, 0.028],
+  {
+    hips: d(0, 14, 0),
+    spine: d(-8, 4, 2),
+    chest: d(-10, 6, 2),
+    neck: d(0, -4, 0),
+    head: d(4, -8, -1),
+    armL: d(-26, 6, 10),
+    forearmL: d(-96, 0, 4),
+    armR: d(-104, -4, -2),
+    forearmR: d(-6, 0, 2),
+    legR: d(9, 0, -8),
+    shinR: d(15, 0, 0),
+    footR: d(-24, 0, 0),
+  },
+  -18,
+);
+
+const UPPER_FOLLOW = stance(
+  [0.05, 0.008, 0.03],
+  {
+    hips: d(0, 16, 0),
+    spine: d(-9, 4, 2),
+    chest: d(-11, 6, 2),
+    neck: d(-2, -4, 0),
+    head: d(6, -10, -1),
+    armL: d(-25, 6, 10),
+    forearmL: d(-97, 0, 4),
+    armR: d(-110, -4, -2),
+    forearmR: d(-2, 0, 2),
+    legR: d(10, 0, -8),
+    shinR: d(12, 0, 0),
+    footR: d(-22, 0, 0),
+  },
+  -16,
+);
+
+const UPPER_RETRACT = stance(
+  [0.035, 0.004, 0.006],
+  {
+    hips: d(0, 4, 0),
+    spine: d(2, 0, 0),
+    chest: d(2, -2, 0),
+    neck: d(2, 2, 0),
+    head: d(0, 6, 0),
+    armL: d(-32, 8, 10),
+    forearmL: d(-92, 0, 4),
+    armR: d(-46, -4, -6),
+    forearmR: d(-82, 0, 4),
+    legR: d(-16, 0, -8),
+    shinR: d(40, 0, 0),
+    footR: d(-12, 0, 0),
+  },
+  -18,
+);
+
+const UPPER_DROP = stance(
+  [0.02, -0.04, 0.0],
+  {
+    hips: d(0, 0, 0),
+    spine: d(2, -3, 0),
+    chest: d(3, -5, 0),
+    neck: d(2, 5, 0),
+    head: d(-1, 10, 1),
+    armL: d(-29, 8, 9),
+    forearmL: d(-95, 0, 4),
+    armR: d(6, -4, -8),
+    forearmR: d(-84, 0, 6),
+    legR: d(14, 0, -8),
+    shinR: d(34, 0, 0),
+    footR: d(-42, 0, 0),
+  },
+  -20,
+);
+
+const UPPER_PLANT = stance(
+  [0.008, -0.072, 0],
+  {
+    hips: d(0, -2, 0),
+    spine: d(3, -5, 0),
+    chest: d(5, -7, 0),
+    neck: d(2, 8, 0),
+    head: d(-2, 14, 1),
+    armL: d(-27, 8, 8),
+    forearmL: d(-94, 0, 4),
+    armR: d(12, -4, -8),
+    forearmR: d(-80, 0, 6),
+    legR: d(18, 0, -10),
+    shinR: d(30, 0, 0),
+    footR: d(-22, 0, 0),
+  },
+  -22,
+);
+
+const UPPER_SETTLE = stance(
+  [0.0, -0.054, 0],
+  {
+    spine: d(2, -6, 0),
+    chest: d(4, -8, 0),
+    neck: d(2, 10, 0),
+    head: d(-3, 16, 1),
+    armL: d(-25, 8, 8),
+    forearmL: d(-99, 0, 4),
+    armR: d(17, -4, -8),
+    forearmR: d(-85, 0, 6),
+  },
+  -19,
+);
+
+const UPPER_CUT = defineMotion({
+  id: 'upper-cut',
+  label: 'アッパーカット',
+  sublabel: 'UPPER-CUT',
+  duration: 0.6,
+  loop: false,
+  keys: [
+    k(0, GUARD, 'easeInOutSine'),
+    k(0.06, UPPER_COIL, 'easeInOutSine'),
+    k(0.11, UPPER_LOAD, 'easeInOutSine'),
+    k(0.16, UPPER_DRIVE, 'easeInQuad'),
+    k(0.21, UPPER_IMPACT, 'easeInQuad'),
+    k(0.27, UPPER_FOLLOW, 'easeInOutSine'),
+    k(0.36, UPPER_RETRACT, 'easeInOutSine'),
+    k(0.45, UPPER_DROP, 'easeInOutSine'),
+    k(0.51, UPPER_PLANT, 'easeInOutSine'),
+    k(0.57, UPPER_SETTLE, 'easeInOutSine'),
+    k(0.60, GUARD),
+  ],
+});
+
+// ------------------------------------------------------------------ rush-punch (lunging straight punch, 0.72s, impact 0.22-0.34)
+// Coil back on the rear leg -> drive forward low into a deep lunge while the
+// right fist fires straight ahead -> hold -> recover upright and settle.
+const RUSH_COIL = stance(
+  [0.02, -0.1, -0.024],
+  {
+    hips: d(0, -18, 0),
+    spine: d(4, -10, -2),
+    chest: d(5, -14, -2),
+    neck: d(2, 12, 0),
+    head: d(-4, 20, 1),
+    armL: d(-28, 8, 10),
+    forearmL: d(-96, 0, 4),
+    armR: d(20, -4, -8),
+    forearmR: d(-50, 0, 4),
+  },
+  -30,
+);
+
+const RUSH_LOAD = stance(
+  [0.018, -0.112, -0.03],
+  {
+    hips: d(0, -22, 0),
+    spine: d(6, -11, -2),
+    chest: d(6, -15, -2),
+    neck: d(2, 14, 0),
+    head: d(-5, 22, 1),
+    armL: d(-26, 8, 10),
+    forearmL: d(-98, 0, 4),
+    armR: d(24, -4, -8),
+    forearmR: d(-44, 0, 4),
+  },
+  -34,
+);
+
+const RUSH_DRIVE = stance(
+  [0.05, -0.098, 0.03],
+  {
+    hips: d(2, -6, 0),
+    spine: d(10, -4, 0),
+    chest: d(10, -6, 0),
+    neck: d(-2, 4, 0),
+    head: d(-4, 8, 0),
+    armL: d(-30, 8, 10),
+    forearmL: d(-92, 0, 4),
+    armR: d(-56, -2, -4),
+    forearmR: d(-26, 0, 4),
+    legR: d(22, 0, -8),
+    shinR: d(26, 0, 0),
+    footR: d(-32, 0, 0),
+  },
+  -40,
+);
+
+const RUSH_IMPACT = stance(
+  [0.045, -0.126, 0.05],
+  {
+    hips: d(6, 16, 0),
+    spine: d(8, 6, 0),
+    chest: d(10, 8, 0),
+    neck: d(-4, -6, 0),
+    head: d(-8, -10, 0),
+    armL: d(6, 8, 10),
+    forearmL: d(-88, 0, 4),
+    armR: d(-92, -2, 0),
+    forearmR: d(-4, 0, 2),
+    legR: d(24, 0, -8),
+    shinR: d(16, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  -46,
+);
+
+const RUSH_HOLD = stance(
+  [0.048, -0.134, 0.056],
+  {
+    hips: d(6, 18, 0),
+    spine: d(9, 6, 0),
+    chest: d(11, 8, 0),
+    neck: d(-4, -6, 0),
+    head: d(-9, -10, 0),
+    armL: d(10, 8, 10),
+    forearmL: d(-86, 0, 4),
+    armR: d(-96, -2, 0),
+    forearmR: d(-2, 0, 2),
+    legR: d(26, 0, -8),
+    shinR: d(12, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  -48,
+);
+
+const RUSH_RECOVER = stance(
+  [0.035, -0.078, 0.026],
+  {
+    hips: d(0, 4, 0),
+    spine: d(4, 0, 0),
+    chest: d(5, -2, 0),
+    neck: d(2, 2, 0),
+    head: d(-2, 6, 0),
+    armL: d(-24, 8, 8),
+    forearmL: d(-96, 0, 4),
+    armR: d(-30, -4, -6),
+    forearmR: d(-80, 0, 4),
+    legR: d(10, 0, -8),
+    shinR: d(24, 0, 0),
+    footR: d(-26, 0, 0),
+  },
+  -30,
+);
+
+const RUSH_PLANT = stance(
+  [0.008, -0.072, 0],
+  {
+    hips: d(0, -2, 0),
+    spine: d(3, -5, 0),
+    chest: d(5, -7, 0),
+    neck: d(2, 8, 0),
+    head: d(-2, 14, 1),
+    armL: d(-27, 8, 8),
+    forearmL: d(-94, 0, 4),
+    armR: d(12, -4, -8),
+    forearmR: d(-80, 0, 6),
+    legR: d(20, 0, -10),
+    shinR: d(28, 0, 0),
+    footR: d(-34, 0, 0),
+  },
+  -22,
+);
+
+const RUSH_SETTLE = stance(
+  [0.0, -0.055, 0],
+  {
+    spine: d(2, -6, 0),
+    chest: d(4, -8, 0),
+    neck: d(2, 10, 0),
+    head: d(-3, 16, 1),
+    armL: d(-25, 8, 8),
+    forearmL: d(-99, 0, 4),
+    armR: d(17, -4, -8),
+    forearmR: d(-85, 0, 6),
+  },
+  -19,
+);
+
+const RUSH_PUNCH = defineMotion({
+  id: 'rush-punch',
+  label: '踏み込み正拳',
+  sublabel: 'DASH PUNCH',
+  duration: 0.72,
+  loop: false,
+  keys: [
+    k(0, GUARD, 'easeInOutSine'),
+    k(0.07, RUSH_COIL, 'easeInOutSine'),
+    k(0.13, RUSH_LOAD, 'easeInOutSine'),
+    k(0.19, RUSH_DRIVE, 'easeInQuad'),
+    k(0.25, RUSH_IMPACT, 'easeInQuad'),
+    k(0.32, RUSH_HOLD, 'easeInOutSine'),
+    k(0.44, RUSH_RECOVER, 'easeInOutSine'),
+    k(0.54, RUSH_PLANT, 'easeInOutSine'),
+    k(0.64, RUSH_SETTLE, 'easeInOutSine'),
+    k(0.72, GUARD),
+  ],
+});
+
+export const MOTIONS = [IDLE, WALK, GYAKU_ZUKI, MAE_GERI, MAWASHI_GERI, LOW_KICK, UPPER_CUT, RUSH_PUNCH] satisfies Motion[];
 
 /** Every player motion id, derived from the authored motions. */
 export type PlayerMotionId = (typeof MOTIONS)[number]['id'];
