@@ -1,4 +1,4 @@
-import { ATTACKS, COMBO_CHAIN, COMBO_WINDOW, ENEMIES, STAGE, WAVES, type AttackDef, type AttackId, type EnemyDef, type EnemyKind } from './rules';
+import { ATTACKS, COMBO_CHAIN, COMBO_WINDOW, ENEMIES, STAGE, WAVES, type AttackDef, type AttackId, type EnemyAttackDef, type EnemyAttackId, type EnemyDef, type EnemyKind } from './rules';
 
 export interface InputState {
   left: boolean;
@@ -50,6 +50,8 @@ export interface EnemyState {
   actionTime: number;
   attackLanded: boolean;
   attackSerial: number;
+  /** Move chosen for the current attack (null outside attacks). */
+  attackId: EnemyAttackId | null;
   cooldown: number;
   /** Bonus flinch time stacked by stagger attacks (low kick). */
   stun: number;
@@ -61,7 +63,7 @@ export interface EnemyState {
 export type GameEvent =
   | { type: 'player-attack'; attack: AttackId; facing: 1 | -1; x: number }
   | { type: 'player-hit'; attack: AttackId; enemyId: number; x: number; damage: number; heavy: boolean; killed: boolean }
-  | { type: 'enemy-attack'; enemyId: number }
+  | { type: 'enemy-attack'; enemyId: number; attack: EnemyAttackId }
   | { type: 'enemy-hit'; enemyId: number; x: number; damage: number; killed: boolean }
   | { type: 'wave-start'; wave: number; boss: boolean }
   | { type: 'wave-clear'; wave: number }
@@ -191,6 +193,7 @@ function resolvePlayerHits(state: GameState, attack: AttackDef): void {
     enemy.x += player.facing * knockback;
     enemy.actionTime = 0;
     enemy.cooldown = 0;
+    enemy.attackId = null;
     enemy.stun = 0;
     if (killed) {
       enemy.action = 'defeated';
@@ -214,9 +217,27 @@ function resolvePlayerHits(state: GameState, attack: AttackDef): void {
   }
 }
 
-function applyEnemyHit(state: GameState, enemy: EnemyState, def: EnemyDef): void {
+function enemyMove(def: EnemyDef, attackId: EnemyAttackId | null): EnemyAttackDef {
+  return def.attacks.find((move) => move.id === attackId) ?? def.attacks[0]!;
+}
+
+function pickEnemyMove(def: EnemyDef, dist: number, rng: () => number): EnemyAttackDef {
+  const eligible = def.attacks.filter((move) => dist <= move.triggerRange + 0.05);
+  const pool = eligible.length > 0 ? eligible : def.attacks;
+  const total = pool.reduce((sum, move) => sum + move.weight, 0);
+  let roll = rng() * total;
+  for (const move of pool) {
+    if (roll < move.weight) return move;
+    roll -= move.weight;
+  }
+  return pool[pool.length - 1]!;
+}
+
+function applyEnemyHit(state: GameState, enemy: EnemyState, def: EnemyDef, move: EnemyAttackDef): void {
   const player = state.player;
-  player.hp = Math.max(0, player.hp - def.damage);
+  const damage = move?.damage ?? def.damage;
+  const knockback = move?.knockback ?? STAGE.playerKnockback;
+  player.hp = Math.max(0, player.hp - damage);
   player.invuln = STAGE.invulnTime;
   player.attack = null;
   player.hitIds = [];
@@ -225,14 +246,14 @@ function applyEnemyHit(state: GameState, enemy: EnemyState, def: EnemyDef): void
   player.comboStep = 0;
   player.comboTimer = 0;
   const dir = enemy.facing; // enemy faces the player, so this pushes the player away from it
-  player.x += dir * STAGE.playerKnockback;
+  player.x += dir * knockback;
   player.facing = dir === 1 ? -1 : 1;
-  state.shake = Math.max(state.shake, 0.16);
+  state.shake = Math.max(state.shake, move?.id === 'heavy' ? 0.26 : move?.id === 'kick' ? 0.2 : 0.16);
   state.events.push({
     type: 'enemy-hit',
     enemyId: enemy.id,
     x: player.x,
-    damage: def.damage,
+    damage,
     killed: player.hp <= 0,
   });
   if (player.hp <= 0) {
@@ -336,6 +357,7 @@ function spawnWave(state: GameState, waveIndex: number): void {
       actionTime: 0,
       attackLanded: false,
       attackSerial: 0,
+      attackId: null,
       cooldown: 0.2 + state.rng() * 0.4,
       stun: 0,
       flash: 0,
@@ -415,18 +437,20 @@ function updateEnemies(state: GameState, dt: number): void {
     enemy.facing = dxPlayer >= 0 ? 1 : -1;
 
     if (enemy.action === 'attack') {
+      const move = enemyMove(def, enemy.attackId);
       enemy.actionTime += dt;
-      if (!enemy.attackLanded && enemy.actionTime >= def.attackActive) {
+      if (!enemy.attackLanded && enemy.actionTime >= move.active) {
         enemy.attackLanded = true;
         const inFront = dxPlayer * enemy.facing > 0;
-        if (inFront && dist <= def.attackReach && player.action !== 'down' && player.invuln <= 0) {
-          applyEnemyHit(state, enemy, def);
+        if (inFront && dist <= move.reach && player.action !== 'down' && player.invuln <= 0) {
+          applyEnemyHit(state, enemy, def, move);
           if (state.phase !== 'playing') return;
         }
       }
-      if (enemy.actionTime >= def.attackDuration) {
+      if (enemy.actionTime >= move.duration) {
         enemy.action = 'wait';
         enemy.actionTime = 0;
+        enemy.attackId = null;
         enemy.cooldown = def.cooldownMin + state.rng() * (def.cooldownMax - def.cooldownMin);
       }
       continue;
@@ -437,11 +461,13 @@ function updateEnemies(state: GameState, dt: number): void {
     const range = def.attackRange;
 
     if (enemy.cooldown <= 0 && dist <= range + 0.05 && player.action !== 'down') {
+      const move = pickEnemyMove(def, dist, state.rng);
       enemy.action = 'attack';
       enemy.actionTime = 0;
       enemy.attackLanded = false;
+      enemy.attackId = move.id;
       enemy.attackSerial += 1;
-      state.events.push({ type: 'enemy-attack', enemyId: enemy.id });
+      state.events.push({ type: 'enemy-attack', enemyId: enemy.id, attack: move.id });
       continue;
     }
 
