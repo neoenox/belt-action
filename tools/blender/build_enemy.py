@@ -945,6 +945,13 @@ if len(argv) > 3 and argv[3] == 'glb':
         filepath=OUT, export_format='GLB', use_selection=True,
         export_apply=False, export_yup=True, export_skins=True, export_animations=False,
         export_vertex_color='ACTIVE', export_all_vertex_colors=False,
+        export_draco_mesh_compression_enable=True,
+        export_draco_mesh_compression_level=6,
+        export_draco_position_quantization=14,
+        export_draco_normal_quantization=10,
+        export_draco_texcoord_quantization=12,
+        export_draco_color_quantization=10,
+        export_draco_generic_quantization=12,
     )
     print('EXPORTED', OUT, 'parts:', [o.name for o in part_objs.values()])
     raise SystemExit(0)

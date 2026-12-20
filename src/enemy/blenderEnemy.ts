@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Rig } from '../character/rig';
@@ -76,10 +77,23 @@ export interface BlenderEnemyAssets {
   has(kind: EnemyKind): boolean;
 }
 
+let dracoLoader: DRACOLoader | null = null;
+
+function loadGlb(url: string): Promise<{ scene: THREE.Group }> {
+  const loader = new GLTFLoader();
+  // Enemy GLBs are Draco-compressed; the decoder ships in public/draco/.
+  if (!dracoLoader) {
+    dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('/draco/');
+  }
+  loader.setDRACOLoader(dracoLoader);
+  return loader.loadAsync(url) as Promise<{ scene: THREE.Group }>;
+}
+
 async function parseTemplate(url: string): Promise<Template | null> {
   let gltf;
   try {
-    gltf = await new GLTFLoader().loadAsync(url);
+    gltf = await loadGlb(url);
   } catch (error) {
     console.warn(`Blender enemy GLB failed to load (${url}); keeping the procedural enemy.`, error);
     return null;
