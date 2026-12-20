@@ -252,6 +252,296 @@ const ENEMY_ATTACK = defineMotion({
   ],
 });
 
+// ------------------------------------------------------------------ enemy-kick (sloppy front kick, 0.86s, strike at 0.42s)
+const KICK_WINDUP = v(
+  {
+    hips: d(0, -4, 0),
+    spine: d(-2, 2, 0),
+    chest: d(-3, 3, 0),
+    neck: d(-2, 0, 0),
+    head: d(-3, 0, 0),
+    armR: d(-8, 0, 26),
+    forearmR: d(-66, 0, 0),
+    armL: d(-38, 0, 20),
+    forearmL: d(-72, 0, 0),
+    legL: d(-12, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(-52, 0, -6),
+    shinR: d(92, 0, 0),
+    footR: d(8, 0, 0),
+  },
+  [-0.015, -0.058, -0.012],
+);
+
+const KICK_LIFT = v(
+  {
+    hips: d(0, -1, 0),
+    spine: d(0, 1, 0),
+    chest: d(1, 2, 0),
+    neck: d(-2, -2, 0),
+    head: d(-3, -3, 0),
+    armR: d(4, 0, 24),
+    forearmR: d(-64, 0, 0),
+    armL: d(-30, 0, 22),
+    forearmL: d(-78, 0, 0),
+    legL: d(-12, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(-26, 0, -5),
+    shinR: d(68, 0, 0),
+    footR: d(-18, 0, 0),
+  },
+  [-0.006, -0.06, -0.004],
+);
+
+const KICK_STRIKE = v(
+  {
+    hips: d(0, 6, 0),
+    spine: d(2, 3, 0),
+    chest: d(4, 4, 0),
+    neck: d(-2, -4, 0),
+    head: d(-4, -6, 0),
+    armR: d(18, 0, 20),
+    forearmR: d(-62, 0, 0),
+    armL: d(-22, 0, 26),
+    forearmL: d(-84, 0, 0),
+    legL: d(-14, 0, 10),
+    shinL: d(44, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(-78, 0, -2),
+    shinR: d(8, 0, 0),
+    footR: d(38, 0, 0),
+  },
+  [0.02, -0.054, 0.025],
+);
+
+const KICK_FOLLOW = v(
+  {
+    hips: d(0, 8, 0),
+    spine: d(3, 3, 0),
+    chest: d(5, 4, 0),
+    neck: d(-2, -4, 0),
+    head: d(-4, -6, 0),
+    armR: d(22, 0, 18),
+    forearmR: d(-60, 0, 0),
+    armL: d(-20, 0, 28),
+    forearmL: d(-86, 0, 0),
+    legL: d(-14, 0, 10),
+    shinL: d(44, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(-86, 0, -2),
+    shinR: d(3, 0, 0),
+    footR: d(42, 0, 0),
+  },
+  [0.028, -0.056, 0.038],
+);
+
+const KICK_RETRACT = v(
+  {
+    hips: d(0, 2, 0),
+    spine: d(2, 1, 0),
+    chest: d(3, 2, 0),
+    neck: d(-2, -1, 0),
+    head: d(-3, -2, 0),
+    armR: d(4, 0, 22),
+    forearmR: d(-64, 0, 0),
+    armL: d(-26, 0, 22),
+    forearmL: d(-80, 0, 0),
+    legL: d(-12, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(-48, 0, -6),
+    shinR: d(86, 0, 0),
+    footR: d(14, 0, 0),
+  },
+  [0.008, -0.058, 0.006],
+);
+
+const KICK_PLANT = v(
+  {
+    hips: d(0, 0, 0),
+    spine: d(2, 0, 0),
+    chest: d(5, 0, 0),
+    neck: d(-2, 0, 0),
+    head: d(-3, 0, 0),
+    armR: d(-14, 0, 17),
+    forearmR: d(-62, 0, 0),
+    armL: d(-27, 0, 19),
+    forearmL: d(-76, 0, 0),
+    legL: d(-13, 0, 10),
+    shinL: d(43, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(14, 0, -10),
+    shinR: d(18, 0, 0),
+    footR: d(-26, 0, 0),
+  },
+  [0, -0.064, 0.004],
+);
+
+const ENEMY_KICK = defineMotion({
+  id: 'enemy-kick',
+  label: '蹴り',
+  sublabel: 'KICK',
+  duration: 0.86,
+  loop: false,
+  keys: [
+    k(0, BASE, 'easeInOutSine'),
+    k(0.2, KICK_WINDUP, 'easeInOutSine'),
+    k(0.3, KICK_LIFT, 'easeInOutSine'),
+    k(0.42, KICK_STRIKE, 'easeInOutSine'),
+    k(0.5, KICK_FOLLOW, 'easeInOutSine'),
+    k(0.6, KICK_RETRACT, 'easeInOutSine'),
+    k(0.72, KICK_PLANT, 'easeInOutSine'),
+    k(0.86, BASE),
+  ],
+});
+
+// ------------------------------------------------------------------ enemy-sweep (boss heavy haymaker, 0.96s, strike at 0.48s)
+const SWEEP_WINDUP = v(
+  {
+    hips: d(0, -20, 0),
+    spine: d(2, -9, -2),
+    chest: d(3, -14, -3),
+    neck: d(-2, 10, 0),
+    head: d(-4, 20, 0),
+    armR: d(26, 0, -22),
+    forearmR: d(-88, 0, 0),
+    armL: d(-46, 0, 18),
+    forearmL: d(-66, 0, 0),
+    legR: d(16, 0, -10),
+    shinR: d(24, 0, 0),
+    footR: d(-40, 0, 0),
+    legL: d(-16, 0, 10),
+    shinL: d(44, 0, 0),
+    footL: d(-28, 0, 0),
+  },
+  [-0.035, -0.07, -0.03],
+);
+
+const SWEEP_CHARGE = v(
+  {
+    hips: d(0, -24, 0),
+    spine: d(2, -10, -2),
+    chest: d(3, -16, -3),
+    neck: d(-2, 12, 0),
+    head: d(-4, 24, 0),
+    armR: d(32, 0, -26),
+    forearmR: d(-92, 0, 0),
+    armL: d(-48, 0, 20),
+    forearmL: d(-64, 0, 0),
+    legR: d(16, 0, -10),
+    shinR: d(24, 0, 0),
+    footR: d(-40, 0, 0),
+    legL: d(-18, 0, 10),
+    shinL: d(46, 0, 0),
+    footL: d(-28, 0, 0),
+  },
+  [-0.04, -0.074, -0.036],
+);
+
+const SWEEP_STRIKE = v(
+  {
+    hips: d(0, 30, 0),
+    spine: d(6, 16, 0),
+    chest: d(10, 20, 0),
+    neck: d(-2, -14, 0),
+    head: d(-4, -26, 0),
+    armR: d(-70, 0, -64),
+    forearmR: d(-10, 0, 0),
+    armL: d(24, 0, 14),
+    forearmL: d(-72, 0, 0),
+    legL: d(-18, 0, 9),
+    shinL: d(42, 0, 0),
+    footL: d(-24, 0, 0),
+    legR: d(24, 0, -8),
+    shinR: d(10, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  [0.04, -0.062, 0.055],
+);
+
+const SWEEP_FOLLOW = v(
+  {
+    hips: d(0, 32, 0),
+    spine: d(7, 16, 0),
+    chest: d(11, 21, 0),
+    neck: d(-2, -14, 0),
+    head: d(-4, -26, 0),
+    armR: d(-78, 0, -70),
+    forearmR: d(-8, 0, 0),
+    armL: d(26, 0, 12),
+    forearmL: d(-70, 0, 0),
+    legL: d(-18, 0, 9),
+    shinL: d(42, 0, 0),
+    footL: d(-24, 0, 0),
+    legR: d(24, 0, -8),
+    shinR: d(8, 0, 0),
+    footR: d(-28, 0, 0),
+  },
+  [0.05, -0.064, 0.065],
+);
+
+const SWEEP_RETRACT = v(
+  {
+    hips: d(0, 10, 0),
+    spine: d(4, 5, 0),
+    chest: d(6, 7, 0),
+    neck: d(-2, -4, 0),
+    head: d(-3, -8, 0),
+    armR: d(-20, 0, -10),
+    forearmR: d(-66, 0, 0),
+    armL: d(-24, 0, 18),
+    forearmL: d(-78, 0, 0),
+    legL: d(-14, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-28, 0, 0),
+    legR: d(16, 0, -10),
+    shinR: d(20, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  [0.015, -0.062, 0.015],
+);
+
+const SWEEP_SETTLE = v(
+  {
+    hips: d(0, 0, 0),
+    spine: d(2, 0, 0),
+    chest: d(5, 0, 0),
+    neck: d(-2, 0, 0),
+    head: d(-3, 0, 0),
+    armR: d(-14, 0, 17),
+    forearmR: d(-62, 0, 0),
+    armL: d(-27, 0, 19),
+    forearmL: d(-76, 0, 0),
+    legL: d(-13, 0, 10),
+    shinL: d(43, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(14, 0, -10),
+    shinR: d(18, 0, 0),
+    footR: d(-26, 0, 0),
+  },
+  [0, -0.064, 0],
+);
+
+const ENEMY_SWEEP = defineMotion({
+  id: 'enemy-sweep',
+  label: '大振り',
+  sublabel: 'SWEEP',
+  duration: 0.96,
+  loop: false,
+  keys: [
+    k(0, BASE, 'easeInOutSine'),
+    k(0.26, SWEEP_WINDUP, 'easeInOutSine'),
+    k(0.36, SWEEP_CHARGE, 'easeInOutSine'),
+    k(0.48, SWEEP_STRIKE, 'easeInOutQuad'),
+    k(0.57, SWEEP_FOLLOW, 'easeInOutSine'),
+    k(0.7, SWEEP_RETRACT, 'easeInOutSine'),
+    k(0.84, SWEEP_SETTLE, 'easeInOutSine'),
+    k(0.96, BASE),
+  ],
+});
+
 // ------------------------------------------------------------------ hurt (flinch, 0.34s)
 const HURT_RECOIL = v(
   {
@@ -569,7 +859,7 @@ const ENEMY_GETUP = defineMotion({
   ],
 });
 
-export const ENEMY_MOTIONS = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP] satisfies Motion[];
+export const ENEMY_MOTIONS = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_KICK, ENEMY_SWEEP, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP] satisfies Motion[];
 
 /** Every enemy motion id, derived from the authored motions. */
 export type EnemyMotionId = (typeof ENEMY_MOTIONS)[number]['id'];

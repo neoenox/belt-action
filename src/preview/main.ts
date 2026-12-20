@@ -113,7 +113,7 @@ function selectMotion(id: string, speed = 1): void {
 // ------------------------------------------------------------------ combo timings
 // Contact times and playback speeds come from the same rules the game uses,
 // so the viewer shows the real active windows instead of hand-tuned delays.
-type ComboName = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'enemy-attack';
+type ComboName = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'enemy-attack' | 'enemy-kick' | 'enemy-sweep';
 type HitTarget = 'enemy' | 'player';
 
 interface Combo {
@@ -195,6 +195,44 @@ const COMBOS: Record<ComboName, Combo> = {
     knockback: STAGE.playerKnockback,
     hitstop: 0.06,
   },
+  'enemy-kick': (() => {
+    const move = ENEMIES.grunt.attacks.find((a) => a.id === 'kick')!;
+    return {
+      label: '敵の蹴り',
+      sub: 'KICK → HURT',
+      player: 'idle',
+      playerSpeed: 1,
+      contact: move.active,
+      active: { start: move.active, end: move.duration },
+      target: 'player',
+      reaction: 'hurt',
+      reactionSpeed: PLAYER_HURT_SPEED,
+      distance: move.reach - 0.08,
+      enemyStart: move.motion,
+      fx: 'enemy',
+      knockback: move.knockback,
+      hitstop: 0.06,
+    } satisfies Combo;
+  })(),
+  'enemy-sweep': (() => {
+    const move = ENEMIES.boss.attacks.find((a) => a.id === 'heavy')!;
+    return {
+      label: '敵の大振り',
+      sub: 'SWEEP → HURT',
+      player: 'idle',
+      playerSpeed: 1,
+      contact: move.active,
+      active: { start: move.active, end: move.duration },
+      target: 'player',
+      reaction: 'hurt',
+      reactionSpeed: PLAYER_HURT_SPEED,
+      distance: move.reach - 0.08,
+      enemyStart: move.motion,
+      fx: 'heavy',
+      knockback: move.knockback,
+      hitstop: 0.09,
+    } satisfies Combo;
+  })(),
 };
 
 const ui = createPreviewUI(nav, { motions: ALL_MOTIONS, onSelect: selectMotion });
@@ -370,6 +408,12 @@ function tick(delta: number): void {
           return { angry: exprTime < 0.2 ? 0.35 : 0.65, aa: exprTime >= 0.26 && exprTime <= 0.36 ? 0.4 : 0 };
         case 'mawashi-geri':
           return { angry: exprTime < 0.24 ? 0.35 : 0.75, aa: exprTime >= 0.34 && exprTime <= 0.48 ? 0.45 : 0 };
+        case 'low-kick':
+          return { angry: exprTime < 0.16 ? 0.35 : 0.6, aa: exprTime >= 0.2 && exprTime <= 0.32 ? 0.4 : 0 };
+        case 'upper-cut':
+          return { angry: exprTime < 0.17 ? 0.4 : 0.75, aa: exprTime >= 0.17 && exprTime <= 0.28 ? 0.45 : 0 };
+        case 'rush-punch':
+          return { angry: exprTime < 0.19 ? 0.45 : 0.75, aa: exprTime >= 0.22 && exprTime <= 0.34 ? 0.45 : 0 };
         case 'hurt':
           return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };
         case 'down':
@@ -459,7 +503,7 @@ if (import.meta.env.DEV) {
       enemyFrozen = null;
       enemyAnimator.play('idle', { blendDuration: 0 });
     },
-    /** Run a scripted fight combo (punch / kick / high / enemy-attack).
+    /** Run a scripted fight combo (punch / kick / high / low / upper / rush / enemy-attack / enemy-kick / enemy-sweep).
      * Optional second argument shifts the contact by that many seconds. */
     combo(name: ComboName, contactOffset = 0): void {
       combo(name, contactOffset);

@@ -492,6 +492,97 @@ describe('enemy AI and damage to the player', () => {
     expect(state.player.hp).toBe(0);
   });
 
+  it('picks a grunt kick by weight and applies its damage, reach and knockback', () => {
+    const state = newGame();
+    state.rng = () => 0.99; // high roll selects the kick (weight 0.4 after the 0.6 punch)
+    triggerWave(state, 0);
+    state.player.x = 5;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.invuln = 0;
+    state.player.hp = 100;
+    placePassive(state, 1, 12);
+    const enemy = state.enemies[0]!;
+    enemy.x = 5.9;
+    enemy.facing = -1;
+    enemy.action = 'wait';
+    enemy.actionTime = 0;
+    enemy.cooldown = 0;
+    drainEvents(state);
+
+    stepGame(state, IDLE, DT);
+    expect(enemy.action).toBe('attack');
+    expect(enemy.attackId).toBe('kick');
+    expect(drainEvents(state).find((e) => e.type === 'enemy-attack')).toMatchObject({
+      type: 'enemy-attack',
+      enemyId: enemy.id,
+      attack: 'kick',
+    });
+
+    const kick = ENEMIES.grunt.attacks.find((a) => a.id === 'kick')!;
+    const landed = advanceUntil(state, () => state.player.hp < 100, 2);
+    expect(landed).toBe(true);
+    expect(state.player.hp).toBe(100 - kick.damage);
+    expect(state.player.x).toBeCloseTo(5 - kick.knockback, 5);
+    expect(state.player.action).toBe('hurt');
+  });
+
+  it('enemy kick outranges the default punch at 1.08m', () => {
+    for (const [attackId, shouldHit] of [['attack', false], ['kick', true]] as const) {
+      const state = newGame();
+      triggerWave(state, 0);
+      state.player.x = 5;
+      state.player.facing = 1;
+      state.player.action = 'idle';
+      state.player.invuln = 0;
+      state.player.hp = 100;
+      placePassive(state, 1, 12);
+      const def = ENEMIES.grunt;
+      const move = def.attacks.find((a) => a.id === attackId)!;
+      const enemy = state.enemies[0]!;
+      enemy.x = 5 + 1.08; // beyond punch reach (1.0), inside kick reach (1.15)
+      enemy.facing = -1;
+      enemy.action = 'attack';
+      enemy.attackId = attackId;
+      enemy.actionTime = move.active - 0.01;
+      enemy.attackLanded = false;
+      enemy.cooldown = 50;
+      stepGame(state, IDLE, DT);
+      expect(state.player.hp).toBe(shouldHit ? 100 - move.damage : 100);
+    }
+  });
+
+  it('boss selects the heavy sweep by weight with heavy damage and knockback', () => {
+    const state = newGame();
+    state.rng = () => 0.99; // selects the last move: heavy (weights 0.45 / 0.30 / 0.25)
+    state.clearedWaves = 2; // jump straight to the boss wave
+    triggerWave(state, 2);
+    state.player.x = 20;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.invuln = 0;
+    state.player.hp = 100;
+    const boss = state.enemies[0]!;
+    expect(boss.kind).toBe('boss');
+    boss.x = 20.9;
+    boss.facing = -1;
+    boss.action = 'wait';
+    boss.actionTime = 0;
+    boss.cooldown = 0;
+    drainEvents(state);
+
+    stepGame(state, IDLE, DT);
+    expect(boss.action).toBe('attack');
+    expect(boss.attackId).toBe('heavy');
+    expect(drainEvents(state).find((e) => e.type === 'enemy-attack')).toMatchObject({ attack: 'heavy' });
+
+    const heavy = ENEMIES.boss.attacks.find((a) => a.id === 'heavy')!;
+    const landed = advanceUntil(state, () => state.player.hp < 100, 2);
+    expect(landed).toBe(true);
+    expect(state.player.hp).toBe(100 - heavy.damage);
+    expect(state.player.x).toBeCloseTo(20 - heavy.knockback, 5);
+  });
+
   it('simulates the remainder of a step that crosses the end of hitstop', () => {
     const state = newGame();
     triggerWave(state, 0);

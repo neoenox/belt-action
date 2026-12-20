@@ -1,4 +1,5 @@
 import type { PlayerMotionId } from '../character/motions';
+import type { EnemyMotionId } from '../enemy/enemyMotions';
 
 export type AttackId = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush';
 
@@ -160,6 +161,29 @@ export const COMBO_WINDOW = 1.1;
 
 export type EnemyKind = 'grunt' | 'boss';
 
+export type EnemyAttackId = 'attack' | 'kick' | 'heavy';
+
+export interface EnemyAttackDef {
+  id: EnemyAttackId;
+  /** Motion id in src/enemy/enemyMotions.ts */
+  motion: EnemyMotionId;
+  label: string;
+  sublabel: string;
+  damage: number;
+  /** Seconds from attack start to the hit check. */
+  active: number;
+  /** Total animation length in seconds. */
+  duration: number;
+  /** Centre distance checked on the active frame. */
+  reach: number;
+  /** Distance at which the AI may choose this move. */
+  triggerRange: number;
+  /** Weighted random selection weight within the moveset. */
+  weight: number;
+  /** Push applied to the player on hit. */
+  knockback: number;
+}
+
 export interface EnemyDef {
   kind: EnemyKind;
   label: string;
@@ -168,12 +192,14 @@ export interface EnemyDef {
   speed: number;
   /** Centre distance at which the enemy stops walking and starts attacking. */
   attackRange: number;
-  /** Centre distance checked on the enemy's active frame. */
+  /** Default (first) move's reach — kept for tests/preview; see `attacks`. */
   attackReach: number;
-  /** Seconds from attack start to the hit check (matches the strike key at 0.34s). */
+  /** Default (first) move's hit timing — see `attacks`. */
   attackActive: number;
-  /** Total attack animation length in seconds. */
+  /** Default (first) move's length — see `attacks`. */
   attackDuration: number;
+  /** Moveset: the AI picks one by `weight` when it starts an attack. */
+  attacks: EnemyAttackDef[];
   cooldownMin: number;
   cooldownMax: number;
   /** Flinch stun after taking a light hit. */
@@ -202,6 +228,34 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     attackReach: 1.0,
     attackActive: 0.34,
     attackDuration: 0.72,
+    attacks: [
+      {
+        id: 'attack',
+        motion: 'attack',
+        label: '殴り',
+        sublabel: 'PUNCH',
+        damage: 6,
+        active: 0.34,
+        duration: 0.72,
+        reach: 1.0,
+        triggerRange: 0.95,
+        weight: 0.6,
+        knockback: 0.3,
+      },
+      {
+        id: 'kick',
+        motion: 'enemy-kick',
+        label: '蹴り',
+        sublabel: 'KICK',
+        damage: 8,
+        active: 0.42,
+        duration: 0.86,
+        reach: 1.15,
+        triggerRange: 0.95,
+        weight: 0.4,
+        knockback: 0.34,
+      },
+    ],
     cooldownMin: 0.9,
     cooldownMax: 1.8,
     hurtTime: 0.34,
@@ -222,6 +276,47 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     attackReach: 1.08,
     attackActive: 0.34,
     attackDuration: 0.72,
+    attacks: [
+      {
+        id: 'attack',
+        motion: 'attack',
+        label: '重い一発',
+        sublabel: 'PUNCH',
+        damage: 10,
+        active: 0.34,
+        duration: 0.72,
+        reach: 1.08,
+        triggerRange: 1.02,
+        weight: 0.45,
+        knockback: 0.3,
+      },
+      {
+        id: 'kick',
+        motion: 'enemy-kick',
+        label: '蹴り',
+        sublabel: 'KICK',
+        damage: 12,
+        active: 0.42,
+        duration: 0.86,
+        reach: 1.2,
+        triggerRange: 1.02,
+        weight: 0.3,
+        knockback: 0.38,
+      },
+      {
+        id: 'heavy',
+        motion: 'enemy-sweep',
+        label: '大振り',
+        sublabel: 'SWEEP',
+        damage: 16,
+        active: 0.48,
+        duration: 0.96,
+        reach: 1.24,
+        triggerRange: 1.02,
+        weight: 0.25,
+        knockback: 0.48,
+      },
+    ],
     cooldownMin: 0.9,
     cooldownMax: 1.45,
     hurtTime: 0.28,

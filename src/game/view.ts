@@ -372,11 +372,14 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         key = 'walk';
         blend = 0.14;
         break;
-      case 'attack':
-        id = 'attack';
-        key = `attack#${enemy.attackSerial}`;
+      case 'attack': {
+        const def = ENEMIES[enemy.kind];
+        const move = def.attacks.find((m) => m.id === enemy.attackId) ?? def.attacks[0];
+        id = move?.motion ?? 'attack';
+        key = `${id}#${enemy.attackSerial}`;
         blend = 0.05;
         break;
+      }
       case 'hurt':
         id = 'hurt';
         key = 'hurt';
