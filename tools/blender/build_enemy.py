@@ -738,9 +738,9 @@ if len(argv) > 3 and argv[3] == 'glb':
         ('Wrist', 'hand'), ('Palm', 'hand'), ('Finger', 'hand'), ('Knuckle', 'hand'), ('Thumb', 'hand'),
         ('Nail', 'hand'), ('CuffButton', 'hand'), ('CuffBand', 'hand'),
         ('Trouser', 'leg'), ('KneeCrease', 'leg'), ('KneeFold', 'leg'), ('KneeBackFold', 'leg'),
-        ('CalfFold', 'leg'), ('SeatFold', 'leg'), ('AnkleFold', 'leg'),
+        ('CalfFold', 'leg'), ('SeatFold', 'leg'), ('PressCrease', 'leg'), ('AnkleFold', 'leg'),
         ('Shoe', 'foot'), ('ToeCap', 'foot'), ('ToeStitch', 'foot'), ('Sole', 'foot'), ('Heel', 'foot'),
-        ('Lace', 'foot'), ('Tongue', 'foot'),
+        ('Lace', 'foot'), ('Eyelet', 'foot'), ('Tongue', 'foot'),
     ]
 
     def joint_group(n):
@@ -753,70 +753,21 @@ if len(argv) > 3 and argv[3] == 'glb':
                 return j + ('R' if '-1' in n else 'L')
         return 'chest'
 
-    groups = {}
+    # ---- 1) evaluate every authored object, weight it, bake its transform ----
+    pieces = []
     for obj in list(bpy.data.objects):
         if obj.type not in ('MESH', 'CURVE'):
             continue
         if obj.name.startswith('FlySeam'):
-            continue  # spans the crotch; weighted per side instead of a single rigid pivot
+            continue
         ev = obj.evaluated_get(depsgraph)
         mesh = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=depsgraph)
-        m = bpy.data.objects.new('part__' + obj.name, mesh)
+        m = bpy.data.objects.new('piece__' + obj.name, mesh)
         bpy.context.collection.objects.link(m)
         m.matrix_world = obj.matrix_world.copy()
-        groups.setdefault(joint_group(obj.name), []).append(m)
+        pieces.append((joint_group(obj.name), obj.name, m))
 
-    # ---- join per body group (rest-pose meshes in model space) ----------------
-    part_objs = {}
-    for gname, objs in groups.items():
-        bpy.ops.object.select_all(action='DESELECT')
-        for o in objs:
-            o.select_set(True)
-        bpy.context.view_layer.objects.active = objs[0]
-        if len(objs) > 1:
-            bpy.ops.object.join()
-        joined = bpy.context.view_layer.objects.active
-        joined.name = 'part_' + gname
-        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        part_objs[gname] = joined
-
-    # ---- armature: the sculpt's own joint centres (Blender Z-up coords) ------
-    # name, parent, position (x, y_frontneg, z)
-    BONE_DEFS = [
-        ('hips', None, (0.0, 0.0, 0.93)),
-        ('spine', 'hips', (0.0, 0.0, 1.00)),
-        ('chest', 'spine', (0.0, 0.0, 1.07)),
-        ('neck', 'chest', (0.0, 0.0, 1.47)),
-        ('head', 'neck', (0.0, 0.0, 1.55)),
-        ('armR', 'chest', (-0.212, 0.0, 1.35)),
-        ('forearmR', 'armR', (-0.30, -0.035, 1.065)),
-        ('handR', 'forearmR', (-0.365, -0.125, 0.865)),
-        ('armL', 'chest', (0.212, 0.0, 1.35)),
-        ('forearmL', 'armL', (0.30, -0.035, 1.065)),
-        ('handL', 'forearmL', (0.365, -0.125, 0.865)),
-        ('legR', 'hips', (-0.10, 0.0, 0.93)),
-        ('shinR', 'legR', (-0.10, -0.02, 0.50)),
-        ('footR', 'shinR', (-0.10, 0.0, 0.11)),
-        ('legL', 'hips', (0.10, 0.0, 0.93)),
-        ('shinL', 'legL', (0.10, -0.02, 0.50)),
-        ('footL', 'shinL', (0.10, 0.0, 0.11)),
-    ]
-    arm_data = bpy.data.armatures.new('EnemyRig')
-    arm_obj = bpy.data.objects.new('EnemyRig', arm_data)
-    bpy.context.collection.objects.link(arm_obj)
-    bpy.context.view_layer.objects.active = arm_obj
-    arm_obj.select_set(True)
-    bpy.ops.object.mode_set(mode='EDIT')
-    for name, parent, pos in BONE_DEFS:
-        bone = arm_data.edit_bones.new(name)
-        bone.head = Vector(pos)
-        bone.tail = Vector(pos) + Vector((0.0, 0.0, 0.08))
-        if parent is not None:
-            bone.parent = arm_data.edit_bones[parent]
-            bone.use_connect = False
-    bpy.ops.object.mode_set(mode='OBJECT')
-
-    # ---- skin weights: smooth blends across every joint of the sculpt --------
+    # ---- 2) skin weights: smooth blends across every joint of the sculpt ----
     def sstep(a, b, x):
         t = max(0.0, min(1.0, (x - a) / (b - a)))
         return t * t * (3.0 - 2.0 * t)
@@ -870,10 +821,11 @@ if len(argv) > 3 and argv[3] == 'glb':
         a_chest = sstep(1.00, 1.09, z)
         return {'hips': 1.0 - a_spine, 'spine': a_spine * (1.0 - a_chest), 'chest': a_spine * a_chest}
 
-    for group, obj in part_objs.items():
+    for group, orig_name, m in pieces:
+        mw = m.matrix_world
         vgs = {}
-        for v in obj.data.vertices:
-            w = weights_for(group, v.co)
+        for v in m.data.vertices:
+            w = weights_for(group, mw @ v.co)
             total = sum(w.values()) or 1.0
             for bone, weight in w.items():
                 weight /= total
@@ -881,28 +833,167 @@ if len(argv) > 3 and argv[3] == 'glb':
                     continue
                 vg = vgs.get(bone)
                 if vg is None:
-                    vg = obj.vertex_groups.new(name=bone)
+                    vg = m.vertex_groups.new(name=bone)
                     vgs[bone] = vg
                 vg.add([v.index], weight, 'REPLACE')
-        mod = obj.modifiers.new('Armature', 'ARMATURE')
-        mod.object = arm_obj
-        obj.parent = arm_obj
-        obj.matrix_parent_inverse = Matrix.Identity(4)
+        m.data.transform(mw)
+        m.matrix_world = Matrix.Identity(4)
 
-    # ---- vertex-colour cavity AO so creases read in-engine ---------------
+    # ---- 3) join into one skinned mesh (UV + texture atlas friendly) --------
+    bpy.ops.object.select_all(action='DESELECT')
+    for _, _, m in pieces:
+        m.select_set(True)
+    bpy.context.view_layer.objects.active = pieces[0][2]
+    bpy.ops.object.join()
+    body = bpy.context.view_layer.objects.active
+    body.name = 'EnemySculpt'
+    body.data.name = 'EnemySculpt'
+
+    # de-duplicate material slots after the join
+    mats = []
+    slot_map = {}
+    for i, slot in enumerate(body.material_slots):
+        mat = slot.material
+        if mat not in mats:
+            mats.append(mat)
+        slot_map[i] = mats.index(mat)
+    poly_indices = [slot_map[p.material_index] for p in body.data.polygons]
+    body.data.materials.clear()
+    for mat in mats:
+        body.data.materials.append(mat)
+    for p, idx in zip(body.data.polygons, poly_indices):
+        p.material_index = idx
+
+    # ---- 4) UV unwrap -------------------------------------------------------
+    bpy.ops.object.select_all(action='DESELECT')
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.003,
+                             area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    # ---- 5) procedural detail (woven cloth, pores, stubble, leather, hair) --
+    def add_tex_detail(mat, scale, color_amount, bump_scale, bump_strength, bump_detail):
+        nt = mat.node_tree
+        bsdf = nt.nodes['Principled BSDF']
+        base = tuple(bsdf.inputs['Base Color'].default_value)[:3]
+        noise = nt.nodes.new('ShaderNodeTexNoise')
+        noise.inputs['Scale'].default_value = scale
+        noise.inputs['Detail'].default_value = 5.0
+        noise.inputs['Roughness'].default_value = 0.55
+        noise.inputs['Distortion'].default_value = 0.25
+        ramp = nt.nodes.new('ShaderNodeValToRGB')
+        ramp.color_ramp.elements[0].position = 0.32
+        ramp.color_ramp.elements[0].color = (1 - color_amount, 1 - color_amount, 1 - color_amount, 1)
+        ramp.color_ramp.elements[1].position = 0.68
+        ramp.color_ramp.elements[1].color = (1 + color_amount * 0.7, 1 + color_amount * 0.7, 1 + color_amount * 0.7, 1)
+        mix = nt.nodes.new('ShaderNodeMixRGB')
+        mix.blend_type = 'MULTIPLY'
+        mix.inputs['Fac'].default_value = 1.0
+        mix.inputs['Color1'].default_value = (base[0], base[1], base[2], 1)
+        nt.links.new(noise.outputs['Fac'], ramp.inputs['Fac'])
+        nt.links.new(ramp.outputs['Color'], mix.inputs['Color2'])
+        nt.links.new(mix.outputs['Color'], bsdf.inputs['Base Color'])
+        if bump_strength > 0:
+            bn = nt.nodes.new('ShaderNodeTexNoise')
+            bn.inputs['Scale'].default_value = bump_scale
+            bn.inputs['Detail'].default_value = bump_detail
+            bn.inputs['Roughness'].default_value = 0.6
+            bmp = nt.nodes.new('ShaderNodeBump')
+            bmp.inputs['Strength'].default_value = bump_strength
+            nt.links.new(bn.outputs['Fac'], bmp.inputs['Height'])
+            nt.links.new(bmp.outputs['Normal'], bsdf.inputs['Normal'])
+
+    for mat in mats:
+        n = mat.name
+        if n in ('Jacket', 'JacketLight', 'JacketDark', 'JacketFold', 'Collar', 'Coat', 'CoatInner',
+                 'Pants', 'PantsDark', 'PantsFold', 'Shirt'):
+            add_tex_detail(mat, 58.0, 0.15, 250.0, 0.40, 6.0)
+        elif n in ('Skin', 'SkinShade', 'Lip'):
+            add_tex_detail(mat, 36.0, 0.07, 330.0, 0.12, 3.0)
+        elif n == 'Stubble':
+            add_tex_detail(mat, 190.0, 0.45, 430.0, 0.55, 2.0)
+        elif n in ('Hair', 'HairBoss', 'HairBossHi'):
+            add_tex_detail(mat, 30.0, 0.16, 130.0, 0.35, 5.0)
+        elif n in ('Shoe', 'Sole'):
+            add_tex_detail(mat, 32.0, 0.10, 190.0, 0.22, 4.0)
+        elif n in ('Gold', 'Chain'):
+            add_tex_detail(mat, 42.0, 0.05, 150.0, 0.05, 2.0)
+        else:
+            add_tex_detail(mat, 32.0, 0.04, 170.0, 0.08, 2.0)
+
+    # ---- 6) bake colour + tangent normals into per-material 512px textures ---
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    bake_size = 512
+    bake_nodes = {}
+    for mat in mats:
+        nt = mat.node_tree
+        img_c = bpy.data.images.new('TX_C_' + mat.name, bake_size, bake_size, alpha=False)
+        img_n = bpy.data.images.new('TX_N_' + mat.name, bake_size, bake_size, alpha=False, is_data=True)
+        img_n.colorspace_settings.name = 'Non-Color'
+        nc = nt.nodes.new('ShaderNodeTexImage')
+        nc.image = img_c
+        nc.name = 'BakedColor'
+        nn = nt.nodes.new('ShaderNodeTexImage')
+        nn.image = img_n
+        nn.name = 'BakedNormal'
+        bake_nodes[mat.name] = (nc, nn, img_c, img_n)
+
+    def make_active_node(node):
+        nt = node.id_data
+        for other in nt.nodes:
+            other.select = False
+        node.select = True
+        nt.nodes.active = node
+
+    bpy.ops.object.select_all(action='DESELECT')
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    scene.render.bake.margin = 4
+    scene.render.bake.use_clear = True
+
+    for mat in mats:
+        make_active_node(bake_nodes[mat.name][0])
+    scene.cycles.samples = 1
+    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'})
+
+    for mat in mats:
+        make_active_node(bake_nodes[mat.name][1])
+    scene.cycles.samples = 4
+    bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT')
+
+    for mat in mats:
+        nt = mat.node_tree
+        bsdf = nt.nodes['Principled BSDF']
+        nc, nn, img_c, img_n = bake_nodes[mat.name]
+        for link in list(bsdf.inputs['Base Color'].links):
+            nt.links.remove(link)
+        nt.links.new(nc.outputs['Color'], bsdf.inputs['Base Color'])
+        for link in list(bsdf.inputs['Normal'].links):
+            nt.links.remove(link)
+        nm = nt.nodes.new('ShaderNodeNormalMap')
+        nt.links.new(nn.outputs['Color'], nm.inputs['Color'])
+        nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
+        img_c.pack()
+        img_n.pack()
+    print('BAKED textures for', [m.name for m in mats])
+
+    # ---- 7) vertex-colour cavity AO for crest/crease depth ------------------
     from mathutils.bvhtree import BVHTree
-    verts_all = []
+    mesh = body.data
+    verts_all = [v.co.copy() for v in mesh.vertices]
     polys_all = []
-    base = 0
-    for obj in part_objs.values():
-        mw = obj.matrix_world
-        for v in obj.data.vertices:
-            verts_all.append(mw @ v.co)
-        for poly in obj.data.polygons:
-            idx = [base + i for i in poly.vertices]
-            for k in range(1, len(idx) - 1):
-                polys_all.append((idx[0], idx[k], idx[k + 1]))
-        base += len(obj.data.vertices)
+    vert_mat = [0] * len(mesh.vertices)
+    for poly in mesh.polygons:
+        vs = list(poly.vertices)
+        for k in range(1, len(vs) - 1):
+            polys_all.append((vs[0], vs[k], vs[k + 1]))
+        for vi in vs:
+            if vert_mat[vi] == 0 and poly.material_index != 0:
+                vert_mat[vi] = poly.material_index
     bvh = BVHTree.FromPolygons(verts_all, polys_all, all_triangles=True)
 
     hemi = []
@@ -920,47 +1011,83 @@ if len(argv) > 3 and argv[3] == 'glb':
             r = max(r, 0.70 * max(0.0, 1.0 - (p - Vector((sgn * 0.045, -0.058, HEAD_Z - 0.030))).length / 0.050))
         return min(1.0, r)
 
-    for group, obj in part_objs.items():
-        mesh = obj.data
-        mw = obj.matrix_world
-        rot = mw.to_3x3()
-        attr = mesh.color_attributes.new(name='Col', type='FLOAT_COLOR', domain='POINT')
-        for i, v in enumerate(mesh.vertices):
-            n = (rot @ v.normal).normalized()
-            p = mw @ v.co
-            up = Vector((0, 0, 1)) if abs(n.z) < 0.9 else Vector((1, 0, 0))
-            t = n.cross(up).normalized()
-            b = n.cross(t)
-            origin = p + n * 0.0025
-            occ = 0.0
-            for hx, hy, hz in hemi:
-                d = (t * hx + b * hy + n * hz).normalized()
-                hit = bvh.ray_cast(origin, d, MAX_D)
-                if hit[0] is not None:
-                    occ += 1.0 - hit[3] / MAX_D
-            ao = 1.0 - 0.30 * min(1.0, (occ / len(hemi)) * 1.5)
-            warm = 0.0
-            if group in ('head', 'neck'):
-                warm = skin_warmth(p)
-            elif group.startswith('hand'):
-                warm = 0.35
-            attr.data[i].color = (ao, ao * (1.0 - 0.10 * warm) * 0.992, ao * (1.0 - 0.13 * warm) * 0.98, 1.0)
-        idx_col = mesh.color_attributes.find('Col')
-        mesh.color_attributes.active_color_index = idx_col
-        try:
-            mesh.color_attributes.render_color_index = idx_col
-        except Exception:
-            pass
+    attr = mesh.color_attributes.new(name='Col', type='FLOAT_COLOR', domain='POINT')
+    for i, v in enumerate(mesh.vertices):
+        p = v.co
+        n = v.normal.normalized()
+        up = Vector((0, 0, 1)) if abs(n.z) < 0.9 else Vector((1, 0, 0))
+        t = n.cross(up).normalized()
+        b = n.cross(t)
+        origin = p + n * 0.0025
+        occ = 0.0
+        for hx, hy, hz in hemi:
+            d = (t * hx + b * hy + n * hz).normalized()
+            hit = bvh.ray_cast(origin, d, MAX_D)
+            if hit[0] is not None:
+                occ += 1.0 - hit[3] / MAX_D
+        ao = 1.0 - 0.30 * min(1.0, (occ / len(hemi)) * 1.5)
+        matname = mat_names_for_vertex = mats[vert_mat[i]].name if mats else ''
+        warm = 0.0
+        if matname in ('Skin', 'SkinShade', 'Lip'):
+            warm = max(skin_warmth(p), 0.35 if p.z < 1.05 else 0.0)
+        attr.data[i].color = (ao, ao * (1.0 - 0.10 * warm) * 0.992, ao * (1.0 - 0.13 * warm) * 0.98, 1.0)
+    idx_col = mesh.color_attributes.find('Col')
+    mesh.color_attributes.active_color_index = idx_col
+    try:
+        mesh.color_attributes.render_color_index = idx_col
+    except Exception:
+        pass
 
+    # ---- 8) armature + skin modifier ---------------------------------------
+    BONE_DEFS = [
+        ('hips', None, (0.0, 0.0, 0.93)),
+        ('spine', 'hips', (0.0, 0.0, 1.00)),
+        ('chest', 'spine', (0.0, 0.0, 1.07)),
+        ('neck', 'chest', (0.0, 0.0, 1.47)),
+        ('head', 'neck', (0.0, 0.0, 1.55)),
+        ('armR', 'chest', (-0.212, 0.0, 1.35)),
+        ('forearmR', 'armR', (-0.30, -0.035, 1.065)),
+        ('handR', 'forearmR', (-0.365, -0.125, 0.865)),
+        ('armL', 'chest', (0.212, 0.0, 1.35)),
+        ('forearmL', 'armL', (0.30, -0.035, 1.065)),
+        ('handL', 'forearmL', (0.365, -0.125, 0.865)),
+        ('legR', 'hips', (-0.10, 0.0, 0.93)),
+        ('shinR', 'legR', (-0.10, -0.02, 0.50)),
+        ('footR', 'shinR', (-0.10, 0.0, 0.11)),
+        ('legL', 'hips', (0.10, 0.0, 0.93)),
+        ('shinL', 'legL', (0.10, -0.02, 0.50)),
+        ('footL', 'shinL', (0.10, 0.0, 0.11)),
+    ]
+    arm_data = bpy.data.armatures.new('EnemyRig')
+    arm_obj = bpy.data.objects.new('EnemyRig', arm_data)
+    bpy.context.collection.objects.link(arm_obj)
+    bpy.context.view_layer.objects.active = arm_obj
+    arm_obj.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    for name, parent, pos in BONE_DEFS:
+        bone = arm_data.edit_bones.new(name)
+        bone.head = Vector(pos)
+        bone.tail = Vector(pos) + Vector((0.0, 0.0, 0.08))
+        if parent is not None:
+            bone.parent = arm_data.edit_bones[parent]
+            bone.use_connect = False
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    mod = body.modifiers.new('Armature', 'ARMATURE')
+    mod.object = arm_obj
+    body.parent = arm_obj
+    body.matrix_parent_inverse = Matrix.Identity(4)
+
+    # ---- 9) export ----------------------------------------------------------
     bpy.ops.object.select_all(action='DESELECT')
     arm_obj.select_set(True)
-    for o in part_objs.values():
-        o.select_set(True)
+    body.select_set(True)
     bpy.context.view_layer.objects.active = arm_obj
     bpy.ops.export_scene.gltf(
         filepath=OUT, export_format='GLB', use_selection=True,
         export_apply=False, export_yup=True, export_skins=True, export_animations=False,
         export_vertex_color='ACTIVE', export_all_vertex_colors=False,
+        export_image_format='JPEG', export_jpeg_quality=82,
         export_draco_mesh_compression_enable=True,
         export_draco_mesh_compression_level=6,
         export_draco_position_quantization=14,
@@ -969,7 +1096,7 @@ if len(argv) > 3 and argv[3] == 'glb':
         export_draco_color_quantization=10,
         export_draco_generic_quantization=12,
     )
-    print('EXPORTED', OUT, 'parts:', [o.name for o in part_objs.values()])
+    print('EXPORTED', OUT, 'materials:', len(mats))
     raise SystemExit(0)
 
 # ================================================================== STUDIO
