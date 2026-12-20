@@ -31,6 +31,8 @@ export interface PlayerState {
   comboQueued: boolean;
   /** Attack press received while the world was frozen (hitstop); consumed next update. */
   bufferedAttack: InputState['attack'];
+  /** Direct attack queued while the current swing is still playing. */
+  queuedAttack: InputState['attack'];
 }
 
 export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hurt' | 'down' | 'getup' | 'defeated';
@@ -49,6 +51,8 @@ export interface EnemyState {
   attackLanded: boolean;
   attackSerial: number;
   cooldown: number;
+  /** Bonus flinch time stacked by stagger attacks (low kick). */
+  stun: number;
   /** Remaining hit-flash time in seconds (visual only). */
   flash: number;
   removed: boolean;
@@ -98,6 +102,7 @@ function createPlayer(): PlayerState {
     comboTimer: 0,
     comboQueued: false,
     bufferedAttack: null,
+    queuedAttack: null,
   };
 }
 
@@ -186,12 +191,14 @@ function resolvePlayerHits(state: GameState, attack: AttackDef): void {
     enemy.x += player.facing * knockback;
     enemy.actionTime = 0;
     enemy.cooldown = 0;
+    enemy.stun = 0;
     if (killed) {
       enemy.action = 'defeated';
     } else if (attack.knockdown) {
       enemy.action = 'down';
     } else {
       enemy.action = 'hurt';
+      enemy.stun = attack.stagger;
     }
     state.events.push({
       type: 'player-hit',
@@ -214,6 +221,7 @@ function applyEnemyHit(state: GameState, enemy: EnemyState, def: EnemyDef): void
   player.attack = null;
   player.hitIds = [];
   player.comboQueued = false;
+  player.queuedAttack = null;
   player.comboStep = 0;
   player.comboTimer = 0;
   const dir = enemy.facing; // enemy faces the player, so this pushes the player away from it
@@ -252,7 +260,19 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     player.actionTime += dt;
     const attack = player.attack;
     // Buffer the next combo press so a mash during a swing still chains.
+    // Other attack buttons queue as the follow-up once this swing finishes.
     if (attackInput === 'combo') player.comboQueued = true;
+    else if (attackInput) player.queuedAttack = attackInput;
+    // Forward slide (dash punch): move linearly across the active window,
+    // counting only the portion of this step that overlaps it.
+    if (attack && attack.advance > 0) {
+      const span = attack.activeEnd - attack.activeStart;
+      if (span > 0) {
+        const before = Math.max(0, Math.min(previousTime, attack.activeEnd) - attack.activeStart);
+        const after = Math.max(0, Math.min(player.actionTime, attack.activeEnd) - attack.activeStart);
+        player.x += player.facing * attack.advance * ((after - before) / span);
+      }
+    }
     // Interval overlap, not a point check: a coarse dt must not jump over the window.
     if (attack && previousTime <= attack.activeEnd + 1e-9 && player.actionTime >= attack.activeStart) {
       resolvePlayerHits(state, attack);
@@ -265,6 +285,11 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
       if (player.comboQueued) {
         player.comboQueued = false;
         startComboAttack(state);
+      } else if (player.queuedAttack) {
+        const next = player.queuedAttack;
+        player.queuedAttack = null;
+        if (next === 'combo') startComboAttack(state);
+        else startPlayerAttack(state, next);
       }
     }
   } else if (player.action === 'hurt') {
@@ -276,6 +301,7 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   } else if (player.action === 'down') {
     player.actionTime += dt;
   } else if (attackInput) {
+    player.queuedAttack = null;
     if (attackInput === 'combo') startComboAttack(state);
     else startPlayerAttack(state, attackInput);
   } else {
@@ -311,6 +337,7 @@ function spawnWave(state: GameState, waveIndex: number): void {
       attackLanded: false,
       attackSerial: 0,
       cooldown: 0.2 + state.rng() * 0.4,
+      stun: 0,
       flash: 0,
       removed: false,
     });
@@ -374,9 +401,10 @@ function updateEnemies(state: GameState, dt: number): void {
     }
     if (enemy.action === 'hurt') {
       enemy.actionTime += dt;
-      if (enemy.actionTime >= def.hurtTime) {
+      if (enemy.actionTime >= def.hurtTime + enemy.stun) {
         enemy.action = 'wait';
         enemy.actionTime = 0;
+        enemy.stun = 0;
         enemy.cooldown = def.recoverCooldown;
       }
       continue;

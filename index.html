@@ -16,7 +16,7 @@
   </head>
   <body>
     <div id="game">
-      <canvas id="stage" aria-label="夕暮れの河川敷のゲーム画面。A・D で移動、J で攻撃（連打でコンボ）"></canvas>
+      <canvas id="stage" aria-label="夕暮れの河川敷のゲーム画面。A・D で移動、J でコンボ、K で下段蹴り、L でアッパーカット、I で踏み込み正拳"></canvas>
       <div class="sky-glare" aria-hidden="true"></div>
 
       <header class="hud">
@@ -76,7 +76,10 @@
       <footer class="controls">
         <ul class="keys" aria-label="操作">
           <li class="keys__item"><kbd>A</kbd><kbd>D</kbd><span>移動</span></li>
-          <li class="keys__item"><kbd>J</kbd><span>攻撃（連打でコンボ）</span></li>
+          <li class="keys__item"><kbd>J</kbd><span>コンボ</span></li>
+          <li class="keys__item"><kbd>K</kbd><span>下段蹴り</span></li>
+          <li class="keys__item"><kbd>L</kbd><span>アッパー</span></li>
+          <li class="keys__item"><kbd>I</kbd><span>踏み込み</span></li>
         </ul>
       </footer>
 
@@ -101,7 +104,10 @@
 
           <ul class="card__keys" id="overlay-keys" aria-label="操作方法">
             <li><kbd>A</kbd><kbd>D</kbd><span>1ライン上を移動</span></li>
-            <li><kbd>J</kbd><span>攻撃 — 連打で 正拳 → 前蹴り → 回し蹴り</span></li>
+            <li><kbd>J</kbd><span>コンボ — 連打で 正拳 → 前蹴り → 回し蹴り</span></li>
+            <li><kbd>K</kbd><span>下段蹴り — リーチ長め・敵を長くよろけさせる</span></li>
+            <li><kbd>L</kbd><span>アッパーカット — 近距離・打ち上げてダウン</span></li>
+            <li><kbd>I</kbd><span>踏み込み正拳 — 前へ踏み込む大技</span></li>
           </ul>
 
           <button class="card__button" id="overlay-button" type="button">はじめる</button>

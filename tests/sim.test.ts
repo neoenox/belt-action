@@ -290,6 +290,105 @@ describe('player attacks', () => {
     expect(state.enemies.find((e) => e.id === 1)).toBeUndefined();
     expect(state.activeWave).toBe(0); // the second enemy is still standing
   });
+
+  it('low kick out-reaches the punch and staggers the enemy for longer', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    // 1.09m away: past the punch reach (0.98) but inside low-kick reach (1.14).
+    const pinX = 4 + 1.09;
+    placePassive(state, 0, pinX);
+    placePassive(state, 1, 2.2);
+    drainEvents(state);
+
+    attackOnce(state, 'low');
+    expect(state.player.attack?.id).toBe('low');
+    for (let i = 0; i < 40 && state.enemies[0]!.hp === 45; i++) {
+      state.enemies[0]!.x = pinX; // pin so it cannot close the gap while winding up
+      stepGame(state, IDLE, DT);
+    }
+    expect(state.enemies[0]!.hp).toBe(45 - ATTACKS.low.damage);
+    expect(state.enemies[0]!.action).toBe('hurt');
+    expect(state.enemies[0]!.stun).toBe(ATTACKS.low.stagger);
+
+    const tHit = state.time;
+    advanceUntil(state, () => state.enemies[0]!.action !== 'hurt', 2);
+    const flinch = state.time - tHit;
+    expect(flinch).toBeGreaterThanOrEqual(ENEMIES.grunt.hurtTime + ATTACKS.low.stagger - 0.06);
+    expect(flinch).toBeGreaterThan(ENEMIES.grunt.hurtTime + 0.12);
+    expect(state.enemies[0]!.stun).toBe(0);
+  });
+
+  it('uppercut is a close-range launcher that knocks the enemy down', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    placePassive(state, 0, 4.7);
+    placePassive(state, 1, 2.2);
+    drainEvents(state);
+
+    attackOnce(state, 'upper');
+    advanceUntil(state, () => state.enemies[0]!.hp < 45, 1);
+    expect(state.enemies[0]!.hp).toBe(45 - ATTACKS.upper.damage);
+    expect(state.enemies[0]!.action).toBe('down');
+    expect(state.hitstop).toBeGreaterThan(0);
+    const hits = drainEvents(state).filter((e) => e.type === 'player-hit');
+    expect(hits[0]).toMatchObject({ attack: 'upper', damage: ATTACKS.upper.damage, heavy: true });
+
+    // Out of uppercut range (0.84m) it whiffs: 1.0m is only in low-kick reach.
+    advanceUntil(state, () => state.player.action === 'idle', 2);
+    placePassive(state, 1, 5.0);
+    attackOnce(state, 'upper');
+    for (let i = 0; i < 30; i++) {
+      state.enemies[1]!.x = 5.0;
+      stepGame(state, IDLE, DT);
+    }
+    expect(state.enemies[1]!.hp).toBe(45);
+    expect(state.player.attack).toBeNull();
+  });
+
+  it('dash punch slides forward across its active window and connects from outside standing reach', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    const startX = state.player.x;
+    // 1.35m away: outside every standing reach, inside dash reach (1.0 + 0.55 slide).
+    const pinX = startX + 1.35;
+    placePassive(state, 0, pinX);
+    placePassive(state, 1, 2.2);
+    drainEvents(state);
+
+    attackOnce(state, 'rush');
+    expect(state.player.attack?.id).toBe('rush');
+    for (let i = 0; i < 60 && state.enemies[0]!.hp === 45; i++) {
+      state.enemies[0]!.x = pinX;
+      stepGame(state, IDLE, DT);
+    }
+    expect(state.enemies[0]!.hp).toBe(45 - ATTACKS.rush.damage);
+    advanceUntil(state, () => state.player.action === 'idle', 2);
+    expect(state.player.x).toBeCloseTo(startX + ATTACKS.rush.advance, 2);
+    expect(state.enemies[0]!.action).toBe('hurt');
+  });
+
+  it('queues a direct attack pressed during a swing and fires it when the swing ends', () => {
+    const state = newGame();
+    attackOnce(state, 'punch');
+    expect(state.player.attack?.id).toBe('punch');
+    advance(state, 0.05);
+    attackOnce(state, 'upper'); // queued mid-swing
+    expect(state.player.attack?.id).toBe('punch');
+    const fired = advanceUntil(state, () => state.player.attack?.id === 'upper', 1.5);
+    expect(fired).toBe(true);
+    expect(state.player.action).toBe('attack');
+    advanceUntil(state, () => state.player.action === 'idle', 2);
+    expect(state.player.attack).toBeNull();
+  });
 });
 
 describe('enemy AI and damage to the player', () => {

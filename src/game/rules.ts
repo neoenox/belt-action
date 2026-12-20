@@ -1,6 +1,6 @@
 import type { PlayerMotionId } from '../character/motions';
 
-export type AttackId = 'punch' | 'kick' | 'high';
+export type AttackId = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush';
 
 export interface AttackDef {
   id: AttackId;
@@ -24,6 +24,10 @@ export interface AttackDef {
   knockdown: boolean;
   hitstop: number;
   heavy: boolean;
+  /** Extra seconds added to the victim's flinch (stagger) after a light hit. */
+  stagger: number;
+  /** Forward slide in metres performed across the active window. */
+  advance: number;
 }
 
 /**
@@ -47,13 +51,15 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     knockdown: false,
     hitstop: 0.055,
     heavy: false,
+    stagger: 0,
+    advance: 0,
   },
   kick: {
     id: 'kick',
     motion: 'mae-geri',
     label: '前蹴り',
     sublabel: 'KICK',
-    keyHint: 'K',
+    keyHint: 'J',
     damage: 18,
     speed: 1.45,
     duration: 0.76 / 1.45,
@@ -64,13 +70,15 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     knockdown: false,
     hitstop: 0.07,
     heavy: false,
+    stagger: 0,
+    advance: 0,
   },
   high: {
     id: 'high',
     motion: 'mawashi-geri',
     label: '回し蹴り',
     sublabel: 'ROUNDHOUSE',
-    keyHint: 'L',
+    keyHint: 'J',
     damage: 30,
     speed: 1.22,
     duration: 0.98 / 1.22,
@@ -81,10 +89,69 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     knockdown: true,
     hitstop: 0.1,
     heavy: true,
+    stagger: 0,
+    advance: 0,
+  },
+  low: {
+    id: 'low',
+    motion: 'low-kick',
+    label: '下段蹴り',
+    sublabel: 'LOW KICK',
+    keyHint: 'K',
+    damage: 9,
+    speed: 1.6,
+    duration: 0.68 / 1.6,
+    activeStart: 0.20 / 1.6,
+    activeEnd: 0.32 / 1.6,
+    reach: 1.14,
+    knockback: 0.12,
+    knockdown: false,
+    hitstop: 0.045,
+    heavy: false,
+    stagger: 0.24,
+    advance: 0,
+  },
+  upper: {
+    id: 'upper',
+    motion: 'upper-cut',
+    label: 'アッパーカット',
+    sublabel: 'UPPERCUT',
+    keyHint: 'L',
+    damage: 22,
+    speed: 1.55,
+    duration: 0.60 / 1.55,
+    activeStart: 0.17 / 1.55,
+    activeEnd: 0.28 / 1.55,
+    reach: 0.84,
+    knockback: 0.3,
+    knockdown: true,
+    hitstop: 0.085,
+    heavy: true,
+    stagger: 0,
+    advance: 0,
+  },
+  rush: {
+    id: 'rush',
+    motion: 'rush-punch',
+    label: '踏み込み正拳',
+    sublabel: 'DASH PUNCH',
+    keyHint: 'I',
+    damage: 16,
+    speed: 1.5,
+    duration: 0.72 / 1.5,
+    activeStart: 0.22 / 1.5,
+    activeEnd: 0.34 / 1.5,
+    reach: 1.0,
+    knockback: 0.55,
+    knockdown: false,
+    hitstop: 0.075,
+    heavy: true,
+    stagger: 0,
+    advance: 0.55,
   },
 };
 
-export const ATTACK_ORDER: AttackId[] = ['punch', 'kick', 'high'];
+export const ATTACK_ORDER: AttackId[] = ['punch', 'kick', 'high', 'low', 'upper', 'rush'];
 
 /** One-button combo order: each press chains to the next hit. */
 export const COMBO_CHAIN: AttackId[] = ['punch', 'kick', 'high'];
