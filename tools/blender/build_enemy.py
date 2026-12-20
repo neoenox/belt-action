@@ -34,9 +34,9 @@ def principled(name, color, roughness=0.55, metallic=0.0, spec=0.35):
     bsdf.inputs['Specular IOR Level'].default_value = spec
     return mat
 
-SKIN = principled('Skin', (0.93, 0.62, 0.42), 0.5)
-SKIN_SHADE = principled('SkinShade', (0.76, 0.44, 0.29), 0.55)
-LIP = principled('Lip', (0.72, 0.40, 0.30), 0.55)
+SKIN = principled('Skin', (0.58, 0.36, 0.26), 0.55)
+SKIN_SHADE = principled('SkinShade', (0.42, 0.24, 0.17), 0.58)
+LIP = principled('Lip', (0.40, 0.20, 0.18), 0.55)
 JACKET = principled('Jacket', (0.020, 0.028, 0.070), 0.72)
 JACKET_LIGHT = principled('JacketLight', (0.058, 0.074, 0.150), 0.65)
 JACKET_DARK = principled('JacketDark', (0.010, 0.014, 0.038), 0.75)
@@ -56,7 +56,7 @@ CHAIN = principled('Chain', (0.90, 0.62, 0.16), 0.25, 1.0)
 SCAR = principled('Scar', (0.72, 0.36, 0.28), 0.6)
 JACKET_FOLD = principled('JacketFold', (0.034, 0.044, 0.098), 0.72)
 PANTS_FOLD = principled('PantsFold', (0.026, 0.032, 0.064), 0.75)
-STUBBLE = principled('Stubble', (0.78, 0.50, 0.36), 0.62)
+STUBBLE = principled('Stubble', (0.47, 0.31, 0.23), 0.62)
 SHIRT = principled('Shirt', (0.90, 0.87, 0.80), 0.65)
 
 def bump_noise(mat, scale=14.0, strength=0.25, detail=4.0, roughness=0.5):
@@ -202,12 +202,12 @@ def add_tube(name, points, radius, mat, resolution=16, cyclic=False):
 
 # ================================================================== TORSO
 add_loft('Jacket', [
-    (0.885, 0.178, 0.130, 0.0),     # hem, flared
-    (0.985, 0.165, 0.124, 0.0),
-    (1.060, 0.150, 0.116, -0.004),  # waist
-    (1.190, 0.186, 0.136, -0.006),  # chest
-    (1.300, 0.226, 0.146, -0.004),
-    (1.362, 0.250, 0.138, 0.0),     # shoulders
+    (0.870, 0.168, 0.120, 0.0),     # hem
+    (0.960, 0.158, 0.114, 0.0),
+    (1.050, 0.142, 0.106, -0.004),  # waist
+    (1.180, 0.176, 0.128, -0.006),  # chest
+    (1.300, 0.220, 0.142, -0.004),
+    (1.365, 0.246, 0.136, 0.0),     # shoulders
     (1.405, 0.205, 0.118, 0.0),
     (1.440, 0.128, 0.096, 0.0),
     (1.465, 0.095, 0.088, 0.0),     # neck base
@@ -217,18 +217,18 @@ add_loft('Jacket', [
 add_box('Placket', (0.0, -0.132, 1.170), (0.034, 0.012, 0.560), JACKET_LIGHT, bevel=0.002)
 add_box('PlacketEdge', (0.015, -0.137, 1.170), (0.004, 0.006, 0.555), JACKET_DARK)
 add_loft('HemBand', [
-    (0.878, 0.180, 0.132, 0.0),
-    (0.882, 0.186, 0.138, 0.0),
-    (0.905, 0.186, 0.138, 0.0),
-    (0.910, 0.180, 0.132, 0.0),
+    (0.862, 0.168, 0.120, 0.0),
+    (0.866, 0.174, 0.126, 0.0),
+    (0.892, 0.174, 0.126, 0.0),
+    (0.896, 0.166, 0.119, 0.0),
 ], mat=JACKET_LIGHT, level=1, cap=False)
 for ang in (0.0,):
     pass
 # The torso cross-section (rx, ry) by height, same control rings as the Jacket
 # loft, so the seams sit on the surface instead of hovering at the flanks.
 TORSO_RINGS = [
-    (0.885, 0.178, 0.130), (0.985, 0.165, 0.124), (1.060, 0.150, 0.116),
-    (1.190, 0.186, 0.136), (1.300, 0.226, 0.146), (1.362, 0.250, 0.138),
+    (0.870, 0.168, 0.120), (0.960, 0.158, 0.114), (1.050, 0.142, 0.106),
+    (1.180, 0.176, 0.128), (1.300, 0.220, 0.142), (1.365, 0.246, 0.136),
     (1.405, 0.205, 0.118), (1.440, 0.128, 0.096),
 ]
 def torso_radii(z):
@@ -265,14 +265,14 @@ add_box('PocketStitch', (0.074, -0.134, 1.238), (0.060, 0.006, 0.003), JACKET_DA
 
 # Stand collar + white rim + hook + badge
 add_loft('Collar', [
-    (1.448, 0.104, 0.094, 0.0),
-    (1.488, 0.094, 0.085, 0.0),
-    (1.520, 0.085, 0.078, 0.0),
+    (1.448, 0.094, 0.086, 0.0),
+    (1.486, 0.082, 0.075, 0.0),
+    (1.515, 0.074, 0.068, 0.0),
 ], mat=COLLAR, level=1, cap=False)
-add_torus('CollarRim', (0, 0, 1.518), 0.082, 0.006, WHITE)
-add_torus('CollarHook', (0.032, -0.082, 1.477), 0.008, 0.003, GOLD, rot=(math.pi / 2, 0, 0))
-add_torus('CollarBadgeRim', (0.036, -0.079, 1.496), 0.0075, 0.002, GOLD, rot=(math.pi / 2, 0, 0))
-add_uv_sphere('CollarBadge', (0.036, -0.080, 1.496), (0.006, 0.003, 0.006), GOLD, 12, 8, level=0)
+add_torus('CollarRim', (0, 0, 1.513), 0.071, 0.0055, WHITE)
+add_torus('CollarHook', (0.028, -0.073, 1.474), 0.007, 0.0028, GOLD, rot=(math.pi / 2, 0, 0))
+add_torus('CollarBadgeRim', (0.031, -0.070, 1.491), 0.0065, 0.0018, GOLD, rot=(math.pi / 2, 0, 0))
+add_uv_sphere('CollarBadge', (0.031, -0.071, 1.491), (0.005, 0.0028, 0.005), GOLD, 12, 8, level=0)
 
 # Chain: actual links along a catenary (alternating 90 degrees)
 chain_n = 17
@@ -307,56 +307,49 @@ add_uv_sphere('ChainClaspR', (0.128, -0.139, 1.335), (0.008, 0.006, 0.008), GOLD
 
 # ================================================================== NECK & HEAD
 add_loft('Neck', [
-    (1.460, 0.054, 0.052, 0.0),
-    (1.520, 0.050, 0.048, -0.003),
-    (1.580, 0.053, 0.050, 0.0),
+    (1.455, 0.050, 0.048, 0.0),
+    (1.520, 0.045, 0.043, -0.003),
+    (1.585, 0.047, 0.045, 0.0),
 ], mat=SKIN)
-# neck tendons (sternocleidomastoid hint)
-for side in (-1, 1):
-    add_tube(f'NeckTendon{side}', [
-        (side * 0.050, 0.004, 1.560), (side * 0.034, -0.036, 1.505), (side * 0.018, -0.062, 1.466),
-    ], 0.0065, SKIN_SHADE)
+add_uv_sphere('NeckAdams', (0, -0.038, 1.510), (0.008, 0.007, 0.013), SKIN, 14, 10)
 
 HEAD_Z = 1.665
-add_uv_sphere('Head', (0, 0.0, HEAD_Z), (0.098, 0.104, 0.120), SKIN, 40, 28, level=1)
-add_uv_sphere('Jaw', (0, -0.018, HEAD_Z - 0.062), (0.078, 0.082, 0.066), SKIN, 32, 20, level=1)
-# cheekbones
+# Human-proportioned head (~0.16 wide, 0.20 deep, 0.23 tall)
+add_uv_sphere('Head', (0, 0.010, HEAD_Z + 0.010), (0.078, 0.096, 0.102), SKIN, 40, 28, level=1)
+add_uv_sphere('Jaw', (0, -0.012, HEAD_Z - 0.040), (0.064, 0.070, 0.068), SKIN, 32, 20, level=1)
+add_uv_sphere('Chin', (0, -0.056, HEAD_Z - 0.088), (0.032, 0.030, 0.028), SKIN, 24, 16, level=1)
+# ears with helix, concha and lobe
 for side in (-1, 1):
-    add_uv_sphere(f'Cheek{side}', (side * 0.060, -0.050, HEAD_Z - 0.008), (0.024, 0.026, 0.028), SKIN, 20, 14, level=1)
-# ears with helix
+    add_uv_sphere(f'Ear{side}', (side * 0.079, 0.006, HEAD_Z + 0.000), (0.010, 0.024, 0.034), SKIN, 20, 14)
+    add_uv_sphere(f'EarInner{side}', (side * 0.080, -0.002, HEAD_Z), (0.005, 0.012, 0.017), SKIN_SHADE, 14, 10)
+    add_uv_sphere(f'EarLobe{side}', (side * 0.080, -0.004, HEAD_Z - 0.036), (0.008, 0.012, 0.011), SKIN, 14, 10)
+    add_torus(f'Earring{side}', (side * 0.081, -0.004, HEAD_Z - 0.047), 0.011, 0.0028, GOLD, rot=(0, math.pi / 2, 0))
+# brow ridge
+add_uv_sphere('BrowRidge', (0, -0.076, HEAD_Z + 0.040), (0.060, 0.016, 0.012), SKIN, 24, 12)
+# nose: bridge, tip, alae, nostrils
+add_uv_sphere('NoseBridge', (0, -0.079, HEAD_Z + 0.022), (0.0085, 0.012, 0.026), SKIN, 18, 12)
+add_uv_sphere('Nose', (0, -0.097, HEAD_Z - 0.002), (0.0125, 0.016, 0.013), SKIN, 18, 14)
 for side in (-1, 1):
-    add_uv_sphere(f'Ear{side}', (side * 0.100, 0.002, HEAD_Z + 0.004), (0.014, 0.026, 0.036), SKIN, 20, 14)
-    add_torus(f'EarHelix{side}', (side * 0.104, 0.004, HEAD_Z + 0.008), 0.018, 0.0045, SKIN, rot=(0, math.pi / 2, 0), maj_seg=20, min_seg=8)
-    add_uv_sphere(f'EarInner{side}', (side * 0.101, -0.004, HEAD_Z + 0.004), (0.008, 0.014, 0.020), SKIN_SHADE, 14, 10)
-    add_torus(f'Earring{side}', (side * 0.103, -0.004, HEAD_Z - 0.044), 0.013, 0.003, GOLD, rot=(0, math.pi / 2, 0))
-# nose: bridge + tip + nostrils
-add_uv_sphere('NoseBridge', (0, -0.091, HEAD_Z + 0.030), (0.011, 0.016, 0.032), SKIN_SHADE, 18, 12)
-add_uv_sphere('Nose', (0, -0.104, HEAD_Z + 0.004), (0.014, 0.022, 0.020), SKIN, 18, 14)
-for side in (-1, 1):
-    add_uv_sphere(f'Nostril{side}', (side * 0.010, -0.104, HEAD_Z - 0.010), (0.005, 0.007, 0.005), SKIN_SHADE, 10, 8)
+    add_uv_sphere(f'NoseAla{side}', (side * 0.011, -0.092, HEAD_Z - 0.010), (0.0075, 0.010, 0.008), SKIN, 14, 10)
+    add_uv_sphere(f'Nostril{side}', (side * 0.009, -0.094, HEAD_Z - 0.016), (0.0038, 0.006, 0.003), SKIN_SHADE, 10, 8)
 # lips + mouth line (scowl, corners down)
-add_uv_sphere('UpperLip', (0, -0.092, HEAD_Z - 0.066), (0.026, 0.008, 0.0055), LIP, 20, 12)
-add_uv_sphere('LowerLip', (0, -0.088, HEAD_Z - 0.081), (0.022, 0.007, 0.005), SKIN_SHADE, 20, 12)
-add_tube('Mouth', [(-0.038, -0.090, HEAD_Z - 0.070), (-0.018, -0.098, HEAD_Z - 0.068),
-                   (0.018, -0.098, HEAD_Z - 0.068), (0.038, -0.090, HEAD_Z - 0.070)], 0.0038, HAIR)
-# chin cleft / scowl crease
-add_uv_sphere('ChinCrease', (0, -0.090, HEAD_Z - 0.094), (0.016, 0.008, 0.004), SKIN_SHADE, 12, 8)
-# eye sockets/eyebrows peeking above the shades
+add_uv_sphere('UpperLip', (0, -0.081, HEAD_Z - 0.056), (0.021, 0.009, 0.0045), LIP, 20, 12)
+add_uv_sphere('LowerLip', (0, -0.079, HEAD_Z - 0.069), (0.019, 0.010, 0.006), LIP, 20, 12)
+add_tube('Mouth', [(-0.027, -0.079, HEAD_Z - 0.060), (-0.010, -0.086, HEAD_Z - 0.061),
+                   (0.010, -0.086, HEAD_Z - 0.061), (0.027, -0.079, HEAD_Z - 0.060)], 0.0024, HAIR)
+# chin crease
+add_uv_sphere('ChinCrease', (0, -0.080, HEAD_Z - 0.085), (0.012, 0.006, 0.0035), SKIN_SHADE, 12, 8)
+# Sunglasses (wayfarer-ish: narrower, wrapped, thin frame + temples)
 for side in (-1, 1):
-    add_box(f'Brow{side}', (side * 0.041, -0.100, HEAD_Z + 0.052), (0.054, 0.011, 0.010), HAIR,
-            rot=(0, 0, side * 0.24), bevel=0.003)
-
-# Sunglasses (rectangular lenses, bridge, temple arms)
-for side in (-1, 1):
-    add_box(f'Lens{side}', (side * 0.042, -0.101, HEAD_Z + 0.020), (0.078, 0.018, 0.046), BLACK,
-            rot=(0, 0, side * -0.16), bevel=0.012)
-    add_box(f'LensShine{side}', (side * 0.052, -0.113, HEAD_Z + 0.032), (0.022, 0.004, 0.007), WHITE,
-            rot=(0, 0, 0.35), bevel=0.001)
-    add_box(f'LensFrame{side}', (side * 0.042, -0.100, HEAD_Z + 0.043), (0.082, 0.020, 0.008), BLACK,
-            rot=(0, 0, side * -0.16), bevel=0.003)
-    add_box(f'Temple{side}', (side * 0.086, -0.050, HEAD_Z + 0.022), (0.008, 0.105, 0.009), BLACK,
-            rot=(0, 0, side * -0.30), bevel=0.002)
-add_box('Bridge', (0.0, -0.110, HEAD_Z + 0.030), (0.030, 0.008, 0.009), BLACK, bevel=0.002)
+    add_box(f'Lens{side}', (side * 0.032, -0.088, HEAD_Z + 0.026), (0.058, 0.014, 0.038), BLACK,
+            rot=(0, 0, side * -0.26), bevel=0.010)
+    add_box(f'LensShine{side}', (side * 0.040, -0.097, HEAD_Z + 0.034), (0.016, 0.003, 0.005), WHITE,
+            rot=(0, 0, 0.5), bevel=0.001)
+    add_box(f'LensFrame{side}', (side * 0.032, -0.087, HEAD_Z + 0.045), (0.060, 0.015, 0.006), BLACK,
+            rot=(0, 0, side * -0.26), bevel=0.002)
+    add_box(f'Temple{side}', (side * 0.066, -0.040, HEAD_Z + 0.024), (0.006, 0.090, 0.007), BLACK,
+            rot=(0, 0, side * -0.26), bevel=0.0015)
+add_box('Bridge', (0.0, -0.096, HEAD_Z + 0.032), (0.020, 0.007, 0.007), BLACK, bevel=0.002)
 
 if BOSS:
     add_uv_sphere('HairCap', (0, 0.022, HEAD_Z + 0.010), (0.103, 0.106, 0.112), HAIR_BOSS, 36, 24)
@@ -383,34 +376,27 @@ if BOSS:
             (x, -0.030, HEAD_Z + 0.160), (x, 0.020, HEAD_Z + 0.150),
             (x, 0.060, HEAD_Z + 0.110),
         ], 0.0085, HAIR_BOSS_HI)
-    # sheen patch
     add_uv_sphere('Sheen', (0.020, -0.020, HEAD_Z + 0.175), (0.035, 0.030, 0.008), HAIR_BOSS_HI, 18, 10, rot=(-0.6, 0, 0.2))
     for side in (-1, 1):
         add_box(f'Sideburn{side}', (side * 0.092, -0.030, HEAD_Z + 0.012), (0.010, 0.030, 0.060), HAIR_BOSS,
                 rot=(0.05, side * 0.14, 0), bevel=0.004)
         add_uv_sphere(f'Fringe{side}', (side * 0.031, -0.090, HEAD_Z + 0.074), (0.030, 0.026, 0.034), HAIR_BOSS,
                       rot=(0.40, 0.12 * side, side * 0.30))
+    # fit the (originally cartoon-scale) pompadour to the human head
+    _hair_prefix = ('Hair', 'Wave', 'Strand', 'Sheen', 'Sideburn', 'Fringe')
+    _pivot = Vector((0, 0.012, HEAD_Z))
+    for _o in list(bpy.data.objects):
+        if _o.name.startswith(_hair_prefix):
+            _d = _o.location - _pivot
+            _o.location = _pivot + Vector((_d.x * 0.79, _d.y * 0.88, _d.z * 0.80))
+            _o.scale = Vector((_o.scale.x * 0.79, _o.scale.y * 0.88, _o.scale.z * 0.80))
 else:
     # shaved head: stubble cap (slightly darker, sits just above the skin) + crown scar
-    add_uv_sphere('Stubble', (0, 0.014, HEAD_Z + 0.020), (0.1005, 0.103, 0.1165), STUBBLE, 36, 24, level=1)
-    add_box('Scar', (0.036, -0.070, HEAD_Z + 0.092), (0.014, 0.052, 0.006), SCAR, rot=(0.55, 0.1, 0.22), bevel=0.0015)
+    add_uv_sphere('Stubble', (0, 0.014, HEAD_Z + 0.016), (0.0805, 0.0965, 0.1015), STUBBLE, 36, 24, level=1)
+    add_box('Scar', (0.028, -0.058, HEAD_Z + 0.084), (0.012, 0.040, 0.005), SCAR, rot=(0.55, 0.1, 0.22), bevel=0.0012)
     for k in range(3):
-        add_box(f'ScarStitch{k}', (0.034, -0.086 + k * 0.018, HEAD_Z + 0.078 + k * 0.010),
-                (0.026, 0.004, 0.004), WHITE, rot=(0.55, 0.1, 0.22))
-    for ang in (0.6, -0.6):
-        add_box(f'Plaster{ang}', (-0.066, -0.068, HEAD_Z - 0.048), (0.046, 0.004, 0.011), WHITE,
-                rot=(0, 0.42, ang), bevel=0.0008)
-
-# scale head group up 13% about the head centre for a stylised silhouette
-head_prefixes = ('Head', 'Jaw', 'Cheek', 'Ear', 'Nose', 'Nostril', 'UpperLip', 'LowerLip', 'Mouth', 'Chin',
-                 'Brow', 'Lens', 'Temple', 'Bridge', 'Hair', 'Wave', 'Strand', 'Sheen', 'Sideburn', 'Fringe',
-                 'Scar', 'Plaster', 'Stubble')
-hs = 1.13
-centre = Vector((0, 0, HEAD_Z + 0.01))
-for o in list(bpy.data.objects):
-    if o.name.startswith(head_prefixes):
-        o.location = centre + (o.location - centre) * hs
-        o.scale = o.scale * hs
+        add_box(f'ScarStitch{k}', (0.026, -0.070 + k * 0.016, HEAD_Z + 0.072 + k * 0.009),
+                (0.022, 0.0035, 0.0035), WHITE, rot=(0.55, 0.1, 0.22))
 
 # ================================================================== ARMS with elbow
 for side in (-1, 1):
@@ -420,105 +406,100 @@ for side in (-1, 1):
     rxa = math.radians(-7)
     Ru = Euler((rxa, ry, 0), 'XYZ').to_matrix()
     # deltoid cap blends the sleeve into the torso
-    add_uv_sphere(f'Deltoid{side}', shoulder + Vector((-sx * 0.018, 0, -0.004)), (0.062, 0.076, 0.064), JACKET, 26, 18, rot=(rxa, ry, 0))
-    # upper sleeve
+    add_uv_sphere(f'Deltoid{side}', shoulder + Vector((-sx * 0.020, 0, -0.002)), (0.054, 0.068, 0.058), JACKET, 26, 18, rot=(rxa, ry, 0))
+    # upper sleeve (slimmer, natural taper)
     add_loft(f'UpperSleeve{side}', [
-        (0.030, 0.040, 0.042, 0.0),
-        (0.000, 0.066, 0.069, 0.0),
-        (-0.060, 0.075, 0.078, 0.0),
-        (-0.160, 0.070, 0.074, 0.0),
-        (-0.250, 0.066, 0.069, 0.0),
-        (-0.295, 0.063, 0.066, 0.0),
-        (-0.315, 0.055, 0.057, 0.0),
+        (0.026, 0.034, 0.036, 0.0),
+        (0.000, 0.056, 0.059, 0.0),
+        (-0.055, 0.064, 0.067, 0.0),
+        (-0.115, 0.061, 0.064, 0.0),
+        (-0.185, 0.056, 0.059, 0.0),
+        (-0.250, 0.052, 0.055, 0.0),
+        (-0.295, 0.050, 0.052, 0.0),
+        (-0.315, 0.044, 0.046, 0.0),
     ], mat=JACKET, level=2)
     upper = bpy.data.objects[f'UpperSleeve{side}']
     upper.matrix_world = Matrix.Translation(shoulder) @ Ru.to_4x4()
 
     elbow = shoulder + Ru @ Vector((0, 0, -0.300))
-    # elbow bend forward (relaxed arms)
     bend = math.radians(-24)
     Rf = Ru @ Euler((bend, 0, 0), 'XYZ').to_matrix()
-    # elbow fold: small crease torus across the joint
-    fold = add_torus(f'ElbowFold{side}', (0, 0, 0), 0.064, 0.006, JACKET_DARK, rot=(math.pi / 2, 0, 0), maj_seg=24, min_seg=8)
+    fold = add_torus(f'ElbowFold{side}', (0, 0, 0), 0.051, 0.005, JACKET_DARK, rot=(math.pi / 2, 0, 0), maj_seg=24, min_seg=8)
     fold.matrix_world = Matrix.Translation(elbow) @ Rf.to_4x4() @ Matrix.Translation((0, 0, 0.010))
-    # forearm sleeve
     add_loft(f'ForearmSleeve{side}', [
-        (0.030, 0.050, 0.052, 0.0),
-        (0.000, 0.064, 0.066, 0.0),
-        (-0.050, 0.068, 0.070, 0.0),
-        (-0.130, 0.060, 0.062, 0.0),
-        (-0.200, 0.056, 0.058, 0.0),
-        (-0.235, 0.062, 0.064, 0.0),   # cuff flare
-        (-0.255, 0.050, 0.052, 0.0),
+        (0.028, 0.040, 0.042, 0.0),
+        (0.000, 0.052, 0.054, 0.0),
+        (-0.050, 0.056, 0.058, 0.0),
+        (-0.120, 0.049, 0.051, 0.0),
+        (-0.185, 0.045, 0.047, 0.0),
+        (-0.225, 0.046, 0.048, 0.0),
+        (-0.238, 0.050, 0.052, 0.0),   # cuff
+        (-0.255, 0.043, 0.045, 0.0),
     ], mat=JACKET, level=2)
     forearm = bpy.data.objects[f'ForearmSleeve{side}']
     forearm.matrix_world = Matrix.Translation(elbow) @ Rf.to_4x4()
 
-    # wrist band (cuff edge)
     wrist = elbow + Rf @ Vector((0, 0, -0.245))
-    band = add_torus(f'CuffBand{side}', (0, 0, 0), 0.052, 0.006, JACKET_LIGHT, maj_seg=24, min_seg=8)
+    band = add_torus(f'CuffBand{side}', (0, 0, 0), 0.046, 0.005, JACKET_LIGHT, maj_seg=24, min_seg=8)
     band.matrix_world = Matrix.Translation(wrist) @ Rf.to_4x4() @ Matrix.Translation((0, 0, 0.015))
 
-    # hand frame: follows the forearm; slight wrist tilt
+    # hand: follows the forearm, relaxed fingers slightly curled
     Rh = Rf @ Euler((math.radians(8), 0, 0), 'XYZ').to_matrix()
     def hp(x, y, z, _w=wrist, _R=Rh):
         return _w + _R @ Vector((x, y, z))
     hand_euler = Rh.to_euler()
-    curl_euler = (Rh @ Euler((-0.55, 0, 0), 'XYZ').to_matrix()).to_euler()
-    add_uv_sphere(f'Wrist{side}', hp(0, 0, 0.018), (0.034, 0.034, 0.046), SKIN, 22, 14, rot=hand_euler)
-    # Rounded fist: palm block + one curled finger pillow, tucked together.
-    add_uv_sphere(f'Palm{side}', hp(0, 0.002, -0.036), (0.041, 0.036, 0.046), SKIN, 24, 16, rot=hand_euler)
-    add_box(f'FingerBlock{side}', hp(0, -0.020, -0.062), (0.068, 0.046, 0.050), SKIN,
-            rot=curl_euler, bevel=0.020)
-    # shallow grooves between the four fingers + a soft knuckle ridge
-    for k in range(3):
-        gx = -0.017 + k * 0.017
-        add_tube(f'FingerLine{side}_{k}', [
-            hp(gx, -0.044, -0.050), hp(gx, -0.047, -0.064), hp(gx, -0.041, -0.078),
-        ], 0.0022, SKIN_SHADE)
-    add_uv_sphere(f'Knuckles{side}', hp(0, -0.026, -0.048), (0.034, 0.015, 0.017), SKIN, 20, 12, rot=hand_euler)
-    add_uv_sphere(f'Thumb{side}', hp(-sx * 0.036, -0.016, -0.040), (0.016, 0.021, 0.032), SKIN, 18, 12,
-                  rot=(hand_euler.x + 0.4, hand_euler.y, sx * 0.5))
-    add_uv_sphere(f'ThumbTip{side}', hp(-sx * 0.032, -0.030, -0.060), (0.012, 0.016, 0.020), SKIN, 16, 10,
-                  rot=(hand_euler.x + 0.5, hand_euler.y, sx * 0.6))
+    add_uv_sphere(f'Wrist{side}', hp(0, 0, 0.016), (0.030, 0.024, 0.042), SKIN, 22, 14, rot=hand_euler)
+    add_uv_sphere(f'Palm{side}', hp(0, 0.000, -0.040), (0.040, 0.019, 0.046), SKIN, 24, 16, rot=hand_euler)
+    for k in range(4):
+        fx = -0.027 + k * 0.018
+        fl = (0.034, 0.038, 0.040, 0.036)[k]
+        add_uv_sphere(f'Finger{side}_{k}_a', hp(fx, -0.004, -0.086 - fl * 0.30), (0.0082, 0.0088, fl * 0.70), SKIN, 16, 12,
+                      rot=(hand_euler.x - 0.10, hand_euler.y, 0))
+        add_uv_sphere(f'Finger{side}_{k}_b', hp(fx, -0.018, -0.102 - fl * 0.30), (0.0077, 0.0082, fl * 0.55), SKIN, 16, 12,
+                      rot=(hand_euler.x - 0.40, hand_euler.y, 0))
+        add_uv_sphere(f'Finger{side}_{k}_c', hp(fx, -0.034, -0.104 - fl * 0.25), (0.0070, 0.0074, fl * 0.38), SKIN, 14, 10,
+                      rot=(hand_euler.x - 0.80, hand_euler.y, 0))
+    add_uv_sphere(f'Thumb{side}', hp(-sx * 0.038, -0.006, -0.040), (0.0115, 0.0135, 0.028), SKIN, 18, 12,
+                  rot=(hand_euler.x + 0.25, hand_euler.y, sx * 0.6))
+    add_uv_sphere(f'ThumbTip{side}', hp(-sx * 0.045, -0.020, -0.070), (0.0100, 0.0115, 0.021), SKIN, 16, 10,
+                  rot=(hand_euler.x + 0.45, hand_euler.y, sx * 0.7))
 
 # ================================================================== LEGS & SHOES
 for side in (-1, 1):
     lx = side * 0.100
     add_loft(f'Trouser{side}', [
-        (0.930, 0.096, 0.108, 0.0),
-        (0.800, 0.092, 0.102, 0.0),
-        (0.640, 0.082, 0.092, 0.004),
-        (0.540, 0.080, 0.090, 0.004),   # knee
-        (0.500, 0.086, 0.094, 0.008),   # knee fold bulge
-        (0.430, 0.082, 0.090, 0.004),
-        (0.360, 0.082, 0.092, 0.0),
-        (0.200, 0.080, 0.090, 0.0),
-        (0.140, 0.074, 0.084, 0.0),
-        (0.110, 0.070, 0.080, 0.0),
+        (0.930, 0.090, 0.100, 0.0),
+        (0.800, 0.086, 0.096, 0.0),
+        (0.640, 0.077, 0.086, 0.004),
+        (0.540, 0.073, 0.081, 0.004),   # knee
+        (0.500, 0.077, 0.085, 0.008),   # knee fold
+        (0.430, 0.073, 0.081, 0.004),
+        (0.360, 0.070, 0.078, 0.0),
+        (0.200, 0.062, 0.070, 0.0),
+        (0.140, 0.056, 0.064, 0.0),
+        (0.108, 0.052, 0.060, 0.0),
     ], mat=PANTS, level=2).location = (lx, 0, 0)
-    # knee fold crease lines
-    for kz, r in ((0.512, 0.080), (0.470, 0.079)):
-        add_torus(f'KneeCrease{side}_{kz}', (lx, 0.006, kz), r, 0.0045, PANTS_DARK, rot=(math.radians(78), 0, 0))
-    add_torus(f'TrouserCuff{side}', (lx, 0, 0.128), 0.078, 0.010, PANTS, rot=(0, 0, 0))
+    for kz, r in ((0.512, 0.073), (0.470, 0.072)):
+        add_torus(f'KneeCrease{side}_{kz}', (lx, 0.006, kz), r, 0.0040, PANTS_DARK, rot=(math.radians(78), 0, 0))
+    add_torus(f'TrouserCuff{side}', (lx, 0, 0.122), 0.058, 0.008, PANTS, rot=(0, 0, 0))
     # shoe: body, toe cap, sole, heel block, laces, shine
-    add_uv_sphere(f'Shoe{side}', (lx, -0.055, 0.058), (0.056, 0.135, 0.054), SHOE, 28, 18)
-    add_uv_sphere(f'ToeCap{side}', (lx, -0.155, 0.040), (0.046, 0.048, 0.034), SHOE, 24, 16)
-    add_uv_sphere(f'Sole{side}', (lx, -0.055, 0.013), (0.058, 0.145, 0.014), SOLE, 28, 16)
-    add_box(f'Heel{side}', (lx, 0.055, 0.030), (0.070, 0.045, 0.045), SOLE, rot=(0.08, 0, 0), bevel=0.008)
-    add_box(f'LacePatch{side}', (lx, -0.060, 0.100), (0.032, 0.065, 0.008), SOLE, rot=(0.45, 0, 0), bevel=0.002)
+    add_uv_sphere(f'Shoe{side}', (lx, -0.055, 0.056), (0.050, 0.128, 0.050), SHOE, 28, 18)
+    add_uv_sphere(f'ToeCap{side}', (lx, -0.148, 0.040), (0.042, 0.046, 0.032), SHOE, 24, 16)
+    add_uv_sphere(f'Sole{side}', (lx, -0.055, 0.013), (0.052, 0.138, 0.013), SOLE, 28, 16)
+    add_box(f'Heel{side}', (lx, 0.050, 0.030), (0.064, 0.042, 0.042), SOLE, rot=(0.08, 0, 0), bevel=0.008)
+    add_box(f'LacePatch{side}', (lx, -0.058, 0.094), (0.030, 0.062, 0.008), SOLE, rot=(0.45, 0, 0), bevel=0.002)
     for k in range(3):
-        add_box(f'Lace{side}_{k}', (lx, -0.045 - k * 0.022, 0.112 + k * 0.014), (0.034, 0.006, 0.006),
+        add_box(f'Lace{side}_{k}', (lx, -0.044 - k * 0.021, 0.106 + k * 0.013), (0.032, 0.006, 0.006),
                 JACKET_LIGHT, rot=(0.45, 0, 0))
-    add_uv_sphere(f'ShoeShine{side}', (lx - 0.018, -0.120, 0.078), (0.020, 0.030, 0.008), JACKET_LIGHT, 14, 8, rot=(0.3, 0, 0))
-    add_torus(f'ShoeCollar{side}', (lx, -0.012, 0.105), 0.045, 0.010, SHOE, rot=(0.15, 0, 0))
+    add_uv_sphere(f'ShoeShine{side}', (lx - 0.016, -0.116, 0.074), (0.018, 0.028, 0.007), JACKET_LIGHT, 14, 8, rot=(0.3, 0, 0))
+    add_torus(f'ShoeCollar{side}', (lx, -0.012, 0.100), 0.042, 0.009, SHOE, rot=(0.15, 0, 0))
 
 
 # ================================================================== FINE DETAILS
 # Inner white shirt collar peeking out of the gakuran collar
 add_loft('ShirtCollar', [
-    (1.505, 0.070, 0.066, 0.0),
-    (1.535, 0.066, 0.062, 0.0),
+    (1.500, 0.058, 0.055, 0.0),
+    (1.528, 0.055, 0.052, 0.0),
 ], mat=SHIRT, level=1, cap=False)
 
 # Jacket front tension folds (subtle ridges from the armpits toward the placket)
@@ -561,10 +542,10 @@ for side in (-1, 1):
             pts.append(frame_t + frame_r @ local)
         return pts
 
-    for k, (zz, rr, span) in enumerate(((-0.235, 0.066, 1.15), (-0.272, 0.064, 0.95))):
+    for k, (zz, rr, span) in enumerate(((-0.235, 0.056, 1.15), (-0.272, 0.054, 0.95))):
         add_tube(f'SleeveFoldU{side}_{k}', arc_points(shoulder, Ru, zz, rr, inner_a, span), 0.0032, JACKET_FOLD)
         add_tube(f'SleeveFoldUback{side}_{k}', arc_points(shoulder, Ru, zz + 0.012, rr, inner_a + 2.2, span * 0.8), 0.0030, JACKET_FOLD)
-    for k, (zz, rr, span) in enumerate(((-0.150, 0.061, 1.0), (-0.185, 0.058, 0.85), (-0.212, 0.057, 0.7))):
+    for k, (zz, rr, span) in enumerate(((-0.150, 0.051, 1.0), (-0.185, 0.047, 0.85), (-0.212, 0.046, 0.7))):
         add_tube(f'SleeveFoldF{side}_{k}', arc_points(elbow, Rf, zz, rr, inner_a, span), 0.0030, JACKET_FOLD)
     # two gold cuff buttons on the outer wrist
     for k in range(2):
@@ -587,8 +568,8 @@ for side in (-1, 1):
             pts.append(Vector((lx + rad * math.cos(th), 0.004 + rad * math.sin(th), z)))
         return pts
     # stacking folds at the ankle: short arcs at the back and inner side
-    for k, (zz, rr, a_c, span) in enumerate(((0.170, 0.083, 1.45, 0.85), (0.145, 0.080, 1.75, 0.75),
-                                               (0.128, 0.077, 1.20, 0.70), (0.160, 0.081, -0.35, 0.65))):
+    for k, (zz, rr, a_c, span) in enumerate(((0.165, 0.066, 1.45, 0.85), (0.140, 0.062, 1.75, 0.75),
+                                               (0.122, 0.060, 1.20, 0.70), (0.155, 0.064, -0.35, 0.65))):
         add_tube(f'AnkleFold{side}_{k}', leg_arc(zz, rr, a_c, span), 0.0030, PANTS_FOLD)
     # fly seam down the front of the trousers
     add_tube(f'FlySeam{side}', [
@@ -706,7 +687,7 @@ if len(argv) > 3 and argv[3] == 'glb':
     def joint_group(n):
         if n.startswith(head_pre):
             return 'head'
-        if n == 'Neck' or n.startswith('NeckTendon'):
+        if n.startswith('Neck'):
             return 'neck'
         for pref, j in side_prefixes:
             if n.startswith(pref):
