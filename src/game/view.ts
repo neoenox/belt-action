@@ -91,6 +91,62 @@ interface Slash {
   facing: 1 | -1;
 }
 
+interface TrailPoint {
+  x: number;
+  y: number;
+  t: number;
+}
+
+interface AttackTrail {
+  serial: number;
+  color: THREE.Color;
+  width: number;
+  points: TrailPoint[];
+  mesh: THREE.Mesh;
+  geo: THREE.BufferGeometry;
+  mat: THREE.MeshBasicMaterial;
+  positions: Float32Array;
+  colors: Float32Array;
+  active: boolean;
+}
+
+interface ShockRingFx {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  age: number;
+  life: number;
+  scale: number;
+}
+
+interface PillarFx {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  age: number;
+  life: number;
+}
+
+interface HitLightFx {
+  light: THREE.PointLight;
+  age: number;
+  life: number;
+  peak: number;
+}
+
+/** Trailing-ribbon style per attack: which limb joint to trace and its glow. */
+const TRAIL_STYLES: Record<AttackId, { color: number; width: number; joint: string }> = {
+  punch: { color: 0xffe9a8, width: 0.085, joint: 'handR' },
+  kick: { color: 0xffd27a, width: 0.105, joint: 'footR' },
+  high: { color: 0xffc24a, width: 0.13, joint: 'footR' },
+  low: { color: 0x7fe8ff, width: 0.105, joint: 'footR' },
+  upper: { color: 0xff9ad5, width: 0.095, joint: 'handR' },
+  rush: { color: 0x9fd4ff, width: 0.115, joint: 'handR' },
+  elbow: { color: 0xffb070, width: 0.08, joint: 'forearmR' },
+  knee: { color: 0xffd07a, width: 0.105, joint: 'shinR' },
+  axe: { color: 0xa8c8ff, width: 0.135, joint: 'footR' },
+};
+const TRAIL_MAX = 48;
+const TRAIL_AGE = 0.17;
+
 /** Per-attack slash arc palette/timing (crescent flash spawned at activeStart). */
 const SLASH_STYLES: Record<
   AttackId,
@@ -194,6 +250,53 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   scene.add(slashGroup);
   const slashes: Slash[] = [];
 
+  // Attack ribbons (world-space XY, additive vertex colours).
+  const trailGroup = new THREE.Group();
+  scene.add(trailGroup);
+  const trails: AttackTrail[] = [];
+  let currentTrail: AttackTrail | null = null;
+  const trailJointPos = new THREE.Vector3();
+
+  // Shockwave rings (billboard + flat ground ring) and kill light pillars.
+  const waveRingGeometry = new THREE.RingGeometry(0.52, 0.585, 40);
+  const shockRings: ShockRingFx[] = [];
+  const shockRingGroup = new THREE.Group();
+  scene.add(shockRingGroup);
+  const pillars: PillarFx[] = [];
+  const pillarGroup = new THREE.Group();
+  scene.add(pillarGroup);
+  const pillarGeometry = new THREE.PlaneGeometry(0.42, 4.6);
+  const pillarCanvas = document.createElement('canvas');
+  pillarCanvas.width = 64;
+  pillarCanvas.height = 128;
+  const pillarCtx = pillarCanvas.getContext('2d');
+  if (pillarCtx) {
+    const vGrad = pillarCtx.createLinearGradient(0, 0, 0, 128);
+    vGrad.addColorStop(0, 'rgba(255,255,255,0)');
+    vGrad.addColorStop(0.22, 'rgba(255,255,255,0.85)');
+    vGrad.addColorStop(0.45, 'rgba(255,255,255,1)');
+    vGrad.addColorStop(0.75, 'rgba(255,255,255,0.55)');
+    vGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    pillarCtx.fillStyle = vGrad;
+    pillarCtx.fillRect(0, 0, 64, 128);
+    pillarCtx.globalCompositeOperation = 'destination-in';
+    const hGrad = pillarCtx.createLinearGradient(0, 0, 64, 0);
+    hGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    hGrad.addColorStop(0.5, 'rgba(0,0,0,1)');
+    hGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    pillarCtx.fillStyle = hGrad;
+    pillarCtx.fillRect(0, 0, 64, 128);
+  }
+  const pillarTexture = new THREE.CanvasTexture(pillarCanvas);
+
+  // Dynamic impact lights (real scene illumination on hit).
+  const hitLights: HitLightFx[] = [0, 1, 2].map(() => {
+    const light = new THREE.PointLight(0xffd9a0, 0, 7, 2);
+    light.position.set(0, 1.3, 1.5);
+    scene.add(light);
+    return { light, age: 1, life: 1, peak: 0 };
+  });
+
   // Ambient glowing embers / dust motes drifting across the sunset stage.
   const moteCount = 80;
   const motePositions = new Float32Array(moteCount * 3);
@@ -245,7 +348,12 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   comboEl.className = 'combo-pop';
   comboEl.setAttribute('aria-hidden', 'true');
   parentEl?.appendChild(comboEl);
+  const speedEl = document.createElement('div');
+  speedEl.className = 'speed-lines';
+  speedEl.setAttribute('aria-hidden', 'true');
+  parentEl?.appendChild(speedEl);
   let flashLevel = 0;
+  let speedLevel = 0;
   let camKick = 0;
   let comboCount = 0;
   let comboTimer = 0;
@@ -387,7 +495,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       age: 0,
       life: big ? 0.42 : 0.32,
       spin: (Math.random() - 0.5) * 1.8,
-      scale: kind === 'kill' ? 0.5 : kind === 'heavy' ? 0.38 : kind === 'enemy' ? 0.24 : 0.27,
+      scale: kind === 'kill' ? 0.44 : kind === 'heavy' ? 0.33 : kind === 'enemy' ? 0.24 : 0.26,
     });
   }
 
@@ -406,7 +514,228 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
             ? 'radial-gradient(circle at 55% 45%, rgba(255,248,215,0.95), rgba(255,160,80,0.62) 34%, rgba(255,90,60,0) 76%)'
             : 'radial-gradient(circle at 55% 45%, rgba(255,250,235,0.72), rgba(255,200,120,0) 62%)';
     flashEl.style.background = bg;
-    flashLevel = Math.max(flashLevel, kind === 'kill' ? 0.95 : kind === 'heavy' ? 0.72 : kind === 'enemy' ? 0.5 : 0.32);
+    flashLevel = Math.max(flashLevel, kind === 'kill' ? 0.62 : kind === 'heavy' ? 0.42 : kind === 'enemy' ? 0.3 : 0.18);
+    if (kind === 'kill' || kind === 'heavy') speedLevel = Math.max(speedLevel, kind === 'kill' ? 0.5 : 0.32);
+  }
+
+  function spawnHitLight(x: number, y: number, color: number, peak: number, life = 0.3): void {
+    let slot = hitLights[0]!;
+    for (const candidate of hitLights) {
+      if (candidate.age / candidate.life > slot.age / slot.life) slot = candidate;
+    }
+    slot.light.color.setHex(color);
+    slot.light.position.set(x, y, 1.5);
+    slot.light.intensity = peak;
+    slot.age = 0;
+    slot.life = life;
+    slot.peak = peak;
+  }
+
+  function spawnShockRing(x: number, y: number, color: number, scale: number, life = 0.34, flat = false): void {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(waveRingGeometry, mat);
+    mesh.position.set(x, flat ? 0.04 : y, flat ? 0.1 : 0.42);
+    if (flat) mesh.rotation.x = -Math.PI / 2;
+    mesh.scale.setScalar(0.35 * scale);
+    mesh.renderOrder = 18;
+    shockRingGroup.add(mesh);
+    shockRings.push({ mesh, mat, age: 0, life, scale });
+  }
+
+  function spawnPillar(x: number, color: number): void {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      map: pillarTexture,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(pillarGeometry, mat);
+    mesh.position.set(x, 2.2, 0.32);
+    mesh.renderOrder = 16;
+    pillarGroup.add(mesh);
+    pillars.push({ mesh, mat, age: 0, life: 0.5 });
+  }
+
+  function createTrail(serial: number, style: { color: number; width: number }): AttackTrail {
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(TRAIL_MAX * 2 * 3);
+    const colors = new Float32Array(TRAIL_MAX * 2 * 3);
+    const index: number[] = [];
+    for (let i = 0; i < TRAIL_MAX - 1; i++) {
+      const a = i * 2;
+      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    geo.setIndex(index);
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setDrawRange(0, 0);
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 17;
+    trailGroup.add(mesh);
+    const trail: AttackTrail = {
+      serial,
+      color: new THREE.Color(style.color),
+      width: style.width,
+      points: [],
+      mesh,
+      geo,
+      mat,
+      positions,
+      colors,
+      active: true,
+    };
+    trails.push(trail);
+    return trail;
+  }
+
+  function updateTrailGeometry(trail: AttackTrail, now: number): void {
+    while (trail.points.length > 0 && now - trail.points[0]!.t > TRAIL_AGE) trail.points.shift();
+    const n = trail.points.length;
+    if (n < 2) {
+      trail.geo.setDrawRange(0, 0);
+      return;
+    }
+    const color = trail.color;
+    for (let i = 0; i < n; i++) {
+      const p = trail.points[i]!;
+      const prev = trail.points[Math.max(0, i - 1)]!;
+      const next = trail.points[Math.min(n - 1, i + 1)]!;
+      let tx = next.x - prev.x;
+      let ty = next.y - prev.y;
+      const len = Math.hypot(tx, ty) || 1;
+      tx /= len;
+      ty /= len;
+      const nx = -ty;
+      const ny = tx;
+      const u = i / (n - 1);
+      const age = Math.min(1, (now - p.t) / TRAIL_AGE);
+      const fade = Math.max(0, 1 - age) ** 0.7;
+      const w = trail.width * (0.22 + 0.78 * u) * (0.55 + 0.45 * fade);
+      const o = i * 6;
+      trail.positions[o] = p.x + nx * w;
+      trail.positions[o + 1] = p.y + ny * w;
+      trail.positions[o + 2] = 0.5;
+      trail.positions[o + 3] = p.x - nx * w;
+      trail.positions[o + 4] = p.y - ny * w;
+      trail.positions[o + 5] = 0.5;
+      const bright = (0.14 + 1.05 * u * u) * fade;
+      trail.colors[o] = color.r * bright;
+      trail.colors[o + 1] = color.g * bright;
+      trail.colors[o + 2] = color.b * bright;
+      trail.colors[o + 3] = color.r * bright * 0.4;
+      trail.colors[o + 4] = color.g * bright * 0.4;
+      trail.colors[o + 5] = color.b * bright * 0.4;
+    }
+    (trail.geo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (trail.geo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+    trail.geo.setDrawRange(0, (n - 1) * 6);
+  }
+
+  function updatePlayerTrail(state: GameState, now: number): void {
+    const p = state.player;
+    const attack = p.action === 'attack' ? p.attack : null;
+    const inEmit =
+      attack !== null && p.actionTime >= attack.activeStart - 0.025 && p.actionTime <= attack.activeEnd + 0.045;
+    if (inEmit && attack) {
+      if (!currentTrail || currentTrail.serial !== p.attackSerial) {
+        if (currentTrail) currentTrail.active = false;
+        currentTrail = createTrail(p.attackSerial, TRAIL_STYLES[attack.id]);
+      }
+      const style = TRAIL_STYLES[attack.id];
+      const joint = (playerRig.joints as Record<string, THREE.Object3D>)[style.joint];
+      if (joint) {
+        joint.getWorldPosition(trailJointPos);
+        const pts = currentTrail.points;
+        const last = pts[pts.length - 1];
+        if (!last || Math.hypot(trailJointPos.x - last.x, trailJointPos.y - last.y) > 0.012) {
+          pts.push({ x: trailJointPos.x, y: trailJointPos.y, t: now });
+          if (pts.length > TRAIL_MAX) pts.shift();
+        }
+      }
+    } else if (currentTrail) {
+      currentTrail.active = false;
+    }
+    for (let i = trails.length - 1; i >= 0; i--) {
+      const trail = trails[i]!;
+      if (!trail.active) {
+        while (trail.points.length > 0 && now - trail.points[0]!.t > TRAIL_AGE) trail.points.shift();
+        if (trail.points.length < 2) {
+          trailGroup.remove(trail.mesh);
+          trail.geo.dispose();
+          trail.mat.dispose();
+          trails.splice(i, 1);
+          if (currentTrail === trail) currentTrail = null;
+          continue;
+        }
+      }
+      updateTrailGeometry(trail, now);
+    }
+  }
+
+  function updateShockRings(dt: number): void {
+    for (let i = shockRings.length - 1; i >= 0; i--) {
+      const ring = shockRings[i]!;
+      ring.age += dt;
+      const t = Math.min(1, ring.age / ring.life);
+      if (t >= 1) {
+        shockRingGroup.remove(ring.mesh);
+        ring.mat.dispose();
+        shockRings.splice(i, 1);
+        continue;
+      }
+      const grow = 1 - (1 - t) ** 2.4;
+      ring.mesh.scale.setScalar(ring.scale * (0.35 + 1.45 * grow));
+      ring.mat.opacity = (1 - t) ** 1.4 * 0.62;
+    }
+  }
+
+  function updatePillars(dt: number): void {
+    for (let i = pillars.length - 1; i >= 0; i--) {
+      const pillar = pillars[i]!;
+      pillar.age += dt;
+      const t = Math.min(1, pillar.age / pillar.life);
+      if (t >= 1) {
+        pillarGroup.remove(pillar.mesh);
+        pillar.mat.dispose();
+        pillars.splice(i, 1);
+        continue;
+      }
+      const grow = 1 - (1 - t) ** 2;
+      pillar.mesh.scale.set(1.25 - 0.85 * grow, 0.55 + 0.7 * grow, 1);
+      pillar.mat.opacity = (1 - t) ** 1.4 * 0.5;
+    }
+  }
+
+  function updateHitLights(dt: number): void {
+    for (const slot of hitLights) {
+      if (slot.age < slot.life) {
+        slot.age += dt;
+        const k = Math.max(0, 1 - slot.age / slot.life);
+        slot.light.intensity = slot.peak * k * k;
+      } else if (slot.light.intensity !== 0) {
+        slot.light.intensity = 0;
+      }
+    }
   }
 
   function registerHit(killed: boolean): void {
@@ -430,12 +759,14 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     if (p.actionTime + 1e-9 < attack.activeStart) return;
     lastSlashSerial = p.attackSerial;
     const style = SLASH_STYLES[attack.id];
+    spawnHitLight(p.x + p.facing * style.offset, style.y, style.color, attack.heavy ? 9 : 5, 0.2);
+    if (attack.advance > 0.2) speedLevel = Math.max(speedLevel, 0.26);
     const copies = attack.heavy ? 2 : 1;
     for (let k = 0; k < copies; k++) {
       const mat = new THREE.MeshBasicMaterial({
         color: style.color,
         transparent: true,
-        opacity: 0.95,
+        opacity: 0.8,
         depthTest: false,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -688,7 +1019,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       slash.mesh.position.set(slash.x + slash.facing * 0.12 * t, slash.y, 0.46);
       slash.mesh.scale.set(slash.facing * scale, scale, 1);
       slash.mesh.rotation.z = slash.baseRot + slash.spin * t;
-      slash.mat.opacity = (1 - t) * 0.95;
+      slash.mat.opacity = (1 - t) * 0.8;
     }
   }
 
@@ -736,22 +1067,34 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
 
     for (const event of events) {
       if (event.type === 'player-hit') {
-        spawnSpark(event.x, event.heavy ? 1.35 : 1.1, event.killed ? 'kill' : event.heavy ? 'heavy' : 'player');
+        const kind = event.killed ? 'kill' : event.heavy ? 'heavy' : 'player';
+        spawnSpark(event.x, event.heavy ? 1.35 : 1.1, kind);
         camKick = Math.max(camKick, event.killed ? 0.2 : event.heavy ? 0.15 : 0.06);
         triggerFlash(event.killed ? 'kill' : event.heavy ? 'heavy' : 'light');
         registerHit(event.killed);
+        const lightColor = event.killed ? 0xfff0c0 : event.heavy ? 0xffc070 : 0xfff0d0;
+        spawnHitLight(event.x, event.heavy ? 1.4 : 1.15, lightColor, event.killed ? 22 : event.heavy ? 14 : 7, event.killed ? 0.36 : event.heavy ? 0.28 : 0.2);
+        spawnShockRing(event.x, event.heavy ? 1.2 : 1.02, event.killed ? 0xffe9b0 : event.heavy ? 0xffb45a : 0xffdf9a, event.killed ? 1.15 : event.heavy ? 0.95 : 0.65, event.heavy ? 0.36 : 0.28);
+        if (event.heavy || event.killed) {
+          spawnShockRing(event.x, 0.04, 0xffd27a, event.killed ? 1.15 : 0.9, 0.4, true);
+        }
+        if (event.killed) spawnPillar(event.x, 0xffe6a8);
       } else if (event.type === 'enemy-hit') {
         spawnSpark(event.x, 1.15, 'enemy');
         camKick = Math.max(camKick, 0.16);
         triggerFlash('enemy');
+        spawnHitLight(event.x, 1.2, 0xff6a5a, 10, 0.26);
+        spawnShockRing(event.x, 1.1, 0xff6a5a, 0.7, 0.28);
         comboTimer = 0;
         comboCount = 0;
       }
     }
     comboTimer = Math.max(0, comboTimer - dt);
     if (comboTimer <= 0) comboCount = 0;
-    flashLevel = Math.max(0, flashLevel - dt * 3.4);
+    flashLevel = Math.max(0, flashLevel - dt * 4.2);
     flashEl.style.opacity = flashLevel.toFixed(3);
+    speedLevel = Math.max(0, speedLevel - dt * 4.6);
+    speedEl.style.opacity = speedLevel.toFixed(3);
     camKick *= Math.exp(-dt * 9);
 
     // Camera follow (exponential smoothing, snapped on reset / first frame).
@@ -761,9 +1104,13 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
 
     spawnSlash(state);
     updatePlayer(state, dt);
+    updatePlayerTrail(state, viewTime);
     syncEnemies(state, dt);
     updateSparks(dt);
     updateSlashes(dt);
+    updateShockRings(dt);
+    updatePillars(dt);
+    updateHitLights(dt);
     updateMotes(dt, camX);
   }
 
@@ -781,6 +1128,31 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       slash.mat.dispose();
     }
     slashes.length = 0;
+    for (const trail of trails) {
+      trailGroup.remove(trail.mesh);
+      trail.geo.dispose();
+      trail.mat.dispose();
+    }
+    trails.length = 0;
+    currentTrail = null;
+    for (const ring of shockRings) {
+      shockRingGroup.remove(ring.mesh);
+      ring.mat.dispose();
+    }
+    shockRings.length = 0;
+    for (const pillar of pillars) {
+      pillarGroup.remove(pillar.mesh);
+      pillar.mat.dispose();
+    }
+    pillars.length = 0;
+    for (const slot of hitLights) {
+      slot.light.intensity = 0;
+      slot.age = 1;
+      slot.life = 1;
+      slot.peak = 0;
+    }
+    speedLevel = 0;
+    speedEl.style.opacity = '0';
     player.key = '';
     player.time = 0;
     camX = STAGE.cameraMinX;
@@ -799,12 +1171,16 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     reset();
     flashEl.remove();
     comboEl.remove();
+    speedEl.remove();
     starGeometry.dispose();
     ringGeometry.dispose();
     shockRingGeometry.dispose();
     coreGeometry.dispose();
     shardGeometry.dispose();
     slashGeometry.dispose();
+    waveRingGeometry.dispose();
+    pillarGeometry.dispose();
+    pillarTexture.dispose();
     moteGeo.dispose();
     moteTex.dispose();
     moteMat.dispose();

@@ -814,3 +814,21 @@ kbd {
     transform: translate(-50%, -76%) scale(1.08) rotate(0deg);
   }
 }
+
+.speed-lines {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background: repeating-conic-gradient(
+    from 0deg at 52% 46%,
+    rgba(255, 246, 224, 0) 0deg 7deg,
+    rgba(255, 244, 214, 0.34) 7.4deg 8.1deg,
+    rgba(255, 246, 224, 0) 8.5deg 15deg
+  );
+  -webkit-mask-image: radial-gradient(circle at 52% 46%, transparent 0 32%, black 66%);
+  mask-image: radial-gradient(circle at 52% 46%, transparent 0 32%, black 66%);
+  will-change: opacity;
+}

@@ -378,6 +378,12 @@ function combo(name: ComboName, contactOffset = 0): void {
       c.target === 'enemy' ? enemyBaseZ * 0.55 : 0.12,
       c.fx,
     );
+    hitFx.slash(
+      c.target === 'enemy' ? 0.03 : -0.03,
+      c.fx === 'heavy' ? 1.28 : 1.08,
+      c.target === 'enemy' ? enemyBaseZ * 0.3 : 0.2,
+      c.fx,
+    );
     hitstop = c.hitstop;
     if (c.target === 'enemy') {
       enemyKnock = c.knockback;

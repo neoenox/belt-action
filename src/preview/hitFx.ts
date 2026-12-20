@@ -20,9 +20,21 @@ interface Spark {
   scale: number;
 }
 
+interface SlashFx {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  age: number;
+  life: number;
+  spin: number;
+  scale: number;
+  rot: number;
+}
+
 export interface HitFx {
   /** Spawn a spark at a world position (billboarded toward the camera). */
   spawn(x: number, y: number, z: number, kind: HitKind): void;
+  /** Spawn a crescent attack arc (billboarded toward the camera). */
+  slash(x: number, y: number, z: number, kind: HitKind): void;
   update(dt: number): void;
   reset(): void;
   /** Drop every spark and free the shared geometries (call once, on teardown). */
@@ -58,6 +70,8 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
   const coreGeo = new THREE.CircleGeometry(0.24, 20);
   const shardGeo = new THREE.PlaneGeometry(0.05, 0.18);
   shardGeo.translate(0, 0.09, 0);
+  const slashGeo = new THREE.RingGeometry(0.6, 0.92, 30, 1, -0.95, 1.9);
+  const slashes: SlashFx[] = [];
   const spinQuat = new THREE.Quaternion();
   const spinAxis = new THREE.Vector3(0, 0, 1);
 
@@ -66,9 +80,16 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
     for (const mat of spark.mats) mat.dispose();
   }
 
+  function disposeSlash(slash: SlashFx): void {
+    group.remove(slash.mesh);
+    slash.mat.dispose();
+  }
+
   function reset(): void {
     for (const spark of sparks) disposeSpark(spark);
     sparks.length = 0;
+    for (const slash of slashes) disposeSlash(slash);
+    slashes.length = 0;
   }
 
   return {
@@ -133,6 +154,34 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
         scale: big ? 0.42 : kind === 'enemy' ? 0.28 : 0.3,
       });
     },
+    slash(x, y, z, kind): void {
+      const color = kind === 'enemy' ? 0xff6a5a : kind === 'heavy' ? 0xffc24a : 0xffe9a8;
+      const copies = kind === 'heavy' ? 2 : 1;
+      for (let k = 0; k < copies; k++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 0.8,
+          depthTest: false,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+        });
+        const mesh = new THREE.Mesh(slashGeo, mat);
+        mesh.position.set(x, y, z + k * 0.02);
+        mesh.renderOrder = 18;
+        group.add(mesh);
+        slashes.push({
+          mesh,
+          mat,
+          age: 0,
+          life: (kind === 'heavy' ? 0.26 : 0.2) * (1 - k * 0.15),
+          spin: (k ? -0.6 : 1) * (0.7 + Math.random() * 0.5),
+          scale: (kind === 'heavy' ? 0.85 : 0.68) * (1 - k * 0.25),
+          rot: k * 0.5 - 0.2,
+        });
+      }
+    },
     update(dt): void {
       for (let i = sparks.length - 1; i >= 0; i--) {
         const spark = sparks[i]!;
@@ -157,6 +206,22 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
           shard.mesh.scale.setScalar(1 - t * 0.6);
         }
       }
+      for (let i = slashes.length - 1; i >= 0; i--) {
+        const slash = slashes[i]!;
+        slash.age += dt;
+        const t = Math.min(1, slash.age / slash.life);
+        if (t >= 1) {
+          disposeSlash(slash);
+          slashes.splice(i, 1);
+          continue;
+        }
+        const grow = 1 - (1 - t) ** 2;
+        const scale = slash.scale * (0.62 + 0.55 * grow);
+        slash.mesh.scale.setScalar(scale);
+        spinQuat.setFromAxisAngle(spinAxis, slash.rot + slash.spin * t);
+        slash.mesh.quaternion.copy(camera.quaternion).multiply(spinQuat);
+        slash.mat.opacity = (1 - t) * 0.8;
+      }
     },
     reset,
     dispose(): void {
@@ -166,6 +231,7 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
       shockGeo.dispose();
       coreGeo.dispose();
       shardGeo.dispose();
+      slashGeo.dispose();
       scene.remove(group);
     },
   };
