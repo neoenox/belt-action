@@ -542,6 +542,173 @@ const ENEMY_SWEEP = defineMotion({
   ],
 });
 
+// ------------------------------------------------------------------ enemy-rush (boss 2-hit combo: left jab -> right cross, 1.04s; hits at 0.30s and 0.58s)
+const RUSH_JAB_LOAD = v(
+  {
+    hips: d(0, 4, 0),
+    spine: d(2, 2, 0),
+    chest: d(3, 3, 0),
+    neck: d(-2, 0, 0),
+    head: d(-3, 0, 0),
+    armL: d(-40, 4, 14),
+    forearmL: d(-96, 0, 4),
+    armR: d(4, 0, 22),
+    forearmR: d(-70, 0, 0),
+    legR: d(14, 0, -10),
+    shinR: d(15, 0, 0),
+    footR: d(-29, 0, 0),
+    legL: d(-12, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-30, 0, 0),
+  },
+  [-0.02, -0.06, -0.006],
+);
+
+const RUSH_JAB = v(
+  {
+    hips: d(0, 10, 0),
+    spine: d(4, 5, 0),
+    chest: d(7, 8, 0),
+    neck: d(-2, -6, 0),
+    head: d(-3, -10, 0),
+    armL: d(-88, 6, 6),
+    forearmL: d(-6, 0, 4),
+    armR: d(8, 0, 20),
+    forearmR: d(-72, 0, 0),
+    legL: d(-16, 0, 9),
+    shinL: d(43, 0, 0),
+    footL: d(-27, 0, 0),
+    legR: d(16, 0, -9),
+    shinR: d(16, 0, 0),
+    footR: d(-20, 0, 0),
+  },
+  [0.01, -0.058, 0.03],
+);
+
+const RUSH_RECOIL = v(
+  {
+    hips: d(0, -14, 0),
+    spine: d(2, -6, 0),
+    chest: d(4, -10, 0),
+    neck: d(-2, 6, 0),
+    head: d(-4, 12, 0),
+    armL: d(-34, 4, 16),
+    forearmL: d(-84, 0, 4),
+    armR: d(26, 0, -18),
+    forearmR: d(-84, 0, 0),
+    legR: d(14, 0, -10),
+    shinR: d(16, 0, 0),
+    footR: d(-30, 0, 0),
+    legL: d(-12, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-30, 0, 0),
+  },
+  [-0.03, -0.062, -0.01],
+);
+
+const RUSH_CROSS = v(
+  {
+    hips: d(0, 24, 0),
+    spine: d(5, 12, 0),
+    chest: d(8, 16, 0),
+    neck: d(-2, -14, 0),
+    head: d(-4, -26, 0),
+    armR: d(-88, 0, -30),
+    forearmR: d(-6, 0, 0),
+    armL: d(10, 0, 14),
+    forearmL: d(-74, 0, 0),
+    legL: d(-18, 0, 9),
+    shinL: d(44, 0, 0),
+    footL: d(-26, 0, 0),
+    legR: d(22, 0, -8),
+    shinR: d(10, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  [0.03, -0.058, 0.05],
+);
+
+const RUSH_CROSS_FOLLOW = v(
+  {
+    hips: d(0, 26, 0),
+    spine: d(6, 12, 0),
+    chest: d(9, 17, 0),
+    neck: d(-2, -14, 0),
+    head: d(-4, -26, 0),
+    armR: d(-92, 0, -34),
+    forearmR: d(-4, 0, 0),
+    armL: d(14, 0, 14),
+    forearmL: d(-72, 0, 0),
+    legL: d(-18, 0, 9),
+    shinL: d(44, 0, 0),
+    footL: d(-26, 0, 0),
+    legR: d(22, 0, -8),
+    shinR: d(12, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  [0.04, -0.06, 0.06],
+);
+
+const RUSH_RETRACT = v(
+  {
+    hips: d(0, 6, 0),
+    spine: d(3, 2, 0),
+    chest: d(5, 2, 0),
+    neck: d(-2, -2, 0),
+    head: d(-3, -4, 0),
+    armR: d(-24, 0, 4),
+    forearmR: d(-66, 0, 0),
+    armL: d(-20, 0, 18),
+    forearmL: d(-78, 0, 0),
+    legL: d(-14, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-28, 0, 0),
+    legR: d(16, 0, -10),
+    shinR: d(18, 0, 0),
+    footR: d(-28, 0, 0),
+  },
+  [0.012, -0.062, 0.012],
+);
+
+const RUSH_SETTLE = v(
+  {
+    hips: d(0, 0, 0),
+    spine: d(2, 0, 0),
+    chest: d(5, 0, 0),
+    neck: d(-2, 0, 0),
+    head: d(-3, 0, 0),
+    armR: d(-14, 0, 17),
+    forearmR: d(-62, 0, 0),
+    armL: d(-27, 0, 19),
+    forearmL: d(-76, 0, 0),
+    legL: d(-13, 0, 10),
+    shinL: d(43, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(14, 0, -10),
+    shinR: d(18, 0, 0),
+    footR: d(-26, 0, 0),
+  },
+  [0, -0.064, 0],
+);
+
+const ENEMY_RUSH = defineMotion({
+  id: 'enemy-rush',
+  label: '連撃',
+  sublabel: 'RUSH',
+  duration: 1.04,
+  loop: false,
+  keys: [
+    k(0, BASE, 'easeInOutSine'),
+    k(0.14, RUSH_JAB_LOAD, 'easeInOutSine'),
+    k(0.30, RUSH_JAB, 'easeInQuad'),
+    k(0.44, RUSH_RECOIL, 'easeInOutSine'),
+    k(0.58, RUSH_CROSS, 'easeInQuad'),
+    k(0.66, RUSH_CROSS_FOLLOW, 'easeInOutSine'),
+    k(0.80, RUSH_RETRACT, 'easeInOutSine'),
+    k(0.92, RUSH_SETTLE, 'easeInOutSine'),
+    k(1.04, BASE),
+  ],
+});
+
 // ------------------------------------------------------------------ hurt (flinch, 0.34s)
 const HURT_RECOIL = v(
   {
@@ -859,7 +1026,7 @@ const ENEMY_GETUP = defineMotion({
   ],
 });
 
-export const ENEMY_MOTIONS = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_KICK, ENEMY_SWEEP, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP] satisfies Motion[];
+export const ENEMY_MOTIONS = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_KICK, ENEMY_RUSH, ENEMY_SWEEP, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP] satisfies Motion[];
 
 /** Every enemy motion id, derived from the authored motions. */
 export type EnemyMotionId = (typeof ENEMY_MOTIONS)[number]['id'];

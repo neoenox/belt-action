@@ -1,4 +1,4 @@
-import type { AttackId } from './rules';
+import type { AttackId, ComboRequest } from './rules';
 import type { InputState } from './sim';
 
 export interface GameInput {
@@ -10,15 +10,17 @@ export interface GameInput {
   dispose(): void;
 }
 
-/** J chains punch -> kick -> high; K/L/I fire direct attacks. */
-const ATTACK_KEYS: Record<string, AttackId | 'combo'> = {
+/** J chains punch -> kick -> high (main combo); K chains low -> knee -> axe;
+ *  L/I/U fire direct attacks. */
+const ATTACK_KEYS: Record<string, AttackId | ComboRequest> = {
   KeyJ: 'combo',
-  KeyK: 'low',
+  KeyK: 'combo-low',
   KeyL: 'upper',
   KeyI: 'rush',
+  KeyU: 'elbow',
 };
 
-/** Keyboard input: A/D or arrows to move, J combo, K low kick, L uppercut, I dash punch, Enter/R start/retry. */
+/** Keyboard input: A/D or arrows to move, J main combo, K low combo, L uppercut, I dash punch, U elbow, Enter/R start/retry. */
 export function createInput(target: Window = window): GameInput {
   const down = new Set<string>();
   let pendingAttack: InputState['attack'] = null;
