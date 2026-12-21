@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createHud } from './game/hud';
 import { createInput } from './game/input';
 import { createGame, drainEvents, startGame, stepGame, type InputState } from './game/sim';
+import { canStartRun } from './game/startPolicy';
 import { createGameView, type GameView } from './game/view';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage');
@@ -27,12 +28,16 @@ try {
 
 // Local VRM model (author-owned, personal use, gitignored) is the only player model.
 // The built-in procedural character was removed; a missing VRM is a fatal error.
+let playerReady = false;
 import('./character/vrmPlayer')
   .then((mod) => mod.loadVrmPlayer('/models/aaa.vrm'))
-  .then((player) => view.setPlayerModel(player))
+  .then((player) => {
+    view.setPlayerModel(player);
+    playerReady = true;
+  })
   .catch((error) => {
     console.error('Failed to load VRM model', error);
-    showFatalError('VRMモデルの読み込みに失敗しました（public/models/aaa.vrm を確認してください）。');
+    showFatalError('VRMモデルの読み込みに失敗しました（public/models/aaa.vrm を確認してください）。リロードしてください。');
   });
 
 const state = createGame();
@@ -41,7 +46,7 @@ const hud = createHud({ onPrimary: () => primaryAction() });
 
 /** Start a run from the title, or retry after clear / game over. */
 function primaryAction(): void {
-  if (state.phase === 'title' || state.phase === 'clear' || state.phase === 'gameover') {
+  if (canStartRun(state.phase, playerReady)) {
     input.clear();
     startGame(state);
     view.reset();
