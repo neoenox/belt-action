@@ -1,7 +1,7 @@
 import type { PlayerMotionId } from '../character/motions';
 import type { EnemyMotionId } from '../enemy/enemyMotions';
 
-export type AttackId = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'elbow' | 'knee' | 'axe';
+export type AttackId = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'elbow' | 'knee' | 'axe' | 'special';
 
 export type ComboRequest = 'combo' | 'combo-low';
 
@@ -31,6 +31,8 @@ export interface AttackDef {
   stagger: number;
   /** Forward slide in metres performed across the active window. */
   advance: number;
+  /** Special-gauge cost (omit / 0 for normal moves). */
+  cost?: number;
 }
 
 /**
@@ -209,9 +211,35 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     stagger: 0,
     advance: 0,
   },
+  special: {
+    id: 'special',
+    motion: 'special-kick',
+    label: '必殺・昇龍脚',
+    sublabel: 'SPECIAL',
+    keyHint: 'O',
+    damage: 42,
+    speed: 1.0,
+    duration: 1.1,
+    activeStart: 0.4,
+    activeEnd: 0.52,
+    reach: 1.28,
+    knockback: 0.9,
+    knockdown: true,
+    hitstop: 0.2,
+    heavy: true,
+    stagger: 0,
+    advance: 0.35,
+    cost: 100,
+  },
 };
 
-export const ATTACK_ORDER: AttackId[] = ['punch', 'kick', 'high', 'low', 'upper', 'rush', 'elbow', 'knee', 'axe'];
+export const ATTACK_ORDER: AttackId[] = ['punch', 'kick', 'high', 'low', 'upper', 'rush', 'elbow', 'knee', 'axe', 'special'];
+
+/** Special gauge: full at 100, charged by landing normal attacks. */
+export const SPECIAL_GAUGE_MAX = 100;
+export const SPECIAL_GAIN_LIGHT = 12;
+export const SPECIAL_GAIN_HEAVY = 18;
+export const SPECIAL_GAIN_KILL = 6;
 
 /** Combo chains: each press of the mapped button steps to the next move. */
 export const COMBO_CHAINS: Record<ComboRequest, AttackId[]> = {

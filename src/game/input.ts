@@ -11,16 +11,17 @@ export interface GameInput {
 }
 
 /** J chains punch -> kick -> high (main combo); K chains low -> knee -> axe;
- *  L/I/U fire direct attacks. */
+ *  L/I/U fire direct attacks; O is the special (needs a full gauge). */
 const ATTACK_KEYS: Record<string, AttackId | ComboRequest> = {
   KeyJ: 'combo',
   KeyK: 'combo-low',
   KeyL: 'upper',
   KeyI: 'rush',
   KeyU: 'elbow',
+  KeyO: 'special',
 };
 
-/** Keyboard input: A/D or arrows to move, J main combo, K low combo, L uppercut, I dash punch, U elbow, Enter/R start/retry. */
+/** Keyboard input: A/D or arrows to move, J main combo, K low combo, L uppercut, I dash punch, U elbow, O special, Enter/R start/retry. */
 export function createInput(target: Window = window): GameInput {
   const down = new Set<string>();
   let pendingAttack: InputState['attack'] = null;

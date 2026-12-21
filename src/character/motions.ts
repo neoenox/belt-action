@@ -2061,7 +2061,176 @@ const AXE_KICK = defineMotion({
   ],
 });
 
-export const MOTIONS = [IDLE, WALK, GYAKU_ZUKI, MAE_GERI, MAWASHI_GERI, LOW_KICK, UPPER_CUT, RUSH_PUNCH, ELBOW_STRIKE, KNEE_STRIKE, AXE_KICK] satisfies Motion[];
+
+// ------------------------------------------------------------------ special-kick (special art: rising phoenix kick, 1.10s, impact 0.40-0.52)
+// Deep charge coil -> spring up on the lead leg -> rear leg whips upward in a
+// rising arc (impact) -> hangs at the apex -> folds down -> lands and settles.
+const SP_CHARGE = stance(
+  [0.01, -0.1, -0.02],
+  {
+    hips: d(0, -20, 0),
+    spine: d(8, -8, -2),
+    chest: d(10, -12, -3),
+    neck: d(2, 14, 0),
+    head: d(-4, 24, 1),
+    armR: d(30, -6, -12),
+    forearmR: d(-70, 0, 4),
+    armL: d(-50, 8, 16),
+    forearmL: d(-60, 0, 4),
+  },
+  -32,
+);
+
+const SP_SPRING = stance(
+  [0.03, -0.03, 0.01],
+  {
+    hips: d(-4, 10, 0),
+    spine: d(-4, 4, -2),
+    chest: d(-6, 6, -3),
+    neck: d(0, -6, 0),
+    head: d(2, -10, 0),
+    armR: d(-40, -8, -14),
+    forearmR: d(-96, 0, 4),
+    armL: d(-20, 8, 20),
+    forearmL: d(-70, 0, 4),
+    legR: d(-72, 0, -8),
+    shinR: d(104, 0, 0),
+    footR: d(10, 0, 0),
+  },
+  -10,
+);
+
+const SP_RISE = stance(
+  [0.04, -0.005, 0.02],
+  {
+    hips: d(-6, 16, 0),
+    spine: d(-8, 6, -2),
+    chest: d(-10, 8, -3),
+    neck: d(0, -8, 0),
+    head: d(4, -14, 0),
+    armR: d(-58, -8, -12),
+    forearmR: d(-70, 0, 4),
+    armL: d(14, 8, 22),
+    forearmL: d(-58, 0, 4),
+    legR: d(-104, 0, -6),
+    shinR: d(62, 0, 0),
+    footR: d(28, 0, 0),
+  },
+  -6,
+);
+
+const SP_IMPACT = stance(
+  [0.045, 0.015, 0.03],
+  {
+    hips: d(-8, 22, 0),
+    spine: d(-10, 8, -2),
+    chest: d(-12, 10, -3),
+    neck: d(0, -10, 0),
+    head: d(6, -18, 0),
+    armR: d(-66, -8, -12),
+    forearmR: d(-64, 0, 4),
+    armL: d(20, 8, 24),
+    forearmL: d(-54, 0, 4),
+    legR: d(-124, 0, -4),
+    shinR: d(8, 0, 0),
+    footR: d(40, 0, 0),
+  },
+  -4,
+);
+
+const SP_HOLD = stance(
+  [0.045, 0.02, 0.032],
+  {
+    hips: d(-9, 24, 0),
+    spine: d(-10, 8, -2),
+    chest: d(-12, 10, -3),
+    neck: d(0, -10, 0),
+    head: d(6, -18, 0),
+    armR: d(-68, -8, -12),
+    forearmR: d(-62, 0, 4),
+    armL: d(22, 8, 24),
+    forearmL: d(-52, 0, 4),
+    legR: d(-128, 0, -4),
+    shinR: d(4, 0, 0),
+    footR: d(42, 0, 0),
+  },
+  -4,
+);
+
+const SP_DESCEND = stance(
+  [0.035, -0.04, 0.015],
+  {
+    hips: d(0, 6, 0),
+    spine: d(2, -2, 0),
+    chest: d(3, -3, 0),
+    neck: d(2, 4, 0),
+    head: d(-1, 8, 0),
+    armR: d(-20, -4, -8),
+    forearmR: d(-80, 0, 6),
+    armL: d(-24, 8, 12),
+    forearmL: d(-78, 0, 4),
+    legR: d(-44, 0, -8),
+    shinR: d(78, 0, 0),
+    footR: d(-8, 0, 0),
+  },
+  -18,
+);
+
+const SP_PLANT = stance(
+  [0.01, -0.085, 0.005],
+  {
+    hips: d(0, -2, 0),
+    spine: d(5, -4, 0),
+    chest: d(7, -6, 0),
+    neck: d(2, 8, 0),
+    head: d(-2, 14, 1),
+    armL: d(-30, 8, 10),
+    forearmL: d(-90, 0, 4),
+    armR: d(14, -4, -8),
+    forearmR: d(-80, 0, 6),
+    legR: d(20, 0, -10),
+    shinR: d(32, 0, 0),
+    footR: d(-28, 0, 0),
+  },
+  -26,
+);
+
+const SP_SETTLE = stance(
+  [0.0, -0.062, 0],
+  {
+    spine: d(2, -6, 0),
+    chest: d(4, -8, 0),
+    neck: d(2, 10, 0),
+    head: d(-3, 16, 1),
+    armL: d(-25, 8, 8),
+    forearmL: d(-99, 0, 4),
+    armR: d(17, -4, -8),
+    forearmR: d(-85, 0, 6),
+  },
+  -19,
+);
+
+const SPECIAL_KICK = defineMotion({
+  id: 'special-kick',
+  label: '必殺・昇龍脚',
+  sublabel: 'SPECIAL',
+  duration: 1.1,
+  loop: false,
+  keys: [
+    k(0, GUARD, 'easeInOutSine'),
+    k(0.14, SP_CHARGE, 'easeInOutSine'),
+    k(0.28, SP_SPRING, 'easeInOutSine'),
+    k(0.38, SP_RISE, 'easeInOutSine'),
+    k(0.44, SP_IMPACT, 'easeInQuad'),
+    k(0.52, SP_HOLD, 'easeInOutSine'),
+    k(0.68, SP_DESCEND, 'easeInOutSine'),
+    k(0.82, SP_PLANT, 'easeInOutSine'),
+    k(0.96, SP_SETTLE, 'easeInOutSine'),
+    k(1.1, GUARD),
+  ],
+});
+
+export const MOTIONS = [IDLE, WALK, GYAKU_ZUKI, MAE_GERI, MAWASHI_GERI, LOW_KICK, UPPER_CUT, RUSH_PUNCH, ELBOW_STRIKE, KNEE_STRIKE, AXE_KICK, SPECIAL_KICK] satisfies Motion[];
 
 /** Every player motion id, derived from the authored motions. */
 export type PlayerMotionId = (typeof MOTIONS)[number]['id'];

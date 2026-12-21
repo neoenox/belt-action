@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ATTACKS, ENEMIES, STAGE, WAVES } from '../src/game/rules';
+import { ATTACKS, ENEMIES, SPECIAL_GAIN_HEAVY, SPECIAL_GAIN_LIGHT, SPECIAL_GAUGE_MAX, STAGE, WAVES, type AttackId } from '../src/game/rules';
 import { createGame, drainEvents, startGame, stepGame, type GameState, type InputState } from '../src/game/sim';
 
 const IDLE: InputState = { left: false, right: false, attack: null };
@@ -374,6 +374,105 @@ describe('player attacks', () => {
     advanceUntil(state, () => state.player.action === 'idle', 2);
     expect(state.player.x).toBeCloseTo(startX + ATTACKS.rush.advance, 2);
     expect(state.enemies[0]!.action).toBe('hurt');
+  });
+
+  it('charges the special gauge with hits and gates the special on a full gauge', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    placePassive(state, 0, 4.6, 120);
+    placePassive(state, 1, 12);
+    drainEvents(state);
+
+    // O with an empty gauge does nothing.
+    attackOnce(state, 'special');
+    expect(state.player.attack).toBeNull();
+    expect(state.player.action).toBe('idle');
+
+    const enemy = state.enemies[0]!;
+    const pin = (): void => {
+      enemy.x = 4.6;
+      enemy.action = 'wait';
+      enemy.actionTime = 0;
+      enemy.cooldown = 50;
+    };
+    const strike = (id: AttackId): void => {
+      pin();
+      attackOnce(state, id);
+      advanceUntil(state, () => state.player.action === 'idle', 2);
+    };
+    strike('punch');
+    expect(state.player.special).toBe(SPECIAL_GAIN_LIGHT);
+    strike('kick');
+    expect(state.player.special).toBe(SPECIAL_GAIN_LIGHT * 2);
+    strike('high');
+    expect(state.player.special).toBe(SPECIAL_GAIN_LIGHT * 2 + SPECIAL_GAIN_HEAVY);
+    expect(enemy.hp).toBe(120 - ATTACKS.punch.damage - ATTACKS.kick.damage - ATTACKS.high.damage);
+    // Gauge caps at max.
+    state.player.special = 96;
+    strike('punch');
+    expect(state.player.special).toBe(SPECIAL_GAUGE_MAX);
+  });
+
+  it('special consumes the full gauge, grants super armour, and knocks down for heavy damage', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.invuln = 0;
+    state.player.hp = 100;
+    state.player.special = SPECIAL_GAUGE_MAX;
+    placePassive(state, 0, 4.7, 120);
+    placePassive(state, 1, 12);
+    const enemy = state.enemies[0]!;
+    drainEvents(state);
+
+    attackOnce(state, 'special');
+    expect(state.player.action).toBe('attack');
+    expect(state.player.attack?.id).toBe('special');
+    expect(state.player.special).toBe(0);
+    expect(state.player.invuln).toBeGreaterThanOrEqual(ATTACKS.special.duration - 0.05);
+
+    const hpBefore = enemy.hp;
+    const hit = advanceUntil(state, () => enemy.hp < hpBefore, 2);
+    expect(hit).toBe(true);
+    expect(enemy.hp).toBe(hpBefore - ATTACKS.special.damage);
+    expect(enemy.action).toBe('down');
+    expect(state.hitstop).toBeGreaterThan(0.15);
+    expect(state.player.special).toBe(0); // the special itself does not charge the gauge
+    const hits = drainEvents(state).filter((e) => e.type === 'player-hit');
+    expect(hits[0]).toMatchObject({ attack: 'special', damage: ATTACKS.special.damage, heavy: true });
+  });
+
+  it('special super armour ignores enemy attacks landing during its windup', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.invuln = 0;
+    state.player.hp = 100;
+    state.player.special = SPECIAL_GAUGE_MAX;
+    placePassive(state, 1, 12);
+    const enemy = state.enemies[0]!;
+    enemy.x = 4.9;
+    enemy.facing = -1;
+    enemy.action = 'attack';
+    enemy.attackId = 'attack';
+    enemy.actionTime = 0.33;
+    enemy.attackLanded = false;
+    enemy.cooldown = 50;
+    drainEvents(state);
+
+    attackOnce(state, 'special');
+    expect(state.player.attack?.id).toBe('special');
+    advance(state, 0.1); // the enemy's punch lands inside the special windup
+    expect(state.player.hp).toBe(100);
+    expect(state.player.action).toBe('attack');
+    expect(state.player.attack?.id).toBe('special');
   });
 
   it('queues a direct attack pressed during a swing and fires it when the swing ends', () => {
