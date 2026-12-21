@@ -161,12 +161,14 @@ export function createHud(options: HudOptions): Hud {
     }
   }
 
-  overlayButton.addEventListener('click', () => options.onPrimary());
+  const onOverlayClick = (): void => options.onPrimary();
+  overlayButton.addEventListener('click', onOverlayClick);
 
   return {
     sync,
     dispose(): void {
-      overlayButton.removeEventListener('click', () => options.onPrimary());
+      overlayButton.removeEventListener('click', onOverlayClick);
+      for (const tick of ticks) tick.remove();
     },
   };
 }

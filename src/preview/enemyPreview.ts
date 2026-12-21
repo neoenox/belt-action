@@ -6,6 +6,8 @@ import { createMaterials } from '../character/materials';
 import { createRig } from '../character/rig';
 import { buildEnemy, type EnemyVariant } from '../enemy/buildEnemy';
 import { ENEMY_MOTIONS } from '../enemy/enemyMotions';
+import { parseFacing, parseFrames } from './params';
+import { shouldDisposeOnPageHide } from './lifecycle';
 
 // Close-up inspection page for the procedural enemy model: big canvas, fixed
 // key/rim/fill lighting, front 3/4 camera. Query parameters:
@@ -16,7 +18,7 @@ const variant: EnemyVariant = params.get('variant') === 'boss' ? 'boss' : 'grunt
 const fullBody = params.get('view') === 'full';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -33,6 +35,24 @@ if (fullBody) {
   camera.position.set(0.45, 1.32, 1.35);
   camera.lookAt(0, 1.18, 0);
 }
+
+function resize(): void {
+  const width = Math.max(1, window.innerWidth);
+  const height = Math.max(1, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(width, height);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  if (motionId) {
+    // Re-frame the whole filmstrip after an aspect change.
+    const stripWidth = frameCount * 0.62 + 0.5;
+    const visibleHeight = Math.max(2.1, stripWidth / camera.aspect);
+    camera.position.z = visibleHeight / (2 * Math.tan((28 * Math.PI) / 360));
+    camera.lookAt(0, 0.85, 0);
+  }
+  renderer.render(scene, camera);
+}
+window.addEventListener('resize', resize);
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a68, 1.5));
 const key = new THREE.DirectionalLight(0xfff5e8, 2.2);
@@ -57,8 +77,8 @@ floor.receiveShadow = true;
 scene.add(floor);
 
 const motionId = params.get('motion');
-const frameCount = Math.max(2, Math.min(8, Number(params.get('frames') ?? 6)));
-const facing = Number(params.get('facing') ?? 0.9);
+const frameCount = parseFrames(params.get('frames'));
+const facing = parseFacing(params.get('facing'));
 
 const materials = createMaterials();
 if (motionId) {
@@ -90,6 +110,7 @@ if (motionId) {
   for (let i = 0; i < 30; i++) groundFeet(rig, 0, 1 / 60);
 
   let angle = 0;
+  let raf = 0;
   const spin = params.get('spin') !== '0';
   function frame(): void {
     if (spin) {
@@ -97,7 +118,14 @@ if (motionId) {
       rig.root.rotation.y = angle;
     }
     renderer.render(scene, camera);
-    requestAnimationFrame(frame);
+    raf = requestAnimationFrame(frame);
   }
   frame();
+  window.addEventListener('pagehide', (event) => {
+    // BFCache restores the same page: only a real unload stops the loop.
+    if (!shouldDisposeOnPageHide(event.persisted)) return;
+    cancelAnimationFrame(raf);
+    window.removeEventListener('resize', resize);
+    renderer.dispose();
+  });
 }

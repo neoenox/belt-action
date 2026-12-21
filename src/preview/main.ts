@@ -350,7 +350,10 @@ const hitFx = createHitFx(scene, camera);
 window.addEventListener('pagehide', (event) => {
   // A back/forward-cache restore keeps this JS heap: disposing shared geometry
   // on a cached page would leave the viewer with a dead effect group.
-  if (shouldDisposeOnPageHide(event.persisted)) hitFx.dispose();
+  if (shouldDisposeOnPageHide(event.persisted)) {
+    hitFx.dispose();
+    stage.dispose();
+  }
 });
 let hitstop = 0;
 let enemyBaseZ = 1.0;

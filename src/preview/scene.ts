@@ -9,6 +9,8 @@ export interface Stage {
   controls: OrbitControls;
   resize(): void;
   resetCamera(): void;
+  /** Stop controls and release the WebGL context (real unload only). */
+  dispose(): void;
 }
 
 const CAMERA_POSITION = new THREE.Vector3(-3.55, 1.32, 2.5);
@@ -114,5 +116,10 @@ export function createStage(canvas: HTMLCanvasElement, materials: PlayerMaterial
 
   resize();
 
-  return { scene, camera, renderer, controls, resize, resetCamera };
+  function dispose(): void {
+    controls.dispose();
+    renderer.dispose();
+  }
+
+  return { scene, camera, renderer, controls, resize, resetCamera, dispose };
 }

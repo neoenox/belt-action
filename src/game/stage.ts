@@ -10,6 +10,14 @@ export interface GameStage {
   followCamera(cameraX: number, aspect: number): void;
 }
 
+/** Map a logical stop offset onto the canvas gradient parameter.
+ * The vertical gradient runs from the canvas bottom (t=0) to its top (t=1),
+ * so fromBottom=true must keep the offset unchanged. */
+export function gradientStopPosition(offset: number, fromBottom: boolean, horizontal = false): number {
+  if (horizontal) return offset;
+  return fromBottom ? offset : 1 - offset;
+}
+
 function makeGradientTexture(stops: Array<[number, string]>, fromBottom: boolean, horizontal = false): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = horizontal ? 256 : 4;
@@ -19,7 +27,7 @@ function makeGradientTexture(stops: Array<[number, string]>, fromBottom: boolean
     const gradient = horizontal ? ctx.createLinearGradient(0, 0, 256, 0) : ctx.createLinearGradient(0, 256, 0, 0);
     for (const [offset, color] of stops) {
       // fromBottom=true: offset 0 is the bottom of the texture; canvas y runs top-down.
-      const pos = fromBottom ? 1 - offset : offset;
+      const pos = gradientStopPosition(offset, fromBottom, horizontal);
       gradient.addColorStop(pos, color);
     }
     ctx.fillStyle = gradient;
