@@ -1174,3 +1174,184 @@ kbd {
     width: 88px;
   }
 }
+
+/* ------------------------------------------------------------------ sun shafts + finisher */
+.sun-beams {
+  position: absolute;
+  inset: -12% -22%;
+  z-index: 2;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.5;
+  background: repeating-linear-gradient(
+    112deg,
+    rgba(255, 226, 170, 0) 0px,
+    rgba(255, 226, 170, 0) 70px,
+    rgba(255, 232, 180, 0.14) 110px,
+    rgba(255, 214, 150, 0.24) 150px,
+    rgba(255, 226, 170, 0) 190px 300px
+  );
+  -webkit-mask-image: radial-gradient(ellipse 62% 72% at 72% 10%, #000 0 24%, transparent 78%);
+  mask-image: radial-gradient(ellipse 62% 72% at 72% 10%, #000 0 24%, transparent 78%);
+  animation: sun-beams 12s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+@keyframes sun-beams {
+  from {
+    transform: translate3d(-2%, 0, 0) scale(1.02);
+    opacity: 0.38;
+  }
+  to {
+    transform: translate3d(3%, 1.5%, 0) scale(1.06);
+    opacity: 0.68;
+  }
+}
+
+.finish-banner {
+  position: absolute;
+  top: 47%;
+  left: 50%;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.05em;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) skewY(-4deg);
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-weight: 900;
+  will-change: transform, opacity;
+}
+
+.finish-banner__main {
+  font-size: clamp(4.2rem, 14vw, 11rem);
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+  background: linear-gradient(180deg, #ffffff 0%, #fff1c0 18%, #ffcf5a 40%, #ff5a6a 66%, #b3204a 100%);
+  background-size: 100% 180%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 2px rgba(70, 14, 24, 0.55);
+  filter:
+    drop-shadow(0 0 26px rgba(255, 220, 150, 1))
+    drop-shadow(0 0 60px rgba(255, 90, 90, 0.85))
+    drop-shadow(0 6px 0 rgba(70, 10, 20, 0.85));
+}
+
+.finish-banner__sub {
+  font-family: var(--font-body);
+  font-weight: 900;
+  font-size: clamp(0.9rem, 2.4vw, 1.7rem);
+  letter-spacing: 0.42em;
+  color: #fff2d0;
+  text-shadow:
+    0 0 18px rgba(255, 150, 90, 1),
+    0 2px 0 rgba(80, 10, 20, 0.8);
+}
+
+.finish-banner.is-show {
+  animation: finish-banner 1.35s cubic-bezier(0.14, 1.6, 0.3, 1) both;
+}
+
+.finish-banner.is-show .finish-banner__main {
+  animation: finish-ink 1.2s linear both;
+}
+
+.finish-banner.is-mega .finish-banner__main {
+  font-size: clamp(4.8rem, 16vw, 12.6rem);
+}
+
+@keyframes finish-banner {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.6) skewY(-8deg);
+  }
+  10% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) skewY(-4deg);
+  }
+  24% {
+    transform: translate(-50%, -50%) scale(1.06) skewY(-3deg);
+  }
+  32% {
+    transform: translate(-50%, -50%) scale(0.99) skewY(-4deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.01) skewY(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -54%) scale(1.12) skewY(-4deg);
+  }
+}
+
+@keyframes finish-ink {
+  0% {
+    background-position: 50% 0%;
+  }
+  100% {
+    background-position: 50% 180%;
+  }
+}
+
+.finish-slash {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 160vw;
+  height: clamp(16px, 4.5vh, 46px);
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transform: translate(-130%, -50%) rotate(-21deg) scaleX(0.4);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 250, 225, 0.65) 12%,
+    #fff 48%,
+    rgba(255, 236, 170, 0.9) 55%,
+    rgba(255, 90, 110, 0.75) 68%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  clip-path: polygon(0 42%, 100% 0, 100% 58%, 0 100%);
+  filter:
+    drop-shadow(0 0 24px rgba(255, 240, 200, 0.95))
+    drop-shadow(0 0 60px rgba(255, 120, 100, 0.8));
+  will-change: transform, opacity;
+}
+
+.finish-slash.is-show {
+  animation: finish-slash 0.62s cubic-bezier(0.12, 0.85, 0.25, 1) both;
+}
+
+.finish-slash.is-mega {
+  height: clamp(26px, 7vh, 72px);
+}
+
+@keyframes finish-slash {
+  0% {
+    opacity: 0;
+    transform: translate(-130%, -50%) rotate(-21deg) scaleX(0.4);
+  }
+  12% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-21deg) scaleX(1);
+  }
+  70% {
+    opacity: 0.8;
+    transform: translate(-20%, -50%) rotate(-21deg) scaleX(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(60%, -50%) rotate(-21deg) scaleX(1.1);
+  }
+}

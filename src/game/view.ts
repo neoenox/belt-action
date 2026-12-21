@@ -423,6 +423,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   scene.add(comboGlow);
   const comboAura = new THREE.PointLight(0xffd27a, 0, 6.5, 2);
   scene.add(comboAura);
+  // Whole-scene light pulse tied to screen flashes (finisher / special white-outs).
+  const flashLight = new THREE.DirectionalLight(0xfff0d8, 0);
+  flashLight.position.set(-2.5, 3.8, 6);
+  scene.add(flashLight);
 
   // Electric crackle bolts.
   const bolts: BoltFx[] = [];
@@ -495,6 +499,25 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   specialRays.className = 'special-rays';
   specialRays.setAttribute('aria-hidden', 'true');
   parentEl?.appendChild(specialRays);
+  const sunBeams = document.createElement('div');
+  sunBeams.className = 'sun-beams';
+  sunBeams.setAttribute('aria-hidden', 'true');
+  parentEl?.appendChild(sunBeams);
+  const finishBanner = document.createElement('div');
+  finishBanner.className = 'finish-banner';
+  finishBanner.setAttribute('aria-hidden', 'true');
+  const finishMain = document.createElement('span');
+  finishMain.className = 'finish-banner__main';
+  finishMain.textContent = 'とどめ!!';
+  const finishSub = document.createElement('span');
+  finishSub.className = 'finish-banner__sub';
+  finishSub.textContent = 'FINISH BLOW';
+  finishBanner.append(finishMain, finishSub);
+  parentEl?.appendChild(finishBanner);
+  const finishSlash = document.createElement('div');
+  finishSlash.className = 'finish-slash';
+  finishSlash.setAttribute('aria-hidden', 'true');
+  parentEl?.appendChild(finishSlash);
   const speedEl = document.createElement('div');
   speedEl.className = 'speed-lines';
   speedEl.setAttribute('aria-hidden', 'true');
@@ -508,6 +531,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   let lastSlashSerial = -1;
   let gaugeReady = false;
   let lastSpecialSerial = -1;
+  let sunPulse = 0;
 
   function createHpBar(): { bar: THREE.Group; fill: THREE.Mesh } {
     const bar = new THREE.Group();
@@ -654,9 +678,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     for (const mat of spark.mats) mat.dispose();
   }
 
-  function triggerFlash(kind: 'light' | 'heavy' | 'kill' | 'enemy' | 'special'): void {
+  function triggerFlash(kind: 'light' | 'heavy' | 'kill' | 'enemy' | 'special' | 'finish'): void {
     const bg =
-      kind === 'special'
+      kind === 'finish'
+        ? 'radial-gradient(circle at 50% 45%, rgba(255,255,255,1) 0%, rgba(255,246,210,0.96) 26%, rgba(255,176,90,0.7) 48%, rgba(255,70,96,0.42) 68%, rgba(90,30,120,0) 88%)'
+        : kind === 'special'
         ? 'radial-gradient(circle at 50% 45%, rgba(255,255,248,1), rgba(255,222,140,0.88) 30%, rgba(255,120,180,0.4) 58%, rgba(120,80,255,0) 84%)'
         : kind === 'enemy'
           ? 'radial-gradient(circle at 50% 50%, rgba(255,80,80,0.55), rgba(160,20,40,0) 72%)'
@@ -668,10 +694,91 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     flashEl.style.background = bg;
     flashLevel = Math.max(
       flashLevel,
-      kind === 'special' ? 0.72 : kind === 'kill' ? 0.62 : kind === 'heavy' ? 0.42 : kind === 'enemy' ? 0.3 : 0.18,
+      kind === 'finish'
+        ? 0.86
+        : kind === 'special'
+          ? 0.72
+          : kind === 'kill'
+            ? 0.62
+            : kind === 'heavy'
+              ? 0.42
+              : kind === 'enemy'
+                ? 0.3
+                : 0.18,
     );
-    if (kind === 'special') speedLevel = Math.max(speedLevel, 0.85);
+    if (kind === 'finish') speedLevel = Math.max(speedLevel, 1);
+    else if (kind === 'special') speedLevel = Math.max(speedLevel, 0.85);
     else if (kind === 'kill' || kind === 'heavy') speedLevel = Math.max(speedLevel, kind === 'kill' ? 0.5 : 0.32);
+    flashLight.color.setHex(
+      kind === 'finish'
+        ? 0xfff2dc
+        : kind === 'special'
+          ? 0xffe2a0
+          : kind === 'enemy'
+            ? 0xff8a7a
+            : kind === 'heavy'
+              ? 0xffd0a0
+              : 0xfff2e0,
+    );
+  }
+
+  function triggerFinish(x: number, y: number, mega: boolean): void {
+    triggerFlash('finish');
+    camKick = Math.max(camKick, mega ? 0.54 : 0.44);
+    sunPulse = Math.max(sunPulse, 1);
+    // The finisher card takes over: tuck the special-art banner away if both overlap.
+    specialBanner.classList.remove('is-show');
+    finishBanner.classList.remove('is-show', 'is-mega');
+    finishSlash.classList.remove('is-show');
+    void finishBanner.offsetWidth;
+    if (mega) finishBanner.classList.add('is-mega');
+    finishBanner.classList.add('is-show');
+    finishSlash.classList.add('is-show');
+    finishSlash.classList.toggle('is-mega', mega);
+    spawnShockRing(x, y, 0xfff4c8, 1.75, 0.52);
+    spawnShockRing(x, y + 0.06, 0xffc66a, 1.38, 0.46);
+    spawnShockRing(x, 0.04, 0xfff0c0, 2.15, 0.58, true);
+    spawnShockRing(x, 0.04, 0xff9a5a, 1.6, 0.5, true);
+    spawnPillar(x, 0xfff2c0);
+    spawnPillar(x + 0.16, 0xff9a6a);
+    spawnBolt(x, 1.4, 0xfff6d8, mega ? 10 : 7);
+    const skyBolts = mega ? 4 : 2;
+    for (let k = 0; k < skyBolts; k++) {
+      spawnSkyBolt(x + (k - (skyBolts - 1) / 2) * 0.4, 0xfff0d0);
+    }
+    spawnSpark(x, 1.3, 'kill');
+    if (mega) spawnSpark(x, 1.05, 'kill');
+    spawnHitLight(x, 1.35, 0xfff2d0, 48, 0.55);
+  }
+
+  function spawnSkyBolt(x: number, color: number): void {
+    const pts: number[] = [];
+    let cx = x + (Math.random() - 0.5) * 0.5;
+    let cy = 4.4;
+    const endY = 0.95 + Math.random() * 0.5;
+    const steps = 8;
+    for (let i = 0; i < steps; i++) {
+      const t = (i + 1) / steps;
+      const nx = x + (Math.random() - 0.5) * 0.34 * (1 - t * 0.5);
+      const ny = 4.4 - (4.4 - endY) * t;
+      pts.push(cx, cy, 0.56, nx, ny, 0.56);
+      cx = nx;
+      cy = ny;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const mat = new THREE.LineBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const line = new THREE.LineSegments(geo, mat);
+    line.renderOrder = 24;
+    boltGroup.add(line);
+    bolts.push({ line, geo, mat, age: 0, life: 0.24 + Math.random() * 0.1 });
   }
 
   function triggerSpecialBanner(): void {
@@ -1374,7 +1481,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
           spawnBolt(event.x, 1.3, 0xfff6d0, 6);
           spawnHitLight(event.x, 1.35, 0xfff0c0, 34, 0.45);
         }
-        if (event.killed) spawnPillar(event.x, 0xffe6a8);
+        if (event.killed) triggerFinish(event.x, event.heavy ? 1.35 : 1.2, specialHit);
       } else if (event.type === 'enemy-hit') {
         spawnSpark(event.x, 1.15, 'enemy');
         camKick = Math.max(camKick, 0.16);
@@ -1423,6 +1530,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     speedLevel = Math.max(0, speedLevel - dt * 3.8);
     speedEl.style.opacity = speedLevel.toFixed(3);
     camKick *= Math.exp(-dt * 9);
+    sunPulse = Math.max(0, sunPulse - dt * 1.5);
+    flashLight.intensity = flashLevel * 5 + speedLevel * 1.3;
 
     // Camera follow (exponential smoothing, snapped on reset / first frame).
     const target = desiredCamX(state);
@@ -1433,8 +1542,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     const flareScale = Math.min(1, Math.max(0.45, aspect / 1.6));
     sunHalo.position.set(camX + 7.2 * flareScale, 3.2, -27.1);
     sunStreak.position.set(camX + 7.2 * flareScale, 3.2, -27.0);
-    sunHaloMat.opacity = 0.42 + 0.08 * Math.sin(viewTime * 1.3);
-    sunStreakMat.opacity = 0.24 + 0.06 * Math.sin(viewTime * 1.7 + 1.0);
+    const flareBoost = 1 + sunPulse * 0.85;
+    sunHaloMat.opacity = Math.min(1, 0.42 + 0.08 * Math.sin(viewTime * 1.3) + sunPulse * 0.45);
+    sunStreakMat.opacity = Math.min(1, 0.24 + 0.06 * Math.sin(viewTime * 1.7 + 1.0) + sunPulse * 0.55);
+    sunHalo.scale.set(9 * flareBoost, 9 * flareBoost, 1);
+    sunStreak.scale.set(11 * (1 + sunPulse * 0.7), 1.3 * (1 + sunPulse * 0.9), 1);
 
     spawnSlash(state);
     updateSpecial(state);
@@ -1503,7 +1615,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     gaugeEl.classList.remove('is-ready');
     specialBanner.classList.remove('is-show');
     specialRays.classList.remove('is-show');
+    finishBanner.classList.remove('is-show', 'is-mega');
+    finishSlash.classList.remove('is-show', 'is-mega');
     lastSpecialSerial = -1;
+    sunPulse = 0;
+    flashLight.intensity = 0;
     player.key = '';
     player.time = 0;
     camX = STAGE.cameraMinX;
@@ -1526,6 +1642,9 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     gaugeEl.remove();
     specialBanner.remove();
     specialRays.remove();
+    sunBeams.remove();
+    finishBanner.remove();
+    finishSlash.remove();
     speedEl.remove();
     starGeometry.dispose();
     ringGeometry.dispose();

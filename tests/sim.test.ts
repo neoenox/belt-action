@@ -475,6 +475,23 @@ describe('player attacks', () => {
     expect(state.player.attack?.id).toBe('special');
   });
 
+  it('finishing blows add extra hitstop and stronger shake', () => {
+    const state = newGame();
+    triggerWave(state, 0);
+    state.player.x = 4;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    placePassive(state, 0, 4.6, 10);
+    placePassive(state, 1, 12);
+    drainEvents(state);
+    attackOnce(state, 'punch');
+    const killed = advanceUntil(state, () => state.enemies[0]!.hp <= 0, 1);
+    expect(killed).toBe(true);
+    expect(state.enemies[0]!.action).toBe('defeated');
+    expect(state.hitstop).toBeGreaterThanOrEqual(ATTACKS.punch.hitstop + 0.085);
+    expect(state.shake).toBeGreaterThanOrEqual(0.54);
+  });
+
   it('queues a direct attack pressed during a swing and fires it when the swing ends', () => {
     const state = newGame();
     attackOnce(state, 'punch');

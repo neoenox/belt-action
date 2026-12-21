@@ -265,8 +265,10 @@ function resolvePlayerHits(state: GameState, attack: AttackDef): void {
       heavy: attack.heavy,
       killed,
     });
-    state.hitstop = Math.max(state.hitstop, attack.hitstop);
-    state.shake = Math.max(state.shake, killed ? 0.42 : attack.heavy ? 0.3 : 0.14);
+    // Finishing blows freeze the world a beat longer for the finisher close-up.
+    const killFreeze = killed ? (attack.id === 'special' ? 0.16 : 0.09) : 0;
+    state.hitstop = Math.max(state.hitstop, attack.hitstop + killFreeze);
+    state.shake = Math.max(state.shake, killed ? 0.55 : attack.heavy ? 0.3 : 0.14);
   }
 }
 
