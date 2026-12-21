@@ -10,6 +10,7 @@ import { createRig, type Rig } from '../character/rig';
 import { buildEnemy } from '../enemy/buildEnemy';
 import { ENEMY_MOTIONS } from '../enemy/enemyMotions';
 import { ENEMIES, SPECIAL_GAUGE_MAX, STAGE, type AttackId, type EnemyKind } from './rules';
+import { shouldCommitMotionKey } from './motionPolicy';
 import type { EnemyState, GameEvent, GameState } from './sim';
 import { createGameStage, type GameStage } from './stage';
 
@@ -1188,6 +1189,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     const sx = shake > 0 ? Math.sin(viewTime * 115) * shake * 0.85 : 0;
     const sy = shake > 0 ? Math.cos(viewTime * 97) * shake * 0.6 : 0;
     camera.position.set(camX + sx, CAMERA_Y + sy, CAMERA_Z - kick * 1.2);
+    // The look-at follows the shake at a smaller factor: this is an intentional
+    // cinematic whip/roll, not a pure screen-space translation.
     camera.lookAt(camX + sx * 0.3, LOOK_Y - sy * 0.3, 0);
     if (shake > 0) camera.rotateZ(Math.sin(viewTime * 150) * shake * 0.4);
     key.position.set(camX - 3.2, 5.2, 5.2);
@@ -1212,6 +1215,14 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   window.addEventListener('resize', resize);
 
   // ------------------------------------------------------------------ animation drivers
+  const warnedMotions = new Set<string>();
+  function warnMissingMotion(who: 'player' | 'enemy', id: string): void {
+    const key = `${who}:${id}`;
+    if (warnedMotions.has(key)) return;
+    warnedMotions.add(key);
+    console.warn(`[belt-action] unregistered ${who} motion: ${id}`);
+  }
+
   function updatePlayer(state: GameState, dt: number): void {
     const p = state.player;
     let id = 'idle';
@@ -1247,8 +1258,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     }
 
     if (key !== player.key) {
-      if (PLAYER_MOTIONS.has(id)) player.animator.play(id, { blendDuration: player.key === '' ? 0 : blend, speed });
-      player.key = key;
+      const registered = PLAYER_MOTIONS.has(id);
+      if (registered) player.animator.play(id, { blendDuration: player.key === '' ? 0 : blend, speed });
+      else warnMissingMotion('player', id);
+      if (shouldCommitMotionKey(registered)) player.key = key;
     }
     player.time += dt;
     const pose = player.animator.update(dt);
@@ -1316,8 +1329,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     }
 
     if (key !== actor.key) {
-      if (ALL_ENEMY_MOTIONS.has(id)) actor.animator.play(id, { blendDuration: actor.key === '' ? 0 : blend, speed });
-      actor.key = key;
+      const registered = ALL_ENEMY_MOTIONS.has(id);
+      if (registered) actor.animator.play(id, { blendDuration: actor.key === '' ? 0 : blend, speed });
+      else warnMissingMotion('enemy', id);
+      if (shouldCommitMotionKey(registered)) actor.key = key;
     }
     actor.time += dt;
     const pose = actor.animator.update(dt);
