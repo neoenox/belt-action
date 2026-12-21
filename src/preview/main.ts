@@ -355,6 +355,72 @@ let enemyKnock = 0;
 let playerKnock = 0;
 let lastHit: { combo: ComboName; contact: number; landed: boolean } | null = null;
 
+// Cinematic overlays (special art / finisher / screen flash) so the viewer shows
+// the same flavour as the game stage.
+const appRoot = document.getElementById('app') ?? document.body;
+function makeOverlay(className: string): HTMLDivElement {
+  const node = document.createElement('div');
+  node.className = className;
+  node.setAttribute('aria-hidden', 'true');
+  appRoot.append(node);
+  return node;
+}
+const cineFlash = makeOverlay('cine-flash');
+const cineRays = makeOverlay('cine-rays');
+const cineBanner = makeOverlay('cine-banner');
+const cineBannerMain = document.createElement('span');
+cineBannerMain.className = 'cine-banner__main';
+cineBannerMain.textContent = '必殺・昇龍脚';
+const cineBannerSub = document.createElement('span');
+cineBannerSub.className = 'cine-banner__sub';
+cineBannerSub.textContent = 'SPECIAL ART — PHOENIX RISE';
+cineBanner.append(cineBannerMain, cineBannerSub);
+const cineFinish = makeOverlay('cine-finish');
+const cineFinishMain = document.createElement('span');
+cineFinishMain.className = 'cine-finish__main';
+cineFinishMain.textContent = 'とどめ!!';
+const cineFinishSub = document.createElement('span');
+cineFinishSub.className = 'cine-finish__sub';
+cineFinishSub.textContent = 'FINISH BLOW';
+cineFinish.append(cineFinishMain, cineFinishSub);
+const cineSlash = makeOverlay('cine-slash');
+let flashLevel = 0;
+
+const FLASH_BG = {
+  light: 'radial-gradient(circle at 55% 45%, rgba(255,252,240,0.9), rgba(255,214,150,0.45) 32%, rgba(255,150,110,0) 70%)',
+  heavy: 'radial-gradient(circle at 55% 45%, rgba(255,250,220,0.96), rgba(255,178,96,0.62) 34%, rgba(255,100,110,0) 78%)',
+  enemy: 'radial-gradient(circle at 50% 50%, rgba(255,90,100,0.55), rgba(180,40,70,0) 72%)',
+  special:
+    'radial-gradient(circle at 50% 45%, rgba(255,255,248,1), rgba(255,222,140,0.85) 30%, rgba(255,120,180,0.5) 58%, rgba(120,80,255,0) 86%)',
+  finish:
+    'radial-gradient(circle at 50% 45%, rgba(255,255,255,1) 0%, rgba(255,246,210,0.94) 26%, rgba(255,170,90,0.7) 48%, rgba(255,70,96,0.45) 68%, rgba(90,30,120,0) 88%)',
+} as const;
+
+function flashFor(kind: keyof typeof FLASH_BG, level: number): void {
+  cineFlash.style.background = FLASH_BG[kind];
+  flashLevel = Math.max(flashLevel, level);
+  // Apply immediately so the flash is visible even while hitstop freezes ticks.
+  cineFlash.style.opacity = flashLevel.toFixed(3);
+}
+function replayOverlay(el: HTMLElement, extraClass?: string): void {
+  el.classList.remove('is-show', 'is-mega');
+  void el.offsetWidth;
+  if (extraClass) el.classList.add(extraClass);
+  el.classList.add('is-show');
+}
+function showSpecialCard(): void {
+  flashFor('special', 0.78);
+  replayOverlay(cineBanner);
+  replayOverlay(cineRays);
+}
+function showFinishCard(mega: boolean): void {
+  flashFor('finish', 0.88);
+  cineBanner.classList.remove('is-show');
+  replayOverlay(cineFinish, mega ? 'is-mega' : undefined);
+  replayOverlay(cineSlash, mega ? 'is-mega' : undefined);
+  replayOverlay(cineRays);
+}
+
 enemyPlay('idle', 0);
 
 /** Play a scripted exchange: an attack followed by the target's reaction at contact.
@@ -379,6 +445,16 @@ function combo(name: ComboName, contactOffset = 0): void {
   enemyBaseZ = distanceOverride ?? c.distance;
   enemyRig.root.position.z = enemyBaseZ;
   lastHit = null;
+  // Reset cinematic overlays for the new exchange.
+  flashLevel = 0;
+  cineFlash.style.opacity = '0';
+  cineBanner.classList.remove('is-show');
+  cineFinish.classList.remove('is-show', 'is-mega');
+  cineSlash.classList.remove('is-show', 'is-mega');
+  cineRays.classList.remove('is-show');
+  const isSpecial = c.player === 'special-kick';
+  const isFinisher = c.target === 'enemy' && c.reaction === 'down';
+  if (isSpecial) showSpecialCard();
   if (c.enemyStart) enemyPlay(c.enemyStart, 0.05, 1);
   else enemyPlay('idle', 0);
   selectMotion(c.player, c.playerSpeed);
@@ -404,6 +480,14 @@ function combo(name: ComboName, contactOffset = 0): void {
       c.target === 'enemy' ? enemyBaseZ * 0.3 : 0.2,
       c.fx,
     );
+    if (isSpecial) {
+      hitFx.spawn(0.06, 1.22, enemyBaseZ * 0.45, 'heavy');
+      hitFx.slash(0.03, 1.18, enemyBaseZ * 0.36, 'heavy');
+    }
+    if (isFinisher) showFinishCard(isSpecial);
+    else if (c.fx === 'enemy') flashFor('enemy', 0.42);
+    else if (c.fx === 'heavy') flashFor('heavy', 0.55);
+    else flashFor('light', 0.28);
     hitstop = c.hitstop;
     if (c.target === 'enemy') {
       enemyKnock = c.knockback;
@@ -429,6 +513,10 @@ function tick(delta: number): void {
     delta -= frozenTime;
   }
   if (delta > 1e-9) {
+    if (flashLevel > 0) {
+      flashLevel = Math.max(0, flashLevel - delta * 3.1);
+      cineFlash.style.opacity = flashLevel.toFixed(3);
+    }
     hitFx.update(delta);
     elapsed += delta;
 
