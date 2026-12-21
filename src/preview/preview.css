@@ -382,3 +382,274 @@ body {
     backdrop-filter: none;
   }
 }
+
+/* ------------------------------------------------------------------ cinematic overlays */
+.cine-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.cine-rays {
+  position: absolute;
+  inset: -35%;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 170, 80, 0) 0deg 6deg,
+    rgba(255, 150, 80, 0.34) 6.5deg 8.3deg,
+    rgba(255, 90, 150, 0.22) 9deg 10.2deg,
+    rgba(255, 170, 80, 0) 11deg 15deg
+  );
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0 15%, #000 56%);
+  mask-image: radial-gradient(circle at 50% 50%, transparent 0 15%, #000 56%);
+  will-change: transform, opacity;
+}
+
+.cine-rays.is-show {
+  animation: cine-rays 1.25s cubic-bezier(0.12, 0.8, 0.3, 1) both;
+}
+
+@keyframes cine-rays {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2) rotate(80deg);
+  }
+}
+
+.cine-banner,
+.cine-finish {
+  position: absolute;
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1em;
+  pointer-events: none;
+  opacity: 0;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-weight: 900;
+  will-change: transform, opacity;
+}
+
+.cine-banner {
+  top: 42%;
+  transform: translate(-50%, -50%) skewY(-6deg);
+}
+
+.cine-finish {
+  top: 45%;
+  transform: translate(-50%, -50%) skewY(-4deg);
+}
+
+.cine-banner__main,
+.cine-finish__main {
+  line-height: 0.98;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 2.5px rgba(255, 255, 255, 0.92);
+}
+
+.cine-banner__main {
+  font-size: clamp(2.8rem, 9vw, 6.8rem);
+  letter-spacing: 0.08em;
+  background: linear-gradient(
+    100deg,
+    #263761 0%,
+    #e2572e 22%,
+    #ff4f9a 44%,
+    #7a5cff 62%,
+    #1aa6c9 78%,
+    #263761 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter:
+    drop-shadow(0 0 22px rgba(255, 170, 90, 0.75))
+    drop-shadow(0 4px 0 rgba(42, 34, 51, 0.55));
+}
+
+.cine-finish__main {
+  font-size: clamp(4rem, 13.5vw, 10.5rem);
+  letter-spacing: 0.02em;
+  background: linear-gradient(180deg, #ffdf8a 0%, #ff9f43 24%, #ff4f6a 54%, #c2185b 72%, #4a1a6b 100%);
+  background-size: 100% 180%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 3px rgba(255, 255, 255, 0.95);
+  filter:
+    drop-shadow(0 0 26px rgba(255, 190, 130, 0.95))
+    drop-shadow(0 0 56px rgba(255, 110, 110, 0.7))
+    drop-shadow(0 6px 0 rgba(42, 34, 51, 0.6));
+}
+
+.cine-finish.is-mega .cine-finish__main {
+  font-size: clamp(4.6rem, 15.5vw, 12rem);
+}
+
+.cine-banner__sub,
+.cine-finish__sub {
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: clamp(0.75rem, 1.8vw, 1.15rem);
+  letter-spacing: 0.34em;
+  color: #2a2233;
+  text-shadow:
+    0 0 14px rgba(255, 255, 255, 0.95),
+    0 1px 0 rgba(255, 220, 150, 0.9);
+}
+
+.cine-banner.is-show {
+  animation: cine-banner 1.35s cubic-bezier(0.16, 1.3, 0.3, 1) both;
+}
+
+.cine-banner.is-show .cine-banner__main {
+  animation: cine-sheen 1.2s linear both;
+}
+
+@keyframes cine-banner {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%) scale(2.1) skewY(-8deg);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) skewY(-6deg);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.01) skewY(-6deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -58%) scale(1.06) skewY(-6deg);
+  }
+}
+
+@keyframes cine-sheen {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -60% 0;
+  }
+}
+
+.cine-finish.is-show {
+  animation: cine-finish 1.35s cubic-bezier(0.14, 1.6, 0.3, 1) both;
+}
+
+.cine-finish.is-show .cine-finish__main {
+  animation: cine-finish-ink 1.2s linear both;
+}
+
+@keyframes cine-finish {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.6) skewY(-8deg);
+  }
+  10% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) skewY(-4deg);
+  }
+  24% {
+    transform: translate(-50%, -50%) scale(1.06) skewY(-3deg);
+  }
+  32% {
+    transform: translate(-50%, -50%) scale(0.99) skewY(-4deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.01) skewY(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -54%) scale(1.12) skewY(-4deg);
+  }
+}
+
+@keyframes cine-finish-ink {
+  0% {
+    background-position: 50% 0%;
+  }
+  100% {
+    background-position: 50% 180%;
+  }
+}
+
+.cine-slash {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 160vw;
+  height: clamp(14px, 4vh, 40px);
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-130%, -50%) rotate(-21deg) scaleX(0.4);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 180, 90, 0) 0%,
+    rgba(255, 180, 90, 0.7) 12%,
+    #ff4f6a 45%,
+    #fff 53%,
+    #ffe08a 62%,
+    rgba(255, 150, 80, 0) 100%
+  );
+  clip-path: polygon(0 42%, 100% 0, 100% 58%, 0 100%);
+  filter:
+    drop-shadow(0 0 20px rgba(255, 200, 140, 0.9))
+    drop-shadow(0 0 44px rgba(255, 90, 110, 0.6));
+  will-change: transform, opacity;
+}
+
+.cine-slash.is-show {
+  animation: cine-slash 0.62s cubic-bezier(0.12, 0.85, 0.25, 1) both;
+}
+
+.cine-slash.is-mega {
+  height: clamp(22px, 6vh, 62px);
+}
+
+@keyframes cine-slash {
+  0% {
+    opacity: 0;
+    transform: translate(-130%, -50%) rotate(-21deg) scaleX(0.4);
+  }
+  12% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-21deg) scaleX(1);
+  }
+  70% {
+    opacity: 0.85;
+    transform: translate(-20%, -50%) rotate(-21deg) scaleX(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(60%, -50%) rotate(-21deg) scaleX(1.1);
+  }
+}
