@@ -12,6 +12,7 @@ import { buildEnemy } from '../enemy/buildEnemy';
 import { ENEMY_MOTIONS } from '../enemy/enemyMotions';
 import { ATTACKS, ENEMIES, STAGE, type AttackId } from '../game/rules';
 import { createHitFx, type HitKind } from './hitFx';
+import { shouldDisposeOnPageHide } from './lifecycle';
 import { createStage, type Stage } from './scene';
 import { createPreviewUI } from './ui';
 
@@ -346,7 +347,11 @@ function schedule(delay: number, fn: () => void): void {
 // Hit feedback mirroring the game: spark, contact freeze and knockback.
 const hitFx = createHitFx(scene, camera);
 // Free the spark geometries when the page goes away.
-window.addEventListener('pagehide', () => hitFx.dispose());
+window.addEventListener('pagehide', (event) => {
+  // A back/forward-cache restore keeps this JS heap: disposing shared geometry
+  // on a cached page would leave the viewer with a dead effect group.
+  if (shouldDisposeOnPageHide(event.persisted)) hitFx.dispose();
+});
 let hitstop = 0;
 let enemyBaseZ = 1.0;
 /** User override for the enemy spacing; survives combo restarts until cleared. */
