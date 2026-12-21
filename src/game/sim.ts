@@ -1,4 +1,4 @@
-import { ATTACKS, COMBO_CHAINS, COMBO_WINDOW, ENEMIES, STAGE, WAVES, type AttackDef, type AttackId, type ComboRequest, type EnemyAttackDef, type EnemyAttackId, type EnemyDef, type EnemyKind } from './rules';
+import { ATTACKS, COMBO_CHAINS, COMBO_WINDOW, ENEMIES, SPECIAL_GAIN_HEAVY, SPECIAL_GAIN_KILL, SPECIAL_GAIN_LIGHT, SPECIAL_GAUGE_MAX, STAGE, WAVES, type AttackDef, type AttackId, type ComboRequest, type EnemyAttackDef, type EnemyAttackId, type EnemyDef, type EnemyKind } from './rules';
 
 export interface InputState {
   left: boolean;
@@ -43,6 +43,8 @@ export interface PlayerState {
   queuedAttack: InputState['attack'];
   /** Enemy id currently holding the player in a grab (null when free). */
   grabbedBy: number | null;
+  /** Special gauge (0..SPECIAL_GAUGE_MAX), charged by landing normal hits. */
+  special: number;
 }
 
 export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hurt' | 'down' | 'getup' | 'defeated';
@@ -126,6 +128,7 @@ function createPlayer(): PlayerState {
     bufferedAttack: null,
     queuedAttack: null,
     grabbedBy: null,
+    special: 0,
   };
 }
 
@@ -177,8 +180,15 @@ function clampPlayerX(state: GameState): void {
   player.x = Math.min(Math.max(player.x, minX), maxX);
 }
 
+function canStartAttack(player: PlayerState, attackId: AttackId): boolean {
+  const cost = ATTACKS[attackId].cost ?? 0;
+  return cost <= 0 || player.special >= cost;
+}
+
 function startPlayerAttack(state: GameState, attackId: AttackId): void {  const player = state.player;
   const attack = ATTACKS[attackId];
+  // The special grants super-armour for its whole animation.
+  if (attackId === 'special') player.invuln = Math.max(player.invuln, attack.duration);
   player.action = 'attack';
   player.actionTime = 0;
   player.attack = attack;
@@ -202,6 +212,11 @@ function startComboAttack(state: GameState, chain: ComboRequest = 'combo'): void
 /** Start a direct (non-chain) attack; cancels any pending combo chain. */
 function startDirectAttack(state: GameState, attackId: AttackId): void {
   const player = state.player;
+  const cost = ATTACKS[attackId].cost ?? 0;
+  if (cost > 0) {
+    if (player.special < cost) return;
+    player.special -= cost;
+  }
   player.comboStep = 0;
   player.comboTimer = 0;
   player.comboChain = null;
@@ -221,6 +236,10 @@ function resolvePlayerHits(state: GameState, attack: AttackDef): void {
     player.hitIds.push(enemy.id);
     enemy.hp = Math.max(0, enemy.hp - attack.damage);
     enemy.flash = 0.09;
+    if (attack.id !== 'special') {
+      const gain = (attack.heavy ? SPECIAL_GAIN_HEAVY : SPECIAL_GAIN_LIGHT) + (enemy.hp <= 0 ? SPECIAL_GAIN_KILL : 0);
+      player.special = Math.min(SPECIAL_GAUGE_MAX, player.special + gain);
+    }
     enemy.facing = player.facing === 1 ? -1 : 1;
     const killed = enemy.hp <= 0;
     const knockback = attack.knockback + (killed ? 0.25 : 0);
@@ -361,7 +380,7 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
         const next = player.queuedAttack;
         player.queuedAttack = null;
         if (isComboRequest(next)) startComboAttack(state, next);
-        else startDirectAttack(state, next);
+        else if (canStartAttack(player, next)) startDirectAttack(state, next);
       }
     }
   } else if (player.action === 'grabbed') {
@@ -379,7 +398,7 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     }
   } else if (player.action === 'down') {
     player.actionTime += dt;
-  } else if (attackInput) {
+  } else if (attackInput && (isComboRequest(attackInput) || canStartAttack(player, attackInput))) {
     player.queuedAttack = null;
     if (isComboRequest(attackInput)) startComboAttack(state, attackInput);
     else startDirectAttack(state, attackInput);

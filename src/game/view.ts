@@ -9,7 +9,7 @@ import { REACTIONS } from '../character/reactions';
 import { createRig, type Rig } from '../character/rig';
 import { buildEnemy } from '../enemy/buildEnemy';
 import { ENEMY_MOTIONS } from '../enemy/enemyMotions';
-import { ENEMIES, STAGE, type AttackId, type EnemyKind } from './rules';
+import { ENEMIES, SPECIAL_GAUGE_MAX, STAGE, type AttackId, type EnemyKind } from './rules';
 import type { EnemyState, GameEvent, GameState } from './sim';
 import { createGameStage, type GameStage } from './stage';
 
@@ -151,6 +151,7 @@ const TRAIL_STYLES: Record<AttackId, { color: number; width: number; joint: stri
   elbow: { color: 0xffb070, width: 0.08, joint: 'forearmR' },
   knee: { color: 0xffd07a, width: 0.105, joint: 'shinR' },
   axe: { color: 0xa8c8ff, width: 0.135, joint: 'footR' },
+  special: { color: 0xfff0a0, width: 0.19, joint: 'footR' },
 };
 const TRAIL_MAX = 48;
 const TRAIL_AGE = 0.17;
@@ -169,6 +170,7 @@ const SLASH_STYLES: Record<
   elbow: { color: 0xffb070, y: 1.2, offset: 0.28, scale: 0.5, start: -0.5, spin: 0.8, life: 0.16 },
   knee: { color: 0xffd07a, y: 1.0, offset: 0.32, scale: 0.52, start: -0.25, spin: 0.5, life: 0.16 },
   axe: { color: 0xa8c8ff, y: 1.35, offset: 0.35, scale: 0.92, start: 1.15, spin: -0.9, life: 0.24 },
+  special: { color: 0xffe27a, y: 1.25, offset: 0.34, scale: 1.25, start: 0.85, spin: -1.2, life: 0.32 },
 };
 
 function createStarGeometry(points: number, outer: number, inner: number): THREE.ShapeGeometry {
@@ -462,6 +464,37 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   comboBody.append(comboHitEl, comboRankEl, comboDmgEl);
   comboWrap.append(comboNumEl, comboBody, comboBar);
   parentEl?.appendChild(comboWrap);
+  const gaugeEl = document.createElement('div');
+  gaugeEl.className = 'special-gauge';
+  gaugeEl.setAttribute('aria-hidden', 'true');
+  const gaugeName = document.createElement('span');
+  gaugeName.className = 'special-gauge__name';
+  gaugeName.textContent = '必殺・昇龍脚';
+  const gaugeKey = document.createElement('kbd');
+  gaugeKey.className = 'special-gauge__key';
+  gaugeKey.textContent = 'O';
+  const gaugeBar = document.createElement('span');
+  gaugeBar.className = 'special-gauge__bar';
+  const gaugeFill = document.createElement('span');
+  gaugeFill.className = 'special-gauge__fill';
+  gaugeBar.append(gaugeFill);
+  gaugeEl.append(gaugeName, gaugeKey, gaugeBar);
+  parentEl?.appendChild(gaugeEl);
+  const specialBanner = document.createElement('div');
+  specialBanner.className = 'special-banner';
+  specialBanner.setAttribute('aria-hidden', 'true');
+  const specialMain = document.createElement('span');
+  specialMain.className = 'special-banner__main';
+  specialMain.textContent = '必殺・昇龍脚';
+  const specialSub = document.createElement('span');
+  specialSub.className = 'special-banner__sub';
+  specialSub.textContent = 'SPECIAL ART — PHOENIX RISE';
+  specialBanner.append(specialMain, specialSub);
+  parentEl?.appendChild(specialBanner);
+  const specialRays = document.createElement('div');
+  specialRays.className = 'special-rays';
+  specialRays.setAttribute('aria-hidden', 'true');
+  parentEl?.appendChild(specialRays);
   const speedEl = document.createElement('div');
   speedEl.className = 'speed-lines';
   speedEl.setAttribute('aria-hidden', 'true');
@@ -473,6 +506,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   let comboDamage = 0;
   let comboTimer = 0;
   let lastSlashSerial = -1;
+  let gaugeReady = false;
+  let lastSpecialSerial = -1;
 
   function createHpBar(): { bar: THREE.Group; fill: THREE.Mesh } {
     const bar = new THREE.Group();
@@ -619,18 +654,47 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     for (const mat of spark.mats) mat.dispose();
   }
 
-  function triggerFlash(kind: 'light' | 'heavy' | 'kill' | 'enemy'): void {
+  function triggerFlash(kind: 'light' | 'heavy' | 'kill' | 'enemy' | 'special'): void {
     const bg =
-      kind === 'enemy'
-        ? 'radial-gradient(circle at 50% 50%, rgba(255,80,80,0.55), rgba(160,20,40,0) 72%)'
-        : kind === 'kill'
-          ? 'radial-gradient(circle at 55% 44%, rgba(255,255,240,1), rgba(255,170,90,0.8) 32%, rgba(255,80,120,0) 78%)'
-          : kind === 'heavy'
-            ? 'radial-gradient(circle at 55% 45%, rgba(255,248,215,0.95), rgba(255,160,80,0.62) 34%, rgba(255,90,60,0) 76%)'
-            : 'radial-gradient(circle at 55% 45%, rgba(255,250,235,0.72), rgba(255,200,120,0) 62%)';
+      kind === 'special'
+        ? 'radial-gradient(circle at 50% 45%, rgba(255,255,248,1), rgba(255,222,140,0.88) 30%, rgba(255,120,180,0.4) 58%, rgba(120,80,255,0) 84%)'
+        : kind === 'enemy'
+          ? 'radial-gradient(circle at 50% 50%, rgba(255,80,80,0.55), rgba(160,20,40,0) 72%)'
+          : kind === 'kill'
+            ? 'radial-gradient(circle at 55% 44%, rgba(255,255,240,1), rgba(255,170,90,0.8) 32%, rgba(255,80,120,0) 78%)'
+            : kind === 'heavy'
+              ? 'radial-gradient(circle at 55% 45%, rgba(255,248,215,0.95), rgba(255,160,80,0.62) 34%, rgba(255,90,60,0) 76%)'
+              : 'radial-gradient(circle at 55% 45%, rgba(255,250,235,0.72), rgba(255,200,120,0) 62%)';
     flashEl.style.background = bg;
-    flashLevel = Math.max(flashLevel, kind === 'kill' ? 0.62 : kind === 'heavy' ? 0.42 : kind === 'enemy' ? 0.3 : 0.18);
-    if (kind === 'kill' || kind === 'heavy') speedLevel = Math.max(speedLevel, kind === 'kill' ? 0.5 : 0.32);
+    flashLevel = Math.max(
+      flashLevel,
+      kind === 'special' ? 0.72 : kind === 'kill' ? 0.62 : kind === 'heavy' ? 0.42 : kind === 'enemy' ? 0.3 : 0.18,
+    );
+    if (kind === 'special') speedLevel = Math.max(speedLevel, 0.85);
+    else if (kind === 'kill' || kind === 'heavy') speedLevel = Math.max(speedLevel, kind === 'kill' ? 0.5 : 0.32);
+  }
+
+  function triggerSpecialBanner(): void {
+    specialBanner.classList.remove('is-show');
+    specialRays.classList.remove('is-show');
+    void specialBanner.offsetWidth;
+    specialBanner.classList.add('is-show');
+    specialRays.classList.add('is-show');
+  }
+
+  function updateSpecial(state: GameState): void {
+    const p = state.player;
+    if (p.action === 'attack' && p.attack?.id === 'special' && p.attackSerial !== lastSpecialSerial) {
+      lastSpecialSerial = p.attackSerial;
+      camKick = Math.max(camKick, 0.32);
+      flashLevel = Math.max(flashLevel, 0.4);
+      speedLevel = Math.max(speedLevel, 0.8);
+      triggerSpecialBanner();
+      spawnPillar(p.x, 0xffd27a);
+      spawnShockRing(p.x, 0.04, 0xffe08a, 1.5, 0.5, true);
+      spawnBolt(p.x, 1.2, 0xffe9a8, 4);
+      spawnHitLight(p.x, 1.35, 0xffe0a0, 26, 0.45);
+    }
   }
 
   function spawnHitLight(x: number, y: number, color: number, peak: number, life = 0.3): void {
@@ -1092,7 +1156,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         if (p.action === 'down') return { sad: 0.55, blink: 1 };
         if (p.action === 'attack' && p.attack) {
           const inWindow = p.actionTime >= p.attack.activeStart && p.actionTime <= p.attack.activeEnd;
-          const angry = p.attack.id === 'high' || p.attack.id === 'upper' || p.attack.id === 'rush' || p.attack.id === 'axe' ? 0.7 : p.attack.id === 'kick' || p.attack.id === 'low' || p.attack.id === 'knee' || p.attack.id === 'elbow' ? 0.6 : 0.55;
+          const angry = p.attack.id === 'special' ? 0.9 : p.attack.id === 'high' || p.attack.id === 'upper' || p.attack.id === 'rush' || p.attack.id === 'axe' || p.attack.id === 'knee' ? 0.7 : p.attack.id === 'kick' || p.attack.id === 'low' || p.attack.id === 'elbow' ? 0.6 : 0.55;
           return { angry, aa: inWindow ? 0.45 : 0.1 };
         }
         if (p.action === 'grabbed') return { surprised: 0.7, oh: 0.55, sad: 0.3, blink: Math.min(1, p.actionTime * 3) };
@@ -1286,10 +1350,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
 
     for (const event of events) {
       if (event.type === 'player-hit') {
-        const kind = event.killed ? 'kill' : event.heavy ? 'heavy' : 'player';
+        const specialHit = event.attack === 'special';
+        const kind = specialHit || event.killed ? 'kill' : event.heavy ? 'heavy' : 'player';
         spawnSpark(event.x, event.heavy ? 1.35 : 1.1, kind);
         camKick = Math.max(camKick, event.killed ? 0.2 : event.heavy ? 0.15 : 0.06);
-        triggerFlash(event.killed ? 'kill' : event.heavy ? 'heavy' : 'light');
+        triggerFlash(specialHit ? 'special' : event.killed ? 'kill' : event.heavy ? 'heavy' : 'light');
         registerHit(event.killed, event.damage, event.x, state.player.x);
         if (event.heavy || event.killed) {
           spawnBolt(event.x, event.heavy ? 1.35 : 1.15, event.killed ? 0xfff0c8 : 0xffd27a, event.killed ? 3 : 1);
@@ -1299,6 +1364,15 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         spawnShockRing(event.x, event.heavy ? 1.2 : 1.02, event.killed ? 0xffe9b0 : event.heavy ? 0xffb45a : 0xffdf9a, event.killed ? 1.15 : event.heavy ? 0.95 : 0.65, event.heavy ? 0.36 : 0.28);
         if (event.heavy || event.killed) {
           spawnShockRing(event.x, 0.04, 0xffd27a, event.killed ? 1.15 : 0.9, 0.4, true);
+        }
+        if (specialHit) {
+          camKick = Math.max(camKick, 0.38);
+          triggerSpecialBanner();
+          spawnShockRing(event.x, 1.25, 0xfff0b0, 1.55, 0.46);
+          spawnShockRing(event.x, 0.04, 0xffe08a, 1.75, 0.52, true);
+          spawnPillar(event.x, 0xfff2c0);
+          spawnBolt(event.x, 1.3, 0xfff6d0, 6);
+          spawnHitLight(event.x, 1.35, 0xfff0c0, 34, 0.45);
         }
         if (event.killed) spawnPillar(event.x, 0xffe6a8);
       } else if (event.type === 'enemy-hit') {
@@ -1321,18 +1395,27 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       comboWrap.classList.remove('is-on', 'is-pulse', 'is-ko');
     }
     comboBarFill.style.transform = `scaleX(${Math.min(1, comboTimer / COMBO_HOLD_TIME).toFixed(3)})`;
-    // Combo aura (world light + soft glow sprite on the player).
-    const auraOn = comboCount >= 2 && comboTimer > 0;
+    // Special gauge HUD.
+    gaugeFill.style.transform = `scaleX(${Math.min(1, state.player.special / SPECIAL_GAUGE_MAX).toFixed(3)})`;
+    const ready = state.player.special >= SPECIAL_GAUGE_MAX;
+    if (ready !== gaugeReady) {
+      gaugeReady = ready;
+      gaugeEl.classList.toggle('is-ready', ready);
+    }
+    // Combo / special aura (world light + soft glow sprite on the player).
+    const specialing = state.player.action === 'attack' && state.player.attack?.id === 'special';
+    const auraOn = (comboCount >= 2 && comboTimer > 0) || specialing;
     const auraPulse = 0.72 + 0.28 * Math.sin(viewTime * 17);
-    const auraTarget = auraOn ? (9 + Math.min(comboCount, 8) * 5.5) * auraPulse : 0;
+    const auraColor = specialing ? 0xffe6a0 : comboColor(comboCount);
+    const auraTarget = specialing ? 18 * auraPulse : auraOn ? (9 + Math.min(comboCount, 8) * 5.5) * auraPulse : 0;
     comboAura.intensity += (auraTarget - comboAura.intensity) * Math.min(1, dt * 14);
-    comboAura.color.setHex(comboColor(comboCount));
+    comboAura.color.setHex(auraColor);
     comboAura.position.set(state.player.x + 0.12, 1.05, 1.6);
-    const glowTarget = auraOn ? Math.min(0.6, 0.28 + comboCount * 0.045) * auraPulse : 0;
+    const glowTarget = specialing ? 0.5 * auraPulse : auraOn ? Math.min(0.6, 0.28 + comboCount * 0.045) * auraPulse : 0;
     comboGlowMat.opacity += (glowTarget - comboGlowMat.opacity) * Math.min(1, dt * 14);
-    comboGlowMat.color.setHex(comboColor(comboCount));
+    comboGlowMat.color.setHex(auraColor);
     comboGlow.position.set(state.player.x, 1.12, 0.8);
-    const glowScale = 1.35 + Math.min(comboCount, 8) * 0.12 + 0.1 * Math.sin(viewTime * 13);
+    const glowScale = 1.35 + Math.min(comboCount, 8) * 0.12 + (specialing ? 0.35 : 0) + 0.1 * Math.sin(viewTime * 13);
     comboGlow.scale.set(glowScale, glowScale, 1);
 
     flashLevel = Math.max(0, flashLevel - dt * 3.4);
@@ -1354,6 +1437,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     sunStreakMat.opacity = 0.24 + 0.06 * Math.sin(viewTime * 1.7 + 1.0);
 
     spawnSlash(state);
+    updateSpecial(state);
     updatePlayer(state, dt);
     updatePlayerTrail(state, viewTime);
     syncEnemies(state, dt);
@@ -1414,6 +1498,12 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     trailGlowMat.opacity = 0;
     speedLevel = 0;
     speedEl.style.opacity = '0';
+    gaugeFill.style.transform = 'scaleX(0)';
+    gaugeReady = false;
+    gaugeEl.classList.remove('is-ready');
+    specialBanner.classList.remove('is-show');
+    specialRays.classList.remove('is-show');
+    lastSpecialSerial = -1;
     player.key = '';
     player.time = 0;
     camX = STAGE.cameraMinX;
@@ -1433,6 +1523,9 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     reset();
     flashEl.remove();
     comboWrap.remove();
+    gaugeEl.remove();
+    specialBanner.remove();
+    specialRays.remove();
     speedEl.remove();
     starGeometry.dispose();
     ringGeometry.dispose();

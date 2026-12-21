@@ -113,7 +113,7 @@ function selectMotion(id: string, speed = 1): void {
 // ------------------------------------------------------------------ combo timings
 // Contact times and playback speeds come from the same rules the game uses,
 // so the viewer shows the real active windows instead of hand-tuned delays.
-type ComboName = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'elbow' | 'knee' | 'axe' | 'enemy-attack' | 'enemy-kick' | 'enemy-combo' | 'enemy-sweep' | 'enemy-grab';
+type ComboName = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'elbow' | 'knee' | 'axe' | 'special' | 'enemy-attack' | 'enemy-kick' | 'enemy-combo' | 'enemy-sweep' | 'enemy-grab';
 type HitTarget = 'enemy' | 'player';
 
 interface Combo {
@@ -180,6 +180,7 @@ const COMBOS: Record<ComboName, Combo> = {
   elbow: playerCombo('elbow', '肘打ち', 'ELBOW → STAGGER'),
   knee: playerCombo('knee', '膝蹴り', 'KNEE → HURT'),
   axe: playerCombo('axe', '踵落とし', 'AXE → DOWN'),
+  special: playerCombo('special', '必殺・昇龍脚', 'SPECIAL → DOWN'),
   'enemy-attack': {
     label: '敵の攻撃',
     sub: 'ATTACK → HURT',
@@ -467,6 +468,8 @@ function tick(delta: number): void {
           return { angry: exprTime < 0.15 ? 0.4 : 0.7, aa: exprTime >= 0.15 && exprTime <= 0.25 ? 0.4 : 0 };
         case 'axe-kick':
           return { angry: exprTime < 0.27 ? 0.45 : 0.75, aa: exprTime >= 0.30 && exprTime <= 0.40 ? 0.45 : 0 };
+        case 'special-kick':
+          return { angry: exprTime < 0.32 ? 0.45 : 0.9, aa: exprTime >= 0.4 && exprTime <= 0.52 ? 0.55 : 0.1 };
         case 'hurt':
           return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };
         case 'down':
@@ -556,7 +559,7 @@ if (import.meta.env.DEV) {
       enemyFrozen = null;
       enemyAnimator.play('idle', { blendDuration: 0 });
     },
-    /** Run a scripted fight combo (punch / kick / high / low / upper / rush / elbow / knee / axe / enemy-attack / enemy-kick / enemy-combo / enemy-sweep / enemy-grab).
+    /** Run a scripted fight combo (punch / kick / high / low / upper / rush / elbow / knee / axe / special / enemy-attack / enemy-kick / enemy-combo / enemy-sweep / enemy-grab).
      * Optional second argument shifts the contact by that many seconds. */
     combo(name: ComboName, contactOffset = 0): void {
       combo(name, contactOffset);
