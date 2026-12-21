@@ -349,9 +349,14 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     // Buffer the next combo press so a mash during a swing still chains.
     // Other attack buttons queue as the follow-up once this swing finishes.
     if (isComboRequest(attackInput)) {
+      // The two queues must be mutually exclusive: a stale direct attack must
+      // not fire later, after an unrelated combo transition.
+      player.queuedAttack = null;
       player.comboQueued = true;
       player.comboQueuedChain = attackInput;
     } else if (attackInput) {
+      player.comboQueued = false;
+      player.comboQueuedChain = null;
       player.queuedAttack = attackInput;
     }
     // Forward slide (dash punch): move linearly across the active window,
@@ -377,10 +382,13 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
         const chain = player.comboQueuedChain ?? 'combo';
         player.comboQueued = false;
         player.comboQueuedChain = null;
+        player.queuedAttack = null;
         startComboAttack(state, chain);
       } else if (player.queuedAttack) {
         const next = player.queuedAttack;
         player.queuedAttack = null;
+        player.comboQueued = false;
+        player.comboQueuedChain = null;
         if (isComboRequest(next)) startComboAttack(state, next);
         else if (canStartAttack(player, next)) startDirectAttack(state, next);
       }
@@ -560,7 +568,12 @@ function updateEnemies(state: GameState, dt: number): void {
       // deliberately ignores the short invulnerability from its own first hit.
       if (move.second && enemy.attackConnected && !enemy.secondLanded && enemy.actionTime >= move.second.active) {
         enemy.secondLanded = true;
-        if (inFront && dist <= move.reach && player.action !== 'down') {
+        // The first strike may knock the player away (or behind the enemy).
+        // Re-measure at the second impact instead of using the stale values
+        // captured before the first strike.
+        const secondDx = player.x - enemy.x;
+        const secondInFront = secondDx * enemy.facing > 0;
+        if (secondInFront && Math.abs(secondDx) <= move.reach && player.action !== 'down') {
           applyEnemyHit(state, enemy, def, move, move.second.damage, move.second.knockback);
           if (state.phase !== 'playing') return;
         }
@@ -679,10 +692,17 @@ export function stepGame(state: GameState, input: InputState, dt: number): void 
     if (dt <= 1e-9) return;
   }
 
+  const hitstopBefore = state.hitstop;
   state.time += dt;
   updatePlayer(state, input, dt);
   updateWaves(state);
-  updateEnemies(state, dt);
+  if (state.hitstop > hitstopBefore) {
+    // A hit this step just started hitstop: the rest of the world must not
+    // advance for the remainder of the step (e.g. an enemy attack landing in
+    // the same frame). The player's own action already used the full step.
+  } else {
+    updateEnemies(state, dt);
+  }
   if (state.phase !== 'playing') return;
   clampPlayerX(state);
   checkWaveClear(state);

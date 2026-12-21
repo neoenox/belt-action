@@ -54,6 +54,9 @@ export function createInput(target: Window = window): GameInput {
 
   const onBlur = (): void => {
     down.clear();
+    // Edges pressed just before a tab switch must not fire on return.
+    pendingAttack = null;
+    primaryPressed = false;
   };
 
   target.addEventListener('keydown', onKeyDown);
