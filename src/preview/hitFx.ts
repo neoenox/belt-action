@@ -60,7 +60,7 @@ function starGeometry(points: number, outer: number, inner: number): THREE.Shape
  * Hit effects for the motion viewer: layered star burst + double shock ring +
  * bright core + flying shards, billboarded because the viewer camera orbits.
  */
-export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
+export function createHitFx(scene: THREE.Scene, camera: THREE.Camera, rng: () => number = Math.random): HitFx {
   const sparks: Spark[] = [];
   const group = new THREE.Group();
   scene.add(group);
@@ -131,15 +131,15 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
       const count = big ? 13 : kind === 'enemy' ? 9 : 7;
       const shards: Shard[] = [];
       for (let i = 0; i < count; i++) {
-        const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
-        const speed = (big ? 2.7 : 1.9) * (0.55 + Math.random() * 0.75);
+        const angle = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.5;
+        const speed = (big ? 2.7 : 1.9) * (0.55 + rng() * 0.75);
         const mesh = add(shardGeo, mk(i % 3 === 0 ? palette.ring : palette.star, 0.95), angle - Math.PI / 2, 23);
-        mesh.scale.setScalar(0.7 + Math.random() * 0.8);
+        mesh.scale.setScalar(0.7 + rng() * 0.8);
         shards.push({
           mesh,
           vx: Math.cos(angle) * speed * 0.55,
           vy: Math.sin(angle) * speed * 0.55,
-          spin: (Math.random() - 0.5) * 14,
+          spin: (rng() - 0.5) * 14,
         });
       }
       node.position.set(x, y, z);
@@ -150,7 +150,7 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
         shards,
         age: 0,
         life: big ? 0.42 : kind === 'enemy' ? 0.34 : 0.32,
-        spin: (Math.random() - 0.5) * 1.8,
+        spin: (rng() - 0.5) * 1.8,
         scale: big ? 0.42 : kind === 'enemy' ? 0.28 : 0.3,
       });
     },
@@ -176,7 +176,7 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera): HitFx {
           mat,
           age: 0,
           life: (kind === 'heavy' ? 0.26 : 0.2) * (1 - k * 0.15),
-          spin: (k ? -0.6 : 1) * (0.7 + Math.random() * 0.5),
+          spin: (k ? -0.6 : 1) * (0.7 + rng() * 0.5),
           scale: (kind === 'heavy' ? 0.85 : 0.68) * (1 - k * 0.25),
           rot: k * 0.5 - 0.2,
         });
