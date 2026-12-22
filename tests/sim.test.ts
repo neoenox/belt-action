@@ -1039,6 +1039,55 @@ describe('enemy AI and damage to the player', () => {
     expect(types).toContain('gameover');
   });
 
+  it('keeps the headlock anchor consistent even at the right arena boundary', () => {
+    const state = newGame();
+    placeBossForMove(state, 0.7);
+    const boss = state.enemies[0]!;
+    state.player.x = 23.95;
+    boss.x = 24.85; // anchor would be 24.152, past the arena edge (24)
+    boss.facing = -1;
+    drainEvents(state);
+    stepGame(state, IDLE, DT);
+    expect(boss.attackId).toBe('headlock');
+    expect(advanceUntil(state, () => state.player.action === 'held', 1.5)).toBe(true);
+    const hold = ENEMIES.boss.attacks.find((a) => a.id === 'headlock')!.hold!;
+    expect(state.player.x).toBeCloseTo(24, 5);
+    expect(state.player.x).toBeCloseTo(boss.x + boss.facing * hold.anchor.forward, 5);
+    // Still consistent after several held frames.
+    advance(state, 0.2, LEFT);
+    expect(state.player.x).toBeCloseTo(24, 5);
+    expect(state.player.x).toBeCloseTo(boss.x + boss.facing * hold.anchor.forward, 5);
+  });
+
+  it('allows an escape press just before the headlock timeout', () => {
+    const state = newGame();
+    placeBossForMove(state, 0.7);
+    const boss = state.enemies[0]!;
+    stepGame(state, IDLE, DT);
+    expect(advanceUntil(state, () => state.player.action === 'held', 1.5)).toBe(true);
+    const hold = ENEMIES.boss.attacks.find((a) => a.id === 'headlock')!.hold!;
+    const mash: InputState = { left: false, right: false, attack: 'punch' };
+    let presses = 0;
+    for (let i = 0; i < 60 && state.player.escape < hold.escapePresses - 1; i++) {
+      stepGame(state, mash, DT);
+      if (state.player.escape > presses) presses = state.player.escape;
+      if (state.player.escape >= hold.escapePresses - 1) break;
+    }
+    expect(state.player.escape).toBe(hold.escapePresses - 1);
+    const remaining = hold.duration - boss.actionTime;
+    expect(remaining).toBeGreaterThan(0.03);
+    advance(state, remaining - 0.02 - DT, IDLE);
+    expect(state.player.action).toBe('held');
+    // A squeeze tick can leave a few frames of hitstop; keep pressing until it resolves.
+    for (let i = 0; i < 10 && state.player.action === 'held'; i++) stepGame(state, mash, DT);
+    expect(state.player.action).toBe('idle');
+    expect(state.player.heldBy).toBeNull();
+    expect(boss.action).toBe('hurt');
+    expect(boss.attackId).toBeNull();
+    expect(drainEvents(state).some((e) => e.type === 'hold-escape')).toBe(true);
+    expect(drainEvents(state).some((e) => e.type === 'enemy-attack' && e.attack === hold.finish)).toBe(false);
+  });
+
   it('the headlock grab whiffs on invulnerability and the weight-0 finish is never an AI pick', () => {
     const state = newGame();
     placeBossForMove(state, 0.7);
