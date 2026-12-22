@@ -90,12 +90,19 @@ export function createHud(options: HudOptions): Hud {
     return tick;
   });
 
+  const touchControls = document.querySelector<HTMLElement>('.touch-controls');
+  let focusRaf = 0;
   let lastPhase: GamePhase | null = null;
 
   function applyPhase(state: GameState): void {
     const phase = state.phase;
     document.body.dataset.screen = phase;
+    if (touchControls) touchControls.inert = phase !== 'playing';
     if (phase === 'playing') {
+      if (focusRaf) {
+        cancelAnimationFrame(focusRaf);
+        focusRaf = 0;
+      }
       overlay.dataset.screen = 'none';
       overlay.setAttribute('aria-hidden', 'true');
       // The overlay is only visually hidden: keep focus out of an aria-hidden
@@ -140,8 +147,12 @@ export function createHud(options: HudOptions): Hud {
       setText(overlayButton, 'もう一度いどむ');
       overlayHint.textContent = 'Enter / R キーでもリトライできます';
     }
-    // Move focus to the primary action so Enter / Space work immediately.
-    requestAnimationFrame(() => overlayButton.focus({ preventScroll: true }));
+    // Move focus to the primary action so Enter / Space work immediately,
+    // unless a retry already returned us to gameplay in the meantime.
+    focusRaf = requestAnimationFrame(() => {
+      focusRaf = 0;
+      if (document.body.dataset.screen !== 'playing') overlayButton.focus({ preventScroll: true });
+    });
   }
 
   function sync(state: GameState): void {
@@ -184,11 +195,13 @@ export function createHud(options: HudOptions): Hud {
   }
 
   const onOverlayClick = (): void => options.onPrimary();
+  if (touchControls) touchControls.inert = true;
   overlayButton.addEventListener('click', onOverlayClick);
 
   return {
     sync,
     dispose(): void {
+      if (focusRaf) cancelAnimationFrame(focusRaf);
       overlayButton.removeEventListener('click', onOverlayClick);
       for (const tick of ticks) tick.remove();
     },

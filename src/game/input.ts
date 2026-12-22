@@ -42,7 +42,9 @@ export function createInput(
   const down = new Set<string>();
   let pendingAttack: InputState['attack'] = null;
   let primaryPressed = false;
-  const touchHeld = new Set<TouchDirection>();
+  // A direction can be held by several fingers at once: track pointer ids so
+  // lifting one finger never releases a second one still on the same button.
+  const touchPointers = new Map<TouchDirection, Set<number>>();
   const touchCleanups: Array<() => void> = [];
 
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -72,7 +74,7 @@ export function createInput(
 
   const onBlur = (): void => {
     down.clear();
-    touchHeld.clear();
+    touchPointers.clear();
     // Edges pressed just before a tab switch must not fire on return.
     pendingAttack = null;
     primaryPressed = false;
@@ -90,14 +92,21 @@ export function createInput(
             // Synthetic pointer events (tests / assistive tech) have no active pointer.
           }
         }
-        if (action === 'left' || action === 'right') touchHeld.add(action);
-        else {
+        if (action === 'left' || action === 'right') {
+          const ids = touchPointers.get(action) ?? new Set<number>();
+          ids.add(event.pointerId);
+          touchPointers.set(action, ids);
+        } else {
           const attack = TOUCH_ATTACKS[action];
           if (attack) pendingAttack = attack;
         }
       };
-      const upHandler = (): void => {
-        if (action === 'left' || action === 'right') touchHeld.delete(action);
+      const upHandler = (event: PointerEvent): void => {
+        if (action === 'left' || action === 'right') {
+          const ids = touchPointers.get(action);
+          ids?.delete(event.pointerId);
+          if (ids?.size === 0) touchPointers.delete(action);
+        }
       };
       el.addEventListener('pointerdown', downHandler);
       el.addEventListener('pointerup', upHandler);
@@ -121,8 +130,8 @@ export function createInput(
       const attack = pendingAttack;
       pendingAttack = null;
       return {
-        left: down.has('KeyA') || down.has('ArrowLeft') || touchHeld.has('left'),
-        right: down.has('KeyD') || down.has('ArrowRight') || touchHeld.has('right'),
+        left: down.has('KeyA') || down.has('ArrowLeft') || (touchPointers.get('left')?.size ?? 0) > 0,
+        right: down.has('KeyD') || down.has('ArrowRight') || (touchPointers.get('right')?.size ?? 0) > 0,
         attack,
       };
     },
@@ -133,7 +142,7 @@ export function createInput(
     },
     clear(): void {
       down.clear();
-      touchHeld.clear();
+      touchPointers.clear();
       pendingAttack = null;
       primaryPressed = false;
     },
