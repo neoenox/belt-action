@@ -682,8 +682,10 @@ function updateEnemies(state: GameState, dt: number): void {
         continue;
       }
       enemy.actionTime += dt;
-      // Squeeze ticks: periodic damage while the hold lasts.
+      // Squeeze ticks: periodic damage while the hold lasts. Holds with
+      // tickDamage 0 (e.g. arm hold) only pin the victim until the finish.
       while (
+        hold.tickDamage > 0 &&
         (enemy.holdTicks + 1) * hold.tickInterval < hold.duration - 1e-9 &&
         enemy.actionTime >= (enemy.holdTicks + 1) * hold.tickInterval - 1e-9
       ) {

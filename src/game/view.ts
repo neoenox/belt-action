@@ -1298,8 +1298,12 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       key = 'down';
       blend = 0.04;
     } else if (p.action === 'held') {
-      id = 'held';
-      key = 'held';
+      // The arm hold has its own upright pose; the boss headlock keeps `held`.
+      const holder = p.heldBy != null ? state.enemies.find((enemy) => enemy.id === p.heldBy) : undefined;
+      const holderMove = holder ? ENEMIES[holder.kind].attacks.find((m) => m.id === holder.attackId) : undefined;
+      const heldId = holderMove?.hold?.motion === 'enemy-armhold-hold' && PLAYER_MOTIONS.has('arm-held') ? 'arm-held' : 'held';
+      id = heldId;
+      key = heldId;
       blend = 0.08;
     } else if (p.action === 'getup') {
       id = 'getup';
