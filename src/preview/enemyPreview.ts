@@ -22,6 +22,8 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.domElement.setAttribute('role', 'img');
+renderer.domElement.setAttribute('aria-label', '不良キャラクターの3Dモデルプレビュー');
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -53,6 +55,13 @@ function resize(): void {
   renderer.render(scene, camera);
 }
 window.addEventListener('resize', resize);
+window.addEventListener('pagehide', (event) => {
+  // BFCache restores the same page: only a real unload stops rendering/disposes.
+  if (!shouldDisposeOnPageHide(event.persisted)) {
+    window.removeEventListener('resize', resize);
+    renderer.dispose();
+  }
+});
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a68, 1.5));
 const key = new THREE.DirectionalLight(0xfff5e8, 2.2);
@@ -122,10 +131,6 @@ if (motionId) {
   }
   frame();
   window.addEventListener('pagehide', (event) => {
-    // BFCache restores the same page: only a real unload stops the loop.
-    if (!shouldDisposeOnPageHide(event.persisted)) return;
-    cancelAnimationFrame(raf);
-    window.removeEventListener('resize', resize);
-    renderer.dispose();
+    if (!shouldDisposeOnPageHide(event.persisted)) cancelAnimationFrame(raf);
   });
 }

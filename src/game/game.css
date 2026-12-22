@@ -1392,6 +1392,12 @@ kbd {
 }
 
 @media (pointer: coarse) {
+  /* Two rows of attack buttons occupy ~110px at the bottom: keep the gauge above them. */
+  .special-gauge {
+    right: 14px;
+    bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+  }
+
   .touch-controls {
     position: fixed;
     inset: auto 0 0;
