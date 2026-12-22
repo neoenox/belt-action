@@ -10,6 +10,7 @@ import { createRig } from '../character/rig';
 import type { VrmPlayer } from '../character/vrmPlayer';
 import { buildEnemy } from '../enemy/buildEnemy';
 import { ENEMY_MOTIONS } from '../enemy/enemyMotions';
+import { assetUrl } from '../assetUrl';
 import { ATTACKS, ENEMIES, STAGE, type AttackId } from '../game/rules';
 import { createHitFx, type HitKind } from './hitFx';
 import { shouldDisposeOnPageHide } from './lifecycle';
@@ -46,7 +47,7 @@ const rig = createRig();
 let vrmStatus: 'loading' | 'loaded' | 'missing' = 'loading';
 let vrmPlayer: VrmPlayer | null = null;
 import('../character/vrmPlayer')
-  .then((mod) => mod.loadVrmPlayer('/models/aaa.vrm'))
+  .then((mod) => mod.loadVrmPlayer(assetUrl(import.meta.env.BASE_URL, 'models/aaa.vrm')))
   .then((player) => {
     vrmPlayer = player;
     vrmStatus = 'loaded';

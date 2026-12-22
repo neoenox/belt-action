@@ -11,6 +11,8 @@ import { createRig } from '../src/character/rig';
 // former built-in foot's sole envelope (capsule bottom at -0.071m below the foot
 // joint) and measure its true lowest vertex for sampled poses. The player model
 // itself is now VRM-only, so pose grounding is verified against the rig.
+// NOTE: this validates the IK envelope, not the shipped VRM's actual shoe mesh;
+// tests/review8.test.ts at least verifies the VRM asset exposes both foot bones.
 const rig = createRig();
 const footGeometry = new THREE.CapsuleGeometry(0.041, 0.092, 4, 10);
 footGeometry.rotateX(Math.PI / 2);
