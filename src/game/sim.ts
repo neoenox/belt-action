@@ -177,8 +177,7 @@ export function drainEvents(state: GameState): GameEvent[] {
   return events;
 }
 
-function clampPlayerX(state: GameState): void {
-  const player = state.player;
+function arenaBounds(state: GameState): { minX: number; maxX: number } {
   let minX: number = STAGE.minX;
   let maxX: number = STAGE.maxX;
   const wave = state.activeWave >= 0 ? WAVES[state.activeWave] : undefined;
@@ -186,7 +185,20 @@ function clampPlayerX(state: GameState): void {
     minX = Math.max(minX, wave.arenaLeft);
     maxX = Math.min(maxX, wave.arenaRight);
   }
+  return { minX, maxX };
+}
+
+function clampPlayerX(state: GameState): void {
+  const player = state.player;
+  const { minX, maxX } = arenaBounds(state);
   player.x = Math.min(Math.max(player.x, minX), maxX);
+}
+
+/** X of the player pinned at the holder's hold anchor, guaranteed to stay
+ * inside the active arena so clampPlayerX() can never pull them off the grip. */
+function holdAnchorX(state: GameState, enemy: EnemyState, forward: number): number {
+  const { minX, maxX } = arenaBounds(state);
+  return Math.min(Math.max(enemy.x + enemy.facing * forward, minX), maxX);
 }
 
 function canStartAttack(player: PlayerState, attackId: AttackId): boolean {
@@ -352,7 +364,11 @@ function startHold(state: GameState, enemy: EnemyState, move: EnemyAttackDef): b
   player.escape = 0;
   player.invuln = 0;
   player.facing = enemy.facing === 1 ? -1 : 1;
-  player.x = enemy.x + enemy.facing * hold.anchor.forward;
+  // At an arena edge the anchor can fall outside the playable lane. Shift the
+  // holder to match so the pinned position and the clamp stay consistent.
+  const anchoredX = holdAnchorX(state, enemy, hold.anchor.forward);
+  enemy.x += anchoredX - (enemy.x + enemy.facing * hold.anchor.forward);
+  player.x = anchoredX;
   state.hitstop = Math.max(state.hitstop, 0.05);
   state.shake = Math.max(state.shake, 0.24);
   state.events.push({ type: 'enemy-grab', enemyId: enemy.id, x: player.x });
@@ -420,7 +436,7 @@ function updateHeldPlayer(state: GameState, attackInput: InputState['attack'], d
     return;
   }
   // Stay glued to the hold anchor in front of the holder.
-  player.x = holder.x + holder.facing * holder.holdAnchor.forward;
+  player.x = holdAnchorX(state, holder, holder.holdAnchor.forward);
   player.facing = holder.facing === 1 ? -1 : 1;
   if (!attackInput || holder.action !== 'hold') return;
   // Mashing the attack button builds toward breaking free.
@@ -646,7 +662,7 @@ function updateEnemies(state: GameState, dt: number): void {
     // the hold anchor until the hold breaks or the slam lands.
     const anchor = player.heldBy === enemy.id ? enemy.holdAnchor : null;
     if (anchor) {
-      player.x = enemy.x + enemy.facing * anchor.forward;
+      player.x = holdAnchorX(state, enemy, anchor.forward);
       player.facing = enemy.facing === 1 ? -1 : 1;
     }
     const dxPlayer = player.x - enemy.x;
