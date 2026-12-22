@@ -94,6 +94,7 @@ export function createHud(options: HudOptions): Hud {
 
   function applyPhase(state: GameState): void {
     const phase = state.phase;
+    document.body.dataset.screen = phase;
     if (phase === 'playing') {
       overlay.dataset.screen = 'none';
       overlay.setAttribute('aria-hidden', 'true');

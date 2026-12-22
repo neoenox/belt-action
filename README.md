@@ -26,6 +26,8 @@ npm run dev
 | `O` | **必殺・昇龍脚**（要ゲージMAX・威力42・リーチ1.28m+0.35m前進・無敵・強制ダウン） |
 | `Enter` / `R` | 開始・リトライ |
 
+タッチ端末では画面下部に移動（◀/▶）と技ボタン（コンボ／下段／アッパー／踏み込み／肘打ち／必殺）が表示され、キーボードなしでもプレイできます（ポインタの押下中だけ移動、技は押した瞬間に予約）。
+
 攻撃中に別の攻撃キーを入力すると、その技が次の行動として予約されます（J/K 連打のコンボ予約も同様）。
 
 | コンボ | 構成 | メモ |
@@ -223,4 +225,5 @@ __playerPreview.distance(0.9)      // 敵との距離を上書き（以降のコ
 ## 開発用デバッグフック（dev ビルドのみ）
 
 - ビューア: `window.__playerPreview`（freeze / advance / play / camera / state）
-- ゲーム: `window.__game`（start / advance / advanceQuiet / snapshot / state）
+- ゲーム: `window.__game`（start / advance / advanceQuiet / flush / snapshot / stats / state）
+  - `stats()` はエフェクトの稼働数・プール数と GPU リソース数（geometries/textures）を返します。連続必殺でプールが再利用され、GPU リソースが増えないことを確認できます。

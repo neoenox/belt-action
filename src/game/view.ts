@@ -31,6 +31,12 @@ export interface GameView {
   reset(): void;
   resize(): void;
   dispose(): void;
+  /** Live effect/pool counts for performance checks and debug hooks. */
+  stats(): {
+    active: { sparks: number; slashes: number; trails: number; rings: number; pillars: number; bolts: number };
+    pooled: { bolts: number; ringMaterials: number; pillarMaterials: number };
+    gpu: { geometries: number; textures: number };
+  };
 }
 
 const CAMERA_Z = 6.4;
@@ -1735,5 +1741,21 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     reset,
     resize,
     dispose,
+    stats: () => ({
+      active: {
+        sparks: sparks.length,
+        slashes: slashes.length,
+        trails: trails.length,
+        rings: shockRings.length,
+        pillars: pillars.length,
+        bolts: bolts.length,
+      },
+      pooled: {
+        bolts: boltPool.length,
+        ringMaterials: ringMatPool.length,
+        pillarMaterials: pillarMatPool.length,
+      },
+      gpu: { geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures },
+    }),
   };
 }
