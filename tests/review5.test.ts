@@ -63,4 +63,24 @@ describe('adversarial review round 5 regressions', () => {
     expect(() => fx.dispose()).not.toThrow();
     expect(scene.children.length).toBe(0);
   });
+
+  it('scales a spark burst by its size factor so lighter cues do not cover the action', () => {
+    const full = makeFx(seeded(99));
+    const small = makeFx(seeded(99));
+    full.fx.spawn(0.4, 1.2, 0.6, 'light');
+    small.fx.spawn(0.4, 1.2, 0.6, 'light', 0.42);
+    full.fx.update(1 / 60);
+    small.fx.update(1 / 60);
+    const fullSpark = full.scene.children[0]!.children[0]!;
+    const smallSpark = small.scene.children[0]!.children[0]!;
+    expect(fullSpark.scale.x).toBeGreaterThan(0);
+    expect(smallSpark.scale.x).toBeCloseTo(fullSpark.scale.x * 0.42, 6);
+    expect(smallSpark.scale.y).toBeCloseTo(fullSpark.scale.y * 0.42, 6);
+
+    for (const bad of [0, -0.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => small.fx.spawn(0, 1, 0, 'light', bad)).toThrow(/Invalid hit FX size/);
+    }
+    full.fx.dispose();
+    small.fx.dispose();
+  });
 });

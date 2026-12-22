@@ -1043,6 +1043,118 @@ kbd {
   }
 }
 
+/* Hold escape gauge: centred at the bottom, only visible while pinned. */
+.escape-gauge {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 15px 7px 17px;
+  border-radius: 999px;
+  background: rgba(34, 12, 26, 0.82);
+  border: 1px solid rgba(255, 120, 120, 0.45);
+  color: #ffe4dc;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 16px rgba(10, 4, 14, 0.5);
+  opacity: 0;
+  transform: translate(-50%, 12px) scale(0.94);
+  transition: opacity 0.14s ease-out, transform 0.18s cubic-bezier(0.2, 1.3, 0.4, 1);
+  will-change: transform, opacity;
+}
+
+.escape-gauge.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.escape-gauge__label {
+  text-shadow: 0 0 10px rgba(255, 100, 100, 0.65);
+}
+
+.escape-gauge__key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 6px;
+  background: #fff4ec;
+  color: #2a1622;
+  font-family: var(--font-body);
+  font-weight: 800;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+  animation: escape-mash 0.3s ease-in-out infinite alternate;
+}
+
+.escape-gauge__bar {
+  display: block;
+  width: 120px;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.escape-gauge__fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #ff5a6e, #ffd27a);
+}
+
+.escape-gauge.is-urgent {
+  border-color: rgba(255, 90, 110, 0.95);
+  background: rgba(64, 12, 24, 0.9);
+  animation: escape-urgent 0.28s ease-in-out infinite alternate;
+}
+
+.escape-gauge.is-urgent .escape-gauge__fill {
+  background: linear-gradient(90deg, #ff3050, #ff8a6a);
+}
+
+.escape-gauge.is-urgent .escape-gauge__label {
+  color: #ffd0c8;
+}
+
+@keyframes escape-urgent {
+  from {
+    box-shadow: 0 0 10px rgba(255, 60, 90, 0.5);
+  }
+  to {
+    box-shadow: 0 0 26px rgba(255, 60, 90, 0.95);
+  }
+}
+
+@keyframes escape-mash {
+  from {
+    transform: translateY(0) scale(1);
+  }
+  to {
+    transform: translateY(1px) scale(0.94);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .escape-gauge,
+  .escape-gauge__key,
+  .escape-gauge.is-urgent {
+    animation: none;
+    transition: opacity 0.12s linear;
+    transform: translate(-50%, 0);
+  }
+}
+
 .special-rays {
   position: absolute;
   inset: -35%;
@@ -1431,3 +1543,4 @@ kbd {
     pointer-events: none;
   }
 }
+

@@ -115,13 +115,14 @@ function selectMotion(id: string, speed = 1): void {
 // ------------------------------------------------------------------ combo timings
 // Contact times and playback speeds come from the same rules the game uses,
 // so the viewer shows the real active windows instead of hand-tuned delays.
-type ComboName = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'elbow' | 'knee' | 'axe' | 'special' | 'enemy-attack' | 'enemy-kick' | 'enemy-combo' | 'enemy-sweep' | 'enemy-grab';
+type ComboName = 'punch' | 'kick' | 'high' | 'low' | 'upper' | 'rush' | 'elbow' | 'knee' | 'axe' | 'special' | 'enemy-attack' | 'enemy-kick' | 'enemy-combo' | 'enemy-sweep' | 'enemy-headlock' | 'enemy-headlock-escape';
+type HeadlockCombo = 'enemy-headlock' | 'enemy-headlock-escape';
 type HitTarget = 'enemy' | 'player';
 
 interface Combo {
   label: string;
   sub: string;
-  player: PlayerMotionId;
+  player: PlayerMotionId | ReactionId;
   playerSpeed: number;
   /** Seconds from combo start to contact (same clock as the game simulation). */
   contact: number;
@@ -151,6 +152,13 @@ const ENEMY_DOWN_SPEED = DOWN_CLIP / ENEMIES.grunt.downTime;
 const ENEMY_GETUP_SPEED = GETUP_CLIP / ENEMIES.grunt.getupTime;
 /** The player has no in-game recovery, so the preview holds the down pose this long. */
 const PREVIEW_DOWN_HOLD = 0.6;
+
+// Boss headlock: grab active connects -> hold loop (mash to escape) -> slam follow-up.
+const HEADLOCK_MOVE = ENEMIES.boss.attacks.find((a) => a.id === 'headlock')!;
+const HEADLOCK_HOLD = HEADLOCK_MOVE.hold!;
+const HEADLOCK_FINISH = ENEMIES.boss.attacks.find((a) => a.id === HEADLOCK_HOLD.finish)!;
+/** Viewer-only: time from the grab landing until eight mash presses break free. */
+const HEADLOCK_ESCAPE_DELAY = 0.66;
 
 function playerCombo(attackId: AttackId, label: string, sub: string): Combo {
   const a = ATTACKS[attackId];
@@ -239,25 +247,6 @@ const COMBOS: Record<ComboName, Combo> = {
       hitstop: 0.05,
     } satisfies Combo;
   })(),
-  'enemy-grab': (() => {
-    const move = ENEMIES.boss.attacks.find((a) => a.id === 'grab')!;
-    return {
-      label: '敵のつかみ',
-      sub: 'GRAB → THROW',
-      player: 'idle',
-      playerSpeed: 1,
-      contact: move.active,
-      active: { start: move.active, end: move.duration },
-      target: 'player',
-      reaction: 'hurt',
-      reactionSpeed: PLAYER_HURT_SPEED,
-      distance: move.reach - 0.08,
-      enemyStart: move.motion,
-      fx: 'enemy',
-      knockback: move.grab?.knockback ?? 0,
-      hitstop: 0.08,
-    } satisfies Combo;
-  })(),
   'enemy-sweep': (() => {
     const move = ENEMIES.boss.attacks.find((a) => a.id === 'heavy')!;
     return {
@@ -277,6 +266,40 @@ const COMBOS: Record<ComboName, Combo> = {
       hitstop: 0.09,
     } satisfies Combo;
   })(),
+  'enemy-headlock': {
+    label: 'ヘッドロック',
+    sub: 'GRAB → HOLD → SLAM',
+    player: 'idle',
+    playerSpeed: 1,
+    contact: HEADLOCK_MOVE.active,
+    active: { start: HEADLOCK_MOVE.active, end: HEADLOCK_MOVE.active + HEADLOCK_HOLD.duration },
+    target: 'player',
+    reaction: 'held',
+    reactionSpeed: 1,
+    distance: 1.0,
+    fx: 'enemy',
+    knockback: HEADLOCK_FINISH.knockback,
+    hitstop: 0.05,
+  },
+  'enemy-headlock-escape': {
+    label: 'ヘッドロック脱出',
+    sub: 'GRAB → MASH → ESCAPE',
+    player: 'idle',
+    playerSpeed: 1,
+    // contact is the escape moment; the grab lands HEADLOCK_ESCAPE_DELAY earlier.
+    contact: HEADLOCK_MOVE.active + HEADLOCK_ESCAPE_DELAY,
+    active: {
+      start: HEADLOCK_MOVE.active + HEADLOCK_ESCAPE_DELAY,
+      end: HEADLOCK_MOVE.active + HEADLOCK_HOLD.duration - 1e-6,
+    },
+    target: 'player',
+    reaction: 'held',
+    reactionSpeed: 1,
+    distance: 1.0,
+    fx: 'enemy',
+    knockback: 0,
+    hitstop: 0.04,
+  },
 };
 
 const ui = createPreviewUI(nav, { motions: ALL_MOTIONS, onSelect: selectMotion });
@@ -299,6 +322,7 @@ if (comboNav) {
     const sub = document.createElement('span');
     sub.className = 'motion__sub';
     sub.textContent = `${c.sub} · ${c.contact.toFixed(2)}s`;
+    button.title = `${c.label} — ${c.sub} · ${c.contact.toFixed(2)}s`;
     button.append(label, sub);
     button.addEventListener('click', () => combo(name));
     comboNav.append(button);
@@ -362,6 +386,13 @@ let enemyBaseZ = 1.0;
 let distanceOverride: number | null = null;
 let enemyKnock = 0;
 let playerKnock = 0;
+/** When set, the player rig is pinned to the enemy's hold anchor (enemy-local left/forward, viewer metres). */
+let heldAt: { left: number; forward: number } | null = null;
+/** Player anchor used once released from a hold (viewer x/z), before knockback is applied. */
+const playerRest = { x: 0, z: 0 };
+/** Visual override for the enemy dummy scale (boss movesets use ENEMIES.boss.scale). */
+let enemyScaleOverride: number | null = null;
+
 let lastHit: { combo: ComboName; contact: number; landed: boolean } | null = null;
 
 // Cinematic overlays (special art / finisher / screen flash) so the viewer shows
@@ -446,11 +477,20 @@ function combo(name: ComboName, contactOffset = 0): void {
       `Contact ${contact.toFixed(3)}s is outside the active window ${c.active.start.toFixed(3)}-${c.active.end.toFixed(3)}s for ${name}`,
     );
   }
+  if (name === 'enemy-headlock' || name === 'enemy-headlock-escape') {
+    headlockCombo(name, contact);
+    return;
+  }
   scheduled.length = 0;
   hitstop = 0;
   hitFx.reset();
   enemyKnock = 0;
   playerKnock = 0;
+  heldAt = null;
+  playerRest.x = 0;
+  playerRest.z = 0;
+  enemyScaleOverride = null;
+  enemyRig.root.scale.setScalar(ENEMIES.grunt.scale);
   enemyBaseZ = distanceOverride ?? c.distance;
   enemyRig.root.position.z = enemyBaseZ;
   lastHit = null;
@@ -505,6 +545,105 @@ function combo(name: ComboName, contactOffset = 0): void {
       playerKnock = c.knockback;
       selectMotion(c.reaction, c.reactionSpeed);
     }
+  });
+}
+
+function headlockCombo(name: HeadlockCombo, contact: number): void {
+  const c = COMBOS[name];
+  const hold = HEADLOCK_HOLD;
+  const anchor = hold.anchor;
+  const finish = HEADLOCK_FINISH;
+  scheduled.length = 0;
+  hitstop = 0;
+  hitFx.reset();
+  enemyKnock = 0;
+  playerKnock = 0;
+  heldAt = null;
+  playerRest.x = 0;
+  playerRest.z = 0;
+  enemyScaleOverride = ENEMIES.boss.scale;
+  enemyBaseZ = distanceOverride ?? c.distance;
+  enemyRig.root.position.z = enemyBaseZ;
+  enemyRig.root.scale.setScalar(ENEMIES.boss.scale);
+  lastHit = null;
+  flashLevel = 0;
+  cineFlash.style.opacity = '0';
+  cineBanner.classList.remove('is-show');
+  cineFinish.classList.remove('is-show', 'is-mega');
+  cineSlash.classList.remove('is-show', 'is-mega');
+  cineRays.classList.remove('is-show');
+  selectMotion(c.player, 1);
+  enemyPlay(HEADLOCK_MOVE.motion, 0.04, 1);
+  const startTime = elapsed;
+  let released = false;
+
+  const releaseToRest = (): void => {
+    released = true;
+    heldAt = null;
+    playerRest.x = -anchor.left;
+    playerRest.z = enemyBaseZ - anchor.forward;
+  };
+
+  // Active frame of the grab: pin the player to the enemy-local anchor and start the hold.
+  // For the escape combo `contact` is the breakout moment, so the grab lands earlier.
+  const grabAt = name === 'enemy-headlock-escape' ? contact - HEADLOCK_ESCAPE_DELAY : contact;
+  schedule(grabAt, () => {
+    const actual = elapsed - startTime;
+    // Like the base combos: a contact that crosses past the window reports a miss, never a fake hit.
+    if (actual > c.active.end + 1e-6) {
+      lastHit = { combo: name, contact: actual, landed: false };
+      return;
+    }
+    lastHit = { combo: name, contact: actual, landed: true };
+    heldAt = { left: anchor.left, forward: anchor.forward };
+    selectMotion('held');
+    enemyPlay(hold.motion, 0.05, 1);
+    hitstop = 0.05;
+    flashFor('light', 0.28);
+    hitFx.spawn(-0.04, 1.12, enemyBaseZ * 0.55, 'light');
+  });
+
+  // Squeeze ticks during the hold (same cadence as the simulation).
+  for (let t = hold.tickInterval; t < hold.duration - 1e-9; t += hold.tickInterval) {
+    schedule(grabAt + t, () => {
+      if (!heldAt) return;
+      // A small, short pulse at the gripping forearm: the full-size hit spark would
+      // white out the hold pose at every squeeze tick.
+      hitFx.spawn(-0.05, 1.08, enemyBaseZ * 0.55, 'light', 0.42);
+      flashFor('enemy', 0.3);
+      hitstop = Math.max(hitstop, 0.03);
+    });
+  }
+
+  if (name === 'enemy-headlock-escape') {
+    // Mashing breaks the hold: the player pops free and the boss staggers.
+    schedule(contact, () => {
+      releaseToRest();
+      selectMotion('idle', 1);
+      enemyPlay('hurt', 0.04, 1);
+      flashFor('heavy', 0.42);
+      // A tighter burst than a full heavy hit: the player popping free must stay visible.
+      hitFx.spawn(0.0, 1.16, enemyBaseZ * 0.5, 'heavy', 0.62);
+      hitstop = Math.max(hitstop, 0.04);
+    });
+    return;
+  }
+
+  // Hold timer runs out: the boss swings into the slam follow-up.
+  const slamAt = contact + hold.duration + finish.active;
+  schedule(contact + hold.duration, () => {
+    if (released) return;
+    enemyPlay(finish.motion, 0.05, 1);
+  });
+  // Slam impact: the player is thrown clear and knocked down, then gets up.
+  schedule(slamAt, () => {
+    releaseToRest();
+    playerKnock = finish.knockback;
+    selectMotion('down', 1);
+    flashFor('heavy', 0.55);
+    hitFx.spawn(-0.05, 1.1, enemyBaseZ * 0.55, 'heavy');
+    hitFx.slash(-0.03, 1.05, enemyBaseZ * 0.3, 'heavy');
+    hitstop = Math.max(hitstop, 0.09);
   });
 }
 
@@ -607,7 +746,14 @@ function tick(delta: number): void {
   }
 
   enemyRig.root.position.z = enemyBaseZ + enemyKnock;
-  rig.root.position.z = -playerKnock;
+  enemyRig.root.scale.setScalar(enemyScaleOverride ?? ENEMIES.grunt.scale);
+  if (heldAt) {
+    rig.root.position.set(-heldAt.left, 0, enemyBaseZ - heldAt.forward);
+  } else {
+    // Knockback pushes the player away from the enemy (toward the camera / -Z).
+    rig.root.position.set(playerRest.x, 0, playerRest.z - playerKnock);
+  }
+  rig.root.rotation.y = 0;
   vrmPlayer?.group.position.copy(rig.root.position);
   vrmPlayer?.group.rotation.copy(rig.root.rotation);
 
@@ -625,6 +771,7 @@ window.addEventListener('resize', resize);
 if (import.meta.env.DEV) {
   const debug = {
     rig,
+    enemyRig,
     get vrm() {
       return vrmPlayer;
     },
@@ -656,10 +803,30 @@ if (import.meta.env.DEV) {
       enemyFrozen = null;
       enemyAnimator.play('idle', { blendDuration: 0 });
     },
-    /** Run a scripted fight combo (punch / kick / high / low / upper / rush / elbow / knee / axe / special / enemy-attack / enemy-kick / enemy-combo / enemy-sweep / enemy-grab).
+    /** Pin the player to the enemy's hold anchor (enemy-local left/forward, viewer metres); null releases. */
+    held(left: number | null, forward = 0): void {
+      if (left !== null && (!Number.isFinite(left) || !Number.isFinite(forward))) throw new Error('Invalid hold anchor');
+      heldAt = left === null ? null : { left, forward };
+    },
+    /** Override the enemy dummy's visual scale (e.g. ENEMIES.boss.scale); null restores grunt scale. */
+    enemyScale(scale: number | null): void {
+      if (scale !== null && (!Number.isFinite(scale) || scale <= 0)) throw new Error(`Invalid enemy scale: ${scale}`);
+      enemyScaleOverride = scale;
+      enemyRig.root.scale.setScalar(scale ?? ENEMIES.grunt.scale);
+    },
+    /** Run a scripted fight combo (punch / kick / high / low / upper / rush / elbow / knee / axe / special / enemy-attack / enemy-kick / enemy-combo / enemy-sweep / enemy-headlock / enemy-headlock-escape).
      * Optional second argument shifts the contact by that many seconds. */
     combo(name: ComboName, contactOffset = 0): void {
       combo(name, contactOffset);
+    },
+    /** Stop the live frame loop so the next advance()/freeze() frame stays on screen for a capture. */
+    pause(): void {
+      renderer.setAnimationLoop(null);
+    },
+    /** Restart the live frame loop after pause() without a time jump. */
+    unpause(): void {
+      clock.getDelta();
+      renderer.setAnimationLoop(frame);
     },
     /** Contact timings and distances derived from the game rules. */
     get timings(): Record<ComboName, Combo> {

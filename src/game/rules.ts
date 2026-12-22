@@ -255,7 +255,27 @@ export const COMBO_WINDOW = 1.1;
 
 export type EnemyKind = 'grunt' | 'boss';
 
-export type EnemyAttackId = 'attack' | 'kick' | 'heavy' | 'combo' | 'grab';
+export type EnemyAttackId = 'attack' | 'kick' | 'heavy' | 'combo' | 'headlock' | 'headlock-finish';
+
+/** Grab-hold details: the active frame pins the player instead of knocking them back. */
+export interface EnemyHoldDef {
+  /** Loop motion played by the enemy while the hold is active. */
+  motion: EnemyMotionId;
+  /** Seconds the hold lasts before the enemy switches to the finish move. */
+  duration: number;
+  /** Damage dealt to the victim on each squeeze tick. */
+  tickDamage: number;
+  /** Seconds between squeeze ticks. */
+  tickInterval: number;
+  /** Attack presses needed to break free. */
+  escapePresses: number;
+  /** Extra flinch seconds the enemy takes when the victim escapes. */
+  escapeStun: number;
+  /** Follow-up move id (in the same moveset) played when the hold runs out. */
+  finish: EnemyAttackId;
+  /** Victim placement in enemy-local space (metres): `left` toward the grabber's left, `forward` in front. */
+  anchor: { left: number; forward: number };
+}
 
 export interface EnemyAttackDef {
   id: EnemyAttackId;
@@ -272,14 +292,16 @@ export interface EnemyAttackDef {
   reach: number;
   /** Distance at which the AI may choose this move. */
   triggerRange: number;
-  /** Weighted random selection weight within the moveset. */
+  /** Weighted random selection weight within the moveset (0 = never picked by the AI). */
   weight: number;
   /** Push applied to the player on hit. */
   knockback: number;
   /** Optional second strike of a combo (lands only if the first connected). */
   second?: { active: number; damage: number; knockback: number };
-  /** Grab move: on active hit the player is held for `hold` seconds, then thrown. */
-  grab?: { hold: number; damage: number; knockback: number };
+  /** Grab hold: connects by pinning the player, who must mash to escape. */
+  hold?: EnemyHoldDef;
+  /** Drops the player to the ground on hit (non-lethal if HP remains). */
+  knockdown?: boolean;
 }
 
 export interface EnemyDef {
@@ -337,7 +359,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.72,
         reach: 1.0,
         triggerRange: 0.95,
-        weight: 0.5,
+        weight: 0.35,
         knockback: 0.3,
       },
       {
@@ -350,22 +372,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.86,
         reach: 1.15,
         triggerRange: 0.95,
-        weight: 0.35,
+        weight: 0.3,
         knockback: 0.34,
-      },
-      {
-        id: 'grab',
-        motion: 'enemy-grab',
-        label: 'つかみ',
-        sublabel: 'GRAB',
-        damage: 0,
-        active: 0.4,
-        duration: 1.3,
-        reach: 1.0,
-        triggerRange: 0.95,
-        weight: 0.15,
-        knockback: 0,
-        grab: { hold: 0.55, damage: 8, knockback: 0.38 },
       },
     ],
     cooldownMin: 0.9,
@@ -399,7 +407,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.72,
         reach: 1.08,
         triggerRange: 1.02,
-        weight: 0.35,
+        weight: 0.25,
         knockback: 0.3,
       },
       {
@@ -412,7 +420,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         duration: 0.86,
         reach: 1.2,
         triggerRange: 1.02,
-        weight: 0.22,
+        weight: 0.2,
         knockback: 0.38,
       },
       {
@@ -430,18 +438,28 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         second: { active: 0.58, damage: 11, knockback: 0.46 },
       },
       {
-        id: 'grab',
-        motion: 'enemy-grab',
-        label: 'つかみ',
-        sublabel: 'GRAB',
+        id: 'headlock',
+        motion: 'enemy-headlock',
+        label: 'ヘッドロック',
+        sublabel: 'HEADLOCK',
+        // The grab itself deals no damage: the hold ticks and the follow-up slam do.
         damage: 0,
-        active: 0.4,
-        duration: 1.3,
-        reach: 1.06,
+        active: 0.34,
+        duration: 0.56,
+        reach: 1.04,
         triggerRange: 1.02,
-        weight: 0.13,
+        weight: 0.25,
         knockback: 0,
-        grab: { hold: 0.55, damage: 14, knockback: 0.55 },
+        hold: {
+          motion: 'enemy-headlock-hold',
+          duration: 1.3,
+          tickDamage: 5,
+          tickInterval: 0.4,
+          escapePresses: 8,
+          escapeStun: 0.5,
+          finish: 'headlock-finish',
+          anchor: { left: 0.125, forward: 0.698 },
+        },
       },
       {
         id: 'heavy',
@@ -455,6 +473,21 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         triggerRange: 1.02,
         weight: 0.1,
         knockback: 0.48,
+      },
+      {
+        // Follow-up of the headlock hold only: weight 0 keeps it out of the AI pool.
+        id: 'headlock-finish',
+        motion: 'enemy-headlock-finish',
+        label: '投げ落とし',
+        sublabel: 'SLAM',
+        damage: 14,
+        active: 0.46,
+        duration: 1.06,
+        reach: 1.24,
+        triggerRange: 0,
+        weight: 0,
+        knockback: 0.55,
+        knockdown: true,
       },
     ],
     cooldownMin: 0.9,
@@ -520,6 +553,10 @@ export const STAGE = {
   playerMaxHp: 100,
   invulnTime: 0.9,
   hurtTime: 0.38,
+  /** Non-lethal knockdown: seconds on the ground before rising (matches the down reaction). */
+  playerDownTime: 1.0,
+  /** Seconds spent rising after a non-lethal knockdown (matches the getup reaction). */
+  playerGetupTime: 0.7,
   playerKnockback: 0.3,
   /** Minimum gap kept between two living enemies that are not downed. */
   enemySpacing: 0.78,

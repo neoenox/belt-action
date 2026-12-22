@@ -119,6 +119,10 @@ if (import.meta.env.DEV) {
     stats() {
       return view.stats();
     },
+    /** World-space joint positions (debug). */
+    probe() {
+      return view.probe();
+    },
     snapshot() {
       return {
         phase: state.phase,

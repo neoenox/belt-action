@@ -34,6 +34,7 @@ export function createPreviewUI(nav: HTMLElement, options: PreviewUIOptions): Pr
     const sub = document.createElement('span');
     sub.className = 'motion__sub';
     sub.textContent = (motion.sublabel ?? '').toUpperCase();
+    button.title = `${motion.label}${motion.sublabel ? ` — ${motion.sublabel}` : ''}`;
 
     button.append(key, label, sub);
     button.addEventListener('click', () => options.onSelect(motion.id));

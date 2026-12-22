@@ -31,8 +31,8 @@ interface SlashFx {
 }
 
 export interface HitFx {
-  /** Spawn a spark at a world position (billboarded toward the camera). */
-  spawn(x: number, y: number, z: number, kind: HitKind): void;
+  /** Spawn a spark at a world position (billboarded toward the camera). `size` scales the whole burst (default 1). */
+  spawn(x: number, y: number, z: number, kind: HitKind, size?: number): void;
   /** Spawn a crescent attack arc (billboarded toward the camera). */
   slash(x: number, y: number, z: number, kind: HitKind): void;
   update(dt: number): void;
@@ -93,7 +93,8 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera, rng: () =>
   }
 
   return {
-    spawn(x, y, z, kind): void {
+    spawn(x, y, z, kind, size = 1): void {
+      if (!Number.isFinite(size) || size <= 0) throw new Error(`Invalid hit FX size: ${size}`);
       const palette =
         kind === 'enemy'
           ? { star: 0xffc0b0, ring: 0xff5f5f, core: 0xffffff }
@@ -151,7 +152,7 @@ export function createHitFx(scene: THREE.Scene, camera: THREE.Camera, rng: () =>
         age: 0,
         life: big ? 0.42 : kind === 'enemy' ? 0.34 : 0.32,
         spin: (rng() - 0.5) * 1.8,
-        scale: big ? 0.42 : kind === 'enemy' ? 0.28 : 0.3,
+        scale: (big ? 0.42 : kind === 'enemy' ? 0.28 : 0.3) * size,
       });
     },
     slash(x, y, z, kind): void {

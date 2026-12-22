@@ -86,7 +86,7 @@ describe('adversarial review round 4 regressions', () => {
 
   it('re-measures boss combo reach for the second strike after first-hit knockback', () => {
     const state = newGame();
-    state.rng = () => 0.75; // boss weights: attack .40, kick .25, combo .20
+    state.rng = () => 0.55; // boss weights: attack .25, kick .20, combo .20, headlock .25, heavy .10 -> roll .55 picks combo
     state.clearedWaves = 2;
     triggerWave(state, 2);
     state.player.x = 20;

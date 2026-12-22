@@ -15,7 +15,7 @@ function isComboRequest(value: InputState['attack']): value is ComboRequest {
 export const NO_INPUT: InputState = { left: false, right: false, attack: null };
 
 export type GamePhase = 'title' | 'playing' | 'clear' | 'gameover';
-export type PlayerAction = 'idle' | 'walk' | 'attack' | 'hurt' | 'down' | 'grabbed';
+export type PlayerAction = 'idle' | 'walk' | 'attack' | 'hurt' | 'down' | 'getup' | 'held';
 
 export interface PlayerState {
   x: number;
@@ -41,13 +41,15 @@ export interface PlayerState {
   bufferedAttack: InputState['attack'];
   /** Direct attack queued while the current swing is still playing. */
   queuedAttack: InputState['attack'];
-  /** Enemy id currently holding the player in a grab (null when free). */
-  grabbedBy: number | null;
   /** Special gauge (0..SPECIAL_GAUGE_MAX), charged by landing normal hits. */
   special: number;
+  /** Enemy currently pinning the player in a hold (null when free). */
+  heldBy: number | null;
+  /** Attack presses accumulated toward breaking out of the current hold. */
+  escape: number;
 }
 
-export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hurt' | 'down' | 'getup' | 'defeated';
+export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hold' | 'hurt' | 'down' | 'getup' | 'defeated';
 
 export interface EnemyState {
   id: number;
@@ -65,10 +67,6 @@ export interface EnemyState {
   secondLanded: boolean;
   /** First strike actually connected (a combo follow-up only fires then). */
   attackConnected: boolean;
-  /** Grab move has caught the player. */
-  grabConnected: boolean;
-  /** Grab has released (thrown or broken). */
-  grabReleased: boolean;
   attackSerial: number;
   /** Move chosen for the current attack (null outside attacks). */
   attackId: EnemyAttackId | null;
@@ -78,6 +76,10 @@ export interface EnemyState {
   /** Remaining hit-flash time in seconds (visual only). */
   flash: number;
   removed: boolean;
+  /** Anchor of the active hold (enemy-local left/forward), or null when not holding. */
+  holdAnchor: { left: number; forward: number } | null;
+  /** Number of squeeze ticks already applied during the current hold. */
+  holdTicks: number;
 }
 
 export type GameEvent =
@@ -85,6 +87,12 @@ export type GameEvent =
   | { type: 'player-hit'; attack: AttackId; enemyId: number; x: number; damage: number; heavy: boolean; killed: boolean }
   | { type: 'enemy-attack'; enemyId: number; attack: EnemyAttackId }
   | { type: 'enemy-hit'; enemyId: number; x: number; damage: number; killed: boolean }
+  /** A grab connected: the player is now pinned in a hold. */
+  | { type: 'enemy-grab'; enemyId: number; x: number }
+  /** Squeeze damage tick of a hold. */
+  | { type: 'hold-tick'; enemyId: number; x: number; damage: number }
+  /** The player mashed free of a hold; the holder staggers. */
+  | { type: 'hold-escape'; enemyId: number; x: number }
   | { type: 'wave-start'; wave: number; boss: boolean }
   | { type: 'wave-clear'; wave: number }
   | { type: 'player-down' }
@@ -127,8 +135,9 @@ function createPlayer(): PlayerState {
     comboChain: null,
     bufferedAttack: null,
     queuedAttack: null,
-    grabbedBy: null,
     special: 0,
+    heldBy: null,
+    escape: 0,
   };
 }
 
@@ -277,15 +286,77 @@ function enemyMove(def: EnemyDef, attackId: EnemyAttackId | null): EnemyAttackDe
 }
 
 function pickEnemyMove(def: EnemyDef, dist: number, rng: () => number): EnemyAttackDef {
-  const eligible = def.attacks.filter((move) => dist <= move.triggerRange + 0.05);
-  const pool = eligible.length > 0 ? eligible : def.attacks;
-  const total = pool.reduce((sum, move) => sum + move.weight, 0);
+  // Weight-0 moves (hold follow-ups) exist only as scripted continuations, never AI picks.
+  const pool = def.attacks.filter((move) => move.weight > 0);
+  const eligible = pool.filter((move) => dist <= move.triggerRange + 0.05);
+  const candidates = eligible.length > 0 ? eligible : pool;
+  const total = candidates.reduce((sum, move) => sum + move.weight, 0);
   let roll = rng() * total;
-  for (const move of pool) {
+  for (const move of candidates) {
     if (roll < move.weight) return move;
     roll -= move.weight;
   }
-  return pool[pool.length - 1]!;
+  return candidates[candidates.length - 1] ?? def.attacks[0]!;
+}
+
+/** True while the player can be affected by enemy attacks (not lying down, rising, or pinned by another hold). */
+function playerVulnerable(player: PlayerState, holderId: number | null = null): boolean {
+  if (player.action === 'down' || player.action === 'getup') return false;
+  if (player.action === 'held' && player.heldBy !== holderId) return false;
+  return true;
+}
+
+/** Free the player from a hold (holder === null releases regardless of who holds them). */
+function releaseHold(state: GameState, holder: EnemyState | null): void {
+  const player = state.player;
+  if (holder && player.heldBy !== holder.id) return;
+  if (player.action === 'held') {
+    player.action = 'idle';
+    player.actionTime = 0;
+    player.invuln = Math.max(player.invuln, STAGE.invulnTime);
+  }
+  player.heldBy = null;
+  player.escape = 0;
+  if (holder) {
+    holder.holdAnchor = null;
+    holder.holdTicks = 0;
+  } else {
+    for (const enemy of state.enemies) {
+      if (enemy.holdAnchor) enemy.holdAnchor = null;
+      enemy.holdTicks = 0;
+    }
+  }
+}
+
+/** Active frame of a grab move connected: pin the player in front of the enemy and start the hold. */
+function startHold(state: GameState, enemy: EnemyState, move: EnemyAttackDef): boolean {
+  const hold = move.hold;
+  if (!hold) return false;
+  const player = state.player;
+  enemy.action = 'hold';
+  enemy.actionTime = 0;
+  enemy.attackConnected = true;
+  enemy.holdAnchor = { left: hold.anchor.left, forward: hold.anchor.forward };
+  enemy.holdTicks = 0;
+  player.action = 'held';
+  player.actionTime = 0;
+  player.attack = null;
+  player.hitIds = [];
+  player.comboQueued = false;
+  player.comboQueuedChain = null;
+  player.comboChain = null;
+  player.queuedAttack = null;
+  player.comboStep = 0;
+  player.comboTimer = 0;
+  player.heldBy = enemy.id;
+  player.escape = 0;
+  player.invuln = 0;
+  player.facing = enemy.facing === 1 ? -1 : 1;
+  player.x = enemy.x + enemy.facing * hold.anchor.forward;
+  state.hitstop = Math.max(state.hitstop, 0.05);
+  state.shake = Math.max(state.shake, 0.24);
+  state.events.push({ type: 'enemy-grab', enemyId: enemy.id, x: player.x });
+  return true;
 }
 
 function applyEnemyHit(
@@ -307,13 +378,14 @@ function applyEnemyHit(
   player.queuedAttack = null;
   player.comboStep = 0;
   player.comboTimer = 0;
-  player.grabbedBy = null;
+  player.heldBy = null;
+  player.escape = 0;
   const dir = enemy.facing; // enemy faces the player, so this pushes the player away from it
   player.x += dir * knockback;
   player.facing = dir === 1 ? -1 : 1;
   state.shake = Math.max(
     state.shake,
-    move?.id === 'heavy' ? 0.34 : move?.id === 'grab' ? 0.32 : move?.id === 'kick' ? 0.24 : move?.id === 'combo' ? 0.28 : 0.2,
+    move?.id === 'heavy' ? 0.34 : move?.id === 'kick' ? 0.24 : move?.id === 'combo' ? 0.28 : 0.2,
   );
   state.events.push({
     type: 'enemy-hit',
@@ -328,10 +400,51 @@ function applyEnemyHit(
     state.phase = 'gameover';
     state.events.push({ type: 'player-down' });
     state.events.push({ type: 'gameover' });
+  } else if (move?.knockdown) {
+    // Non-lethal knockdown: the player lies there for a beat and gets back up.
+    player.action = 'down';
+    player.actionTime = 0;
+    player.invuln = 0;
   } else {
     player.action = 'hurt';
     player.actionTime = 0;
   }
+}
+
+function updateHeldPlayer(state: GameState, attackInput: InputState['attack'], dt: number): void {
+  const player = state.player;
+  player.actionTime += dt;
+  const holder = player.heldBy != null ? state.enemies.find((enemy) => enemy.id === player.heldBy) : undefined;
+  if (!holder || !holder.holdAnchor) {
+    releaseHold(state, null);
+    return;
+  }
+  // Stay glued to the hold anchor in front of the holder.
+  player.x = holder.x + holder.facing * holder.holdAnchor.forward;
+  player.facing = holder.facing === 1 ? -1 : 1;
+  if (!attackInput || holder.action !== 'hold') return;
+  // Mashing the attack button builds toward breaking free.
+  const move = ENEMIES[holder.kind].attacks.find((m) => m.id === holder.attackId);
+  const hold = move?.hold;
+  if (!hold) return;
+  player.escape += 1;
+  if (player.escape < hold.escapePresses) return;
+  // Break free: the holder staggers and the player gets a breather.
+  player.action = 'idle';
+  player.actionTime = 0;
+  player.heldBy = null;
+  player.escape = 0;
+  player.invuln = STAGE.invulnTime;
+  holder.holdAnchor = null;
+  holder.holdTicks = 0;
+  holder.attackConnected = false;
+  holder.attackId = null;
+  holder.action = 'hurt';
+  holder.actionTime = 0;
+  holder.stun = hold.escapeStun;
+  state.hitstop = Math.max(state.hitstop, 0.04);
+  state.shake = Math.max(state.shake, 0.2);
+  state.events.push({ type: 'hold-escape', enemyId: holder.id, x: player.x });
 }
 
 function updatePlayer(state: GameState, input: InputState, dt: number): void {
@@ -342,7 +455,9 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   const attackInput = input.attack ?? player.bufferedAttack;
   player.bufferedAttack = null;
 
-  if (player.action === 'attack') {
+  if (player.action === 'held') {
+    updateHeldPlayer(state, attackInput, dt);
+  } else if (player.action === 'attack') {
     const previousTime = player.actionTime;
     player.actionTime += dt;
     const attack = player.attack;
@@ -393,13 +508,6 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
         else if (canStartAttack(player, next)) startDirectAttack(state, next);
       }
     }
-  } else if (player.action === 'grabbed') {
-    // Held by an enemy grab: no movement or attacks until the throw (the
-    // holding enemy drives the release in updateEnemies).
-    player.actionTime += dt;
-    player.queuedAttack = null;
-    player.comboQueued = false;
-    player.comboQueuedChain = null;
   } else if (player.action === 'hurt') {
     player.actionTime += dt;
     if (player.actionTime >= STAGE.hurtTime) {
@@ -408,6 +516,17 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     }
   } else if (player.action === 'down') {
     player.actionTime += dt;
+    if (state.phase === 'playing' && player.actionTime >= STAGE.playerDownTime) {
+      player.action = 'getup';
+      player.actionTime = 0;
+    }
+  } else if (player.action === 'getup') {
+    player.actionTime += dt;
+    if (player.actionTime >= STAGE.playerGetupTime) {
+      player.action = 'idle';
+      player.actionTime = 0;
+      player.invuln = Math.max(player.invuln, STAGE.invulnTime);
+    }
   } else if (attackInput && (isComboRequest(attackInput) || canStartAttack(player, attackInput))) {
     player.queuedAttack = null;
     if (isComboRequest(attackInput)) startComboAttack(state, attackInput);
@@ -445,14 +564,14 @@ function spawnWave(state: GameState, waveIndex: number): void {
       attackLanded: false,
       secondLanded: false,
       attackConnected: false,
-      grabConnected: false,
-      grabReleased: false,
       attackSerial: 0,
       attackId: null,
       cooldown: 0.2 + state.rng() * 0.4,
       stun: 0,
       flash: 0,
       removed: false,
+      holdAnchor: null,
+      holdTicks: 0,
     });
   }
   state.events.push({ type: 'wave-start', wave: waveIndex, boss: wave.boss });
@@ -523,9 +642,73 @@ function updateEnemies(state: GameState, dt: number): void {
       continue;
     }
 
+    // A victim pinned by this enemy (hold loop or slam wind-up) stays glued to
+    // the hold anchor until the hold breaks or the slam lands.
+    const anchor = player.heldBy === enemy.id ? enemy.holdAnchor : null;
+    if (anchor) {
+      player.x = enemy.x + enemy.facing * anchor.forward;
+      player.facing = enemy.facing === 1 ? -1 : 1;
+    }
     const dxPlayer = player.x - enemy.x;
     const dist = Math.abs(dxPlayer);
-    enemy.facing = dxPlayer >= 0 ? 1 : -1;
+    if (!anchor) enemy.facing = dxPlayer >= 0 ? 1 : -1;
+
+    if (enemy.action === 'hold') {
+      const move = enemyMove(def, enemy.attackId);
+      const hold = move.hold;
+      if (!hold || !anchor || player.action !== 'held') {
+        // The hold was broken elsewhere: settle back to neutral.
+        if (player.heldBy === enemy.id) releaseHold(state, enemy);
+        enemy.action = 'wait';
+        enemy.actionTime = 0;
+        enemy.attackId = null;
+        enemy.cooldown = def.recoverCooldown;
+        continue;
+      }
+      enemy.actionTime += dt;
+      // Squeeze ticks: periodic damage while the hold lasts.
+      while (
+        (enemy.holdTicks + 1) * hold.tickInterval < hold.duration - 1e-9 &&
+        enemy.actionTime >= (enemy.holdTicks + 1) * hold.tickInterval - 1e-9
+      ) {
+        enemy.holdTicks += 1;
+        const damage = Math.min(player.hp, hold.tickDamage);
+        player.hp -= damage;
+        state.events.push({ type: 'hold-tick', enemyId: enemy.id, x: player.x, damage });
+        state.hitstop = Math.max(state.hitstop, 0.03);
+        state.shake = Math.max(state.shake, 0.14);
+        if (player.hp <= 0) {
+          // Squeezed out: the hold finishes the job.
+          player.action = 'down';
+          player.actionTime = 0;
+          player.invuln = STAGE.invulnTime;
+          player.heldBy = null;
+          player.escape = 0;
+          enemy.action = 'wait';
+          enemy.actionTime = 0;
+          enemy.attackId = null;
+          enemy.holdAnchor = null;
+          enemy.holdTicks = 0;
+          enemy.cooldown = def.recoverCooldown;
+          state.phase = 'gameover';
+          state.events.push({ type: 'player-down' });
+          state.events.push({ type: 'gameover' });
+          break;
+        }
+      }
+      if (state.phase !== 'playing') break;
+      if (enemy.action === 'hold' && enemy.actionTime >= hold.duration) {
+        // Hold timer ran out: the grabber moves on to the slam follow-up.
+        enemy.action = 'attack';
+        enemy.actionTime = 0;
+        enemy.attackId = hold.finish;
+        enemy.attackLanded = false;
+        enemy.secondLanded = false;
+        enemy.attackConnected = false;
+        state.events.push({ type: 'enemy-attack', enemyId: enemy.id, attack: hold.finish });
+      }
+      continue;
+    }
 
     if (enemy.action === 'attack') {
       const move = enemyMove(def, enemy.attackId);
@@ -536,30 +719,19 @@ function updateEnemies(state: GameState, dt: number): void {
         if (
           inFront &&
           dist <= move.reach &&
-          player.action !== 'down' &&
-          player.action !== 'grabbed' &&
+          playerVulnerable(player, enemy.id) &&
           player.invuln <= 0
         ) {
-          if (move.grab) {
-            // Grab connects: hold the player in front of the enemy. The throw
-            // happens after `move.grab.hold` seconds (damage + knockback).
-            enemy.grabConnected = true;
-            player.action = 'grabbed';
-            player.actionTime = 0;
-            player.attack = null;
-            player.hitIds = [];
-            player.comboQueued = false;
-            player.comboQueuedChain = null;
-            player.comboChain = null;
-            player.queuedAttack = null;
-            player.comboStep = 0;
-            player.comboTimer = 0;
-            player.grabbedBy = enemy.id;
-            player.facing = enemy.facing === 1 ? -1 : 1;
-            player.x = enemy.x + enemy.facing * 0.62;
+          if (move.hold) {
+            startHold(state, enemy, move);
           } else {
             enemy.attackConnected = true;
             applyEnemyHit(state, enemy, def, move);
+            if (enemy.holdAnchor) {
+              // The slam landed: the victim is no longer pinned.
+              enemy.holdAnchor = null;
+              enemy.holdTicks = 0;
+            }
             if (state.phase !== 'playing') return;
           }
         }
@@ -573,30 +745,19 @@ function updateEnemies(state: GameState, dt: number): void {
         // captured before the first strike.
         const secondDx = player.x - enemy.x;
         const secondInFront = secondDx * enemy.facing > 0;
-        if (secondInFront && Math.abs(secondDx) <= move.reach && player.action !== 'down') {
+        if (secondInFront && Math.abs(secondDx) <= move.reach && playerVulnerable(player)) {
           applyEnemyHit(state, enemy, def, move, move.second.damage, move.second.knockback);
           if (state.phase !== 'playing') return;
         }
       }
-      // Hold and throw while a grab is active.
-      if (move.grab && enemy.grabConnected && !enemy.grabReleased) {
-        if (player.action !== 'grabbed' || player.grabbedBy !== enemy.id) {
-          enemy.grabReleased = true; // grab broken by another hit / state change
-        } else {
-          player.x = enemy.x + enemy.facing * 0.62;
-          player.facing = enemy.facing === 1 ? -1 : 1;
-          if (enemy.actionTime >= move.active + move.grab.hold) {
-            enemy.grabReleased = true;
-            player.grabbedBy = null;
-            applyEnemyHit(state, enemy, def, move, move.grab.damage, move.grab.knockback);
-            if (state.phase !== 'playing') return;
-          }
-        }
-      }
       if (enemy.actionTime >= move.duration) {
+        // A slam follow-up that never connected must not leave the victim pinned.
+        if (player.heldBy === enemy.id) releaseHold(state, enemy);
         enemy.action = 'wait';
         enemy.actionTime = 0;
         enemy.attackId = null;
+        enemy.holdAnchor = null;
+        enemy.holdTicks = 0;
         enemy.cooldown = def.cooldownMin + state.rng() * (def.cooldownMax - def.cooldownMin);
       }
       continue;
@@ -606,15 +767,13 @@ function updateEnemies(state: GameState, dt: number): void {
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
     const range = def.attackRange;
 
-    if (enemy.cooldown <= 0 && dist <= range + 0.05 && player.action !== 'down') {
+    if (enemy.cooldown <= 0 && dist <= range + 0.05 && playerVulnerable(player)) {
       const move = pickEnemyMove(def, dist, state.rng);
       enemy.action = 'attack';
       enemy.actionTime = 0;
       enemy.attackLanded = false;
       enemy.secondLanded = false;
       enemy.attackConnected = false;
-      enemy.grabConnected = false;
-      enemy.grabReleased = false;
       enemy.attackId = move.id;
       enemy.attackSerial += 1;
       state.events.push({ type: 'enemy-attack', enemyId: enemy.id, attack: move.id });
@@ -648,23 +807,6 @@ function updateEnemies(state: GameState, dt: number): void {
     enemy.actionTime += dt;
   }
 
-  // Safety: release the player if the holding enemy vanished or was interrupted.
-  if (player.action === 'grabbed') {
-    const held = state.enemies.some(
-      (enemy) =>
-        enemy.id === player.grabbedBy &&
-        enemy.action === 'attack' &&
-        enemy.grabConnected &&
-        !enemy.grabReleased &&
-        !enemy.removed,
-    );
-    if (!held) {
-      player.action = 'idle';
-      player.actionTime = 0;
-      player.grabbedBy = null;
-    }
-  }
-
   state.enemies = state.enemies.filter((enemy) => !enemy.removed);
 }
 
@@ -673,7 +815,11 @@ function updateEnemies(state: GameState, dt: number): void {
  * Mutates state; push-style effects are appended to state.events (drain them with drainEvents).
  */
 export function stepGame(state: GameState, input: InputState, dt: number): void {
-  if (state.phase === 'title' || state.phase === 'clear') return;
+  if (state.phase === 'title') return;
+
+  state.shake = Math.max(0, state.shake - dt);
+
+  if (state.phase === 'clear') return;
 
   if (state.phase === 'gameover') {
     const player = state.player;

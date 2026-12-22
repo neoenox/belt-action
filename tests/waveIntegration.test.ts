@@ -16,7 +16,7 @@ function botInput(state: GameState): InputState {
   return {
     left: dir === 'left',
     right: dir === 'right',
-    attack: Math.abs(dx) <= 1.0 && player.action !== 'grabbed' ? 'combo' : null,
+    attack: Math.abs(dx) <= 1.0 ? 'combo' : null,
   };
 }
 

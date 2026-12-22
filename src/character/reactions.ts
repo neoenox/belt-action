@@ -379,7 +379,80 @@ export const GETUP = defineMotion({
   ],
 });
 
-export const REACTIONS = [HURT, DOWN, GETUP] satisfies Motion[];
+// ------------------------------------------------------------------ held (victim of a hold, 1.3s loop)
+// The head is clamped under the attacker's arm: the victim folds forward at
+// the hips, one hand claws at the attacker's forearm and the other pushes at
+// the biceps. The 1.3s tighten/sway cycle matches enemy-headlock-hold so both
+// loops line up when started together; the anchor offset in rules.ts places
+// the neck inside the arm crook on every frame.
+const HELD_GRIP = {
+  hips: d(0, 2, 0),
+  spine: d(18, 0, 2),
+  chest: d(14, -4, 2),
+  neck: d(-6, -6, 0),
+  head: d(-10, -16, 2),
+  armL: d(-99, -17, -11),
+  forearmL: d(-121, 0, -17),
+  handL: d(0, 0, 0),
+  armR: d(-55, 25, 39),
+  forearmR: d(-132, 6, 11),
+  handR: d(0, 0, 0),
+};
+const HELD_OPEN: Pose = stance([0, -0.16, 0.03], HELD_GRIP, -52, -10);
+// Squeeze beat: the victim is pulled down a touch, the shoulders hunch and
+// both hands dig in harder.
+const HELD_SQUEEZE: Pose = stance(
+  [0, -0.175, 0.036],
+  {
+    ...HELD_GRIP,
+    hips: d(0, 3, 0),
+    spine: d(20, 1, 3),
+    chest: d(16, -6, 3),
+    neck: d(-4, -5, 0),
+    head: d(-7, -14, 3),
+    armL: d(-102, -17, -10),
+    forearmL: d(-124, 0, -17),
+    armR: d(-58, 25, 40),
+    forearmR: d(-135, 6, 11),
+  },
+  -52,
+  -10,
+);
+// Twist beat: the victim wrenches to the side, hips lagging behind.
+const HELD_TWIST: Pose = stance(
+  [0, -0.158, 0.028],
+  {
+    ...HELD_GRIP,
+    hips: d(0, -3, 0),
+    spine: d(17, -3, 1),
+    chest: d(13, -8, 1),
+    neck: d(-6, -3, -1),
+    head: d(-10, -10, 1),
+    armL: d(-96, -16, -11),
+    forearmL: d(-119, 0, -17),
+    armR: d(-52, 24, 38),
+    forearmR: d(-130, 6, 11),
+  },
+  -52,
+  -10,
+);
+
+export const HELD = defineMotion({
+  id: 'held',
+  label: '拘束',
+  sublabel: 'HELD',
+  duration: 1.3,
+  loop: true,
+  keys: [
+    k(0, HELD_OPEN, 'easeInOutSine'),
+    k(0.34, HELD_SQUEEZE, 'easeInOutSine'),
+    k(0.66, HELD_OPEN, 'easeInOutSine'),
+    k(0.98, HELD_TWIST, 'easeInOutSine'),
+    k(1.3, HELD_OPEN),
+  ],
+});
+
+export const REACTIONS = [HURT, DOWN, GETUP, HELD] satisfies Motion[];
 
 /** Every hit-reaction motion id, derived from the authored reactions. */
 export type ReactionId = (typeof REACTIONS)[number]['id'];

@@ -37,6 +37,11 @@ export interface GameView {
     pooled: { bolts: number; ringMaterials: number; pillarMaterials: number };
     gpu: { geometries: number; textures: number };
   };
+  /** World-space joint positions for debug/tuning (dev hook). */
+  probe(): {
+    player: Record<string, [number, number, number]>;
+    enemies: Record<number, Record<string, [number, number, number]>>;
+  };
 }
 
 const CAMERA_Z = 6.4;
@@ -67,7 +72,7 @@ interface EnemyActor {
   zOffset: number;
   flashMats: THREE.MeshToonMaterial[];
   allMats: THREE.Material[];
-  flashOn: boolean;
+  emissiveMode: 'none' | 'hit';
   fading: boolean;
   bar: THREE.Group;
   barFill: THREE.Mesh;
@@ -250,6 +255,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     time: 0,
   };
   let playerModel: PlayerModel | null = null;
+  // Smoothed presentation position: eases grab yanks / slam knockback in the
+  // viewer while normal walking snaps exactly to the simulated x/z.
+  let smoothedPlayerX: number = STAGE.startX;
+  let smoothedPlayerZ: number = PLAYER_Z;
 
   // ------------------------------------------------------------------ enemies, bars, sparks
   const enemies = new Map<number, EnemyActor>();
@@ -532,6 +541,24 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   gaugeBar.append(gaugeFill);
   gaugeEl.append(gaugeName, gaugeKey, gaugeBar);
   parentEl?.appendChild(gaugeEl);
+  // Hold escape gauge: shown while pinned, fills as the player mashes attack.
+  const escapeEl = document.createElement('div');
+  escapeEl.className = 'escape-gauge';
+  escapeEl.setAttribute('aria-hidden', 'true');
+  const escapeLabel = document.createElement('span');
+  escapeLabel.className = 'escape-gauge__label';
+  escapeLabel.textContent = '拘束を振りほどけ！';
+  const escapeKey = document.createElement('kbd');
+  escapeKey.className = 'escape-gauge__key';
+  escapeKey.textContent = 'J';
+  const escapeBar = document.createElement('span');
+  escapeBar.className = 'escape-gauge__bar';
+  const escapeFill = document.createElement('span');
+  escapeFill.className = 'escape-gauge__fill';
+  escapeBar.append(escapeFill);
+  escapeEl.append(escapeLabel, escapeKey, escapeBar);
+  parentEl?.appendChild(escapeEl);
+  let escapeShown = false;
   const specialBanner = document.createElement('div');
   specialBanner.className = 'special-banner';
   specialBanner.setAttribute('aria-hidden', 'true');
@@ -631,7 +658,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       zOffset,
       flashMats,
       allMats: allMatList,
-      flashOn: false,
+      emissiveMode: 'none',
       fading: false,
       bar,
       barFill: fill,
@@ -1223,13 +1250,12 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   }
 
   function applyCamera(shake: number, kick = 0): void {
-    const sx = shake > 0 ? Math.sin(viewTime * 115) * shake * 0.85 : 0;
-    const sy = shake > 0 ? Math.cos(viewTime * 97) * shake * 0.6 : 0;
+    const sx = shake > 0 ? Math.sin(viewTime * 115) * shake * 0.16 : 0;
+    const sy = shake > 0 ? Math.cos(viewTime * 97) * shake * 0.12 : 0;
     camera.position.set(camX + sx, CAMERA_Y + sy, CAMERA_Z - kick * 1.2);
-    // The look-at follows the shake at a smaller factor: this is an intentional
-    // cinematic whip/roll, not a pure screen-space translation.
-    camera.lookAt(camX + sx * 0.3, LOOK_Y - sy * 0.3, 0);
-    if (shake > 0) camera.rotateZ(Math.sin(viewTime * 150) * shake * 0.4);
+    // Keep look-at shift and roll subtle so hits feel punchy without obscuring the screen.
+    camera.lookAt(camX + sx * 0.25, LOOK_Y - sy * 0.25, 0);
+    if (shake > 0) camera.rotateZ(Math.sin(viewTime * 150) * shake * 0.035);
     key.position.set(camX - 3.2, 5.2, 5.2);
     key.target.position.set(camX, 0.9, 0);
     rim.position.set(camX + 2.6, 3.4, -5.5);
@@ -1271,15 +1297,18 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       id = 'down';
       key = 'down';
       blend = 0.04;
+    } else if (p.action === 'held') {
+      id = 'held';
+      key = 'held';
+      blend = 0.08;
+    } else if (p.action === 'getup') {
+      id = 'getup';
+      key = 'getup';
+      blend = 0.06;
     } else if (p.action === 'attack' && p.attack) {
       id = p.attack.motion;
       key = `${id}#${p.attackSerial}`;
       speed = p.attack.speed;
-      blend = 0.05;
-    } else if (p.action === 'grabbed') {
-      id = 'hurt';
-      key = `grabbed#${p.grabbedBy ?? 0}`;
-      speed = 0.6;
       blend = 0.05;
     } else if (p.action === 'hurt') {
       id = 'hurt';
@@ -1303,7 +1332,31 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     player.time += dt;
     const pose = player.animator.update(dt);
     applyPose(player.rig, pose);
-    player.root.position.set(p.x, 0, PLAYER_Z);
+    const playerX = p.x;
+    const playerY = 0;
+    let playerZ = PLAYER_Z;
+    // While pinned in a hold, the player sits at the holder's anchor (enemy-local
+    // left/forward): z follows the enemy's lane offset, x comes pinned from the sim.
+    let holder: EnemyState | null = null;
+    if (p.action === 'held' && p.heldBy != null) {
+      holder = state.enemies.find((enemy) => enemy.id === p.heldBy) ?? null;
+      const holderActor = holder ? enemies.get(holder.id) : undefined;
+      if (holder && holderActor && holder.holdAnchor) {
+        playerZ = holderActor.zOffset - holder.facing * holder.holdAnchor.left;
+      }
+    }
+    // Ease the grab yank / slam knockback instead of teleporting; normal motion snaps exactly.
+    const jumpX = Math.abs(playerX - smoothedPlayerX);
+    const jumpZ = Math.abs(playerZ - smoothedPlayerZ);
+    if (holder || jumpX > 0.12 || jumpZ > 0.25) {
+      const k = 1 - Math.exp(-dt * 20);
+      smoothedPlayerX += (playerX - smoothedPlayerX) * k;
+      smoothedPlayerZ += (playerZ - smoothedPlayerZ) * k;
+    } else {
+      smoothedPlayerX = playerX;
+      smoothedPlayerZ = playerZ;
+    }
+    player.root.position.set(smoothedPlayerX, playerY, smoothedPlayerZ);
     player.root.rotation.y = p.facing === 1 ? Math.PI / 2 : -Math.PI / 2;
     groundFeet(player.rig, 0, dt);
     if (playerModel) {
@@ -1316,12 +1369,13 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
           const angry = p.attack.id === 'special' ? 0.9 : p.attack.id === 'high' || p.attack.id === 'upper' || p.attack.id === 'rush' || p.attack.id === 'axe' || p.attack.id === 'knee' ? 0.7 : p.attack.id === 'kick' || p.attack.id === 'low' || p.attack.id === 'elbow' ? 0.6 : 0.55;
           return { angry, aa: inWindow ? 0.45 : 0.1 };
         }
-        if (p.action === 'grabbed') return { surprised: 0.7, oh: 0.55, sad: 0.3, blink: Math.min(1, p.actionTime * 3) };
         if (p.action === 'hurt') return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };
+        if (p.action === 'held') return { surprised: 0.35, sad: 0.5, blink: 0.35 };
+        if (p.action === 'getup') return { sad: 0.45, blink: 0.5 };
         if (p.action === 'walk') return { relaxed: 0.25 };
         return { relaxed: 0.4 };
       })();
-      playerModel.retarget(player.rig, pose, dt, p.action === 'grabbed' ? 0.35 : p.action === 'hurt' ? 0.75 : p.action === 'down' ? 0.55 : p.action === 'walk' ? 0.85 : p.action === 'idle' ? 0.85 : 1, expressions);
+      playerModel.retarget(player.rig, pose, dt, p.action === 'hurt' ? 0.75 : p.action === 'down' ? 0.55 : p.action === 'held' ? 0.9 : p.action === 'getup' ? 0.8 : p.action === 'walk' ? 0.85 : p.action === 'idle' ? 0.85 : 1, expressions);
     }
   }
 
@@ -1341,6 +1395,14 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         const def = ENEMIES[enemy.kind];
         const move = def.attacks.find((m) => m.id === enemy.attackId) ?? def.attacks[0];
         id = move?.motion ?? 'attack';
+        key = `${id}#${enemy.attackSerial}`;
+        blend = 0.05;
+        break;
+      }
+      case 'hold': {
+        const def = ENEMIES[enemy.kind];
+        const move = def.attacks.find((m) => m.id === enemy.attackId);
+        id = move?.hold?.motion ?? 'idle';
         key = `${id}#${enemy.attackSerial}`;
         blend = 0.05;
         break;
@@ -1381,11 +1443,14 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     // Hit flash (white-hot emissive + brief scale pop on all toon materials).
     const def = ENEMIES[enemy.kind];
     const flashing = enemy.flash > 0 && enemy.action !== 'defeated';
-    if (flashing !== actor.flashOn) {
-      actor.flashOn = flashing;
+    const mode: EnemyActor['emissiveMode'] = flashing ? 'hit' : 'none';
+    if (mode !== actor.emissiveMode) {
+      actor.emissiveMode = mode;
+      const color = mode === 'hit' ? 0xfff0c8 : 0x000000;
+      const intensity = mode === 'hit' ? 0.9 : 1;
       for (const mat of actor.flashMats) {
-        mat.emissive.setHex(flashing ? 0xfff0c8 : 0x000000);
-        mat.emissiveIntensity = flashing ? 0.9 : 1;
+        mat.emissive.setHex(color);
+        mat.emissiveIntensity = intensity;
       }
     }
     actor.rig.root.scale.setScalar(def.scale * (1 + Math.max(0, enemy.flash) * 0.55));
@@ -1545,6 +1610,27 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         comboCount = 0;
         comboDamage = 0;
         comboWrap.classList.remove('is-on', 'is-pulse', 'is-ko');
+      } else if (event.type === 'enemy-grab') {
+        // The grab connects: a dull clench flash + heavy ring around the victim.
+        spawnSpark(event.x, 1.1, 'enemy');
+        spawnHitLight(event.x, 1.15, 0xffcf8a, 12, 0.26);
+        spawnShockRing(event.x, 1.05, 0xffcf8a, 0.8, 0.3);
+        camKick = Math.max(camKick, 0.2);
+        triggerFlash('light');
+      } else if (event.type === 'hold-tick') {
+        // Squeeze tick: tighter, darker red pulse so it reads as harm to the player.
+        spawnSpark(event.x, 1.12, 'enemy');
+        spawnHitLight(event.x, 1.15, 0xff8a6a, 9, 0.22);
+        spawnShockRing(event.x, 1.05, 0xff8a6a, 0.55, 0.22);
+        camKick = Math.max(camKick, 0.12);
+        triggerFlash('enemy');
+      } else if (event.type === 'hold-escape') {
+        // Mashing free: a bright burst throws the holder off.
+        spawnSpark(event.x, 1.1, 'player');
+        spawnShockRing(event.x, 1.1, 0x9fd4ff, 1.0, 0.34);
+        spawnBolt(event.x, 1.2, 0x9fd4ff, 3);
+        camKick = Math.max(camKick, 0.22);
+        triggerFlash('light');
       }
     }
     comboTimer = Math.max(0, comboTimer - dt);
@@ -1560,6 +1646,24 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     if (ready !== gaugeReady) {
       gaugeReady = ready;
       gaugeEl.classList.toggle('is-ready', ready);
+    }
+    // Hold escape gauge: visible only while the player is pinned in a hold.
+    const holder =
+      state.player.action === 'held' && state.player.heldBy != null
+        ? state.enemies.find((enemy) => enemy.id === state.player.heldBy && enemy.action === 'hold')
+        : undefined;
+    const escapeHold = holder ? ENEMIES[holder.kind].attacks.find((m) => m.id === holder.attackId)?.hold : undefined;
+    if (holder && escapeHold) {
+      if (!escapeShown) {
+        escapeShown = true;
+        escapeEl.classList.add('is-on');
+      }
+      escapeFill.style.transform = `scaleX(${Math.min(1, state.player.escape / escapeHold.escapePresses).toFixed(3)})`;
+      escapeEl.classList.toggle('is-urgent', holder.actionTime > escapeHold.duration - 0.45);
+    } else if (escapeShown) {
+      escapeShown = false;
+      escapeEl.classList.remove('is-on', 'is-urgent');
+      escapeFill.style.transform = 'scaleX(0)';
     }
     // Combo / special aura (world light + soft glow sprite on the player).
     const specialing = state.player.action === 'attack' && state.player.attack?.id === 'special';
@@ -1663,6 +1767,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     gaugeFill.style.transform = 'scaleX(0)';
     gaugeReady = false;
     gaugeEl.classList.remove('is-ready');
+    escapeShown = false;
+    escapeEl.classList.remove('is-on', 'is-urgent');
+    escapeFill.style.transform = 'scaleX(0)';
+    smoothedPlayerX = STAGE.startX;
+    smoothedPlayerZ = PLAYER_Z;
     specialBanner.classList.remove('is-show');
     specialRays.classList.remove('is-show');
     finishBanner.classList.remove('is-show', 'is-mega');
@@ -1690,6 +1799,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     flashEl.remove();
     comboWrap.remove();
     gaugeEl.remove();
+    escapeEl.remove();
     specialBanner.remove();
     specialRays.remove();
     sunBeams.remove();
@@ -1741,6 +1851,22 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     reset,
     resize,
     dispose,
+    probe() {
+      const names = ['chest', 'head', 'armR', 'forearmR', 'handR', 'armL', 'forearmL', 'handL'] as const;
+      const read = (rig: Rig): Record<string, [number, number, number]> => {
+        rig.root.updateMatrixWorld(true);
+        const v = new THREE.Vector3();
+        const out: Record<string, [number, number, number]> = {};
+        for (const name of names) {
+          rig.joints[name].getWorldPosition(v);
+          out[name] = [Number(v.x.toFixed(3)), Number(v.y.toFixed(3)), Number(v.z.toFixed(3))];
+        }
+        return out;
+      };
+      const enemyOut: Record<number, Record<string, [number, number, number]>> = {};
+      for (const [id, actor] of enemies) enemyOut[id] = read(actor.rig);
+      return { player: read(playerRig), enemies: enemyOut };
+    },
     stats: () => ({
       active: {
         sparks: sparks.length,

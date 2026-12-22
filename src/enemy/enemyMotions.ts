@@ -709,173 +709,6 @@ const ENEMY_RUSH = defineMotion({
   ],
 });
 
-// ------------------------------------------------------------------ enemy-grab (both-hands grab -> hold -> throw, 1.30s; grab at 0.40s, throw at 0.95s)
-const GRAB_REACH = v(
-  {
-    hips: d(0, 4, 0),
-    spine: d(6, 2, 0),
-    chest: d(10, 3, 0),
-    neck: d(-4, 0, 0),
-    head: d(-6, 0, 0),
-    armR: d(-74, 0, 6),
-    forearmR: d(-32, 0, 0),
-    armL: d(-78, 0, 4),
-    forearmL: d(-30, 0, 0),
-    legL: d(-16, 0, 9),
-    shinL: d(43, 0, 0),
-    footL: d(-27, 0, 0),
-    legR: d(16, 0, -10),
-    shinR: d(16, 0, 0),
-    footR: d(-30, 0, 0),
-  },
-  [0.02, -0.058, 0.025],
-);
-
-const GRAB_CATCH = v(
-  {
-    hips: d(0, 0, 0),
-    spine: d(4, 0, 0),
-    chest: d(6, 0, 0),
-    neck: d(-2, 0, 0),
-    head: d(-3, 0, 0),
-    armR: d(-68, 0, -22),
-    forearmR: d(-52, 0, 0),
-    armL: d(-68, 0, 22),
-    forearmL: d(-52, 0, 0),
-    legL: d(-14, 0, 10),
-    shinL: d(42, 0, 0),
-    footL: d(-28, 0, 0),
-    legR: d(15, 0, -10),
-    shinR: d(15, 0, 0),
-    footR: d(-30, 0, 0),
-  },
-  [0.01, -0.06, 0.018],
-);
-
-const GRAB_LIFT = v(
-  {
-    hips: d(-2, -4, 0),
-    spine: d(-2, -2, 0),
-    chest: d(-3, -3, 0),
-    neck: d(2, 0, 0),
-    head: d(4, 0, 0),
-    armR: d(-86, 0, -26),
-    forearmR: d(-74, 0, 0),
-    armL: d(-86, 0, 26),
-    forearmL: d(-74, 0, 0),
-    legL: d(-10, 0, 10),
-    shinL: d(40, 0, 0),
-    footL: d(-30, 0, 0),
-    legR: d(12, 0, -10),
-    shinR: d(14, 0, 0),
-    footR: d(-26, 0, 0),
-  },
-  [0, -0.056, 0.004],
-);
-
-const GRAB_SHAKE = v(
-  {
-    hips: d(-1, 2, 0),
-    spine: d(-1, 0, 0),
-    chest: d(-2, -2, 0),
-    neck: d(2, 0, 0),
-    head: d(3, 0, 0),
-    armR: d(-84, 0, -28),
-    forearmR: d(-68, 0, 0),
-    armL: d(-88, 0, 24),
-    forearmL: d(-76, 0, 0),
-    legL: d(-10, 0, 10),
-    shinL: d(40, 0, 0),
-    footL: d(-30, 0, 0),
-    legR: d(12, 0, -10),
-    shinR: d(14, 0, 0),
-    footR: d(-26, 0, 0),
-  },
-  [0.005, -0.054, 0.008],
-);
-
-const GRAB_THROW = v(
-  {
-    hips: d(6, 6, 0),
-    spine: d(12, 3, 0),
-    chest: d(16, 5, 0),
-    neck: d(-6, -3, 0),
-    head: d(-8, -6, 0),
-    armR: d(-30, 0, -10),
-    forearmR: d(-18, 0, 0),
-    armL: d(-30, 0, 10),
-    forearmL: d(-18, 0, 0),
-    legL: d(-20, 0, 9),
-    shinL: d(44, 0, 0),
-    footL: d(-24, 0, 0),
-    legR: d(20, 0, -10),
-    shinR: d(18, 0, 0),
-    footR: d(-30, 0, 0),
-  },
-  [0.02, -0.06, 0.04],
-);
-
-const GRAB_RETRACT = v(
-  {
-    hips: d(0, 0, 0),
-    spine: d(4, 0, 0),
-    chest: d(7, 0, 0),
-    neck: d(-2, 0, 0),
-    head: d(-3, 0, 0),
-    armR: d(-30, 0, 8),
-    forearmR: d(-46, 0, 0),
-    armL: d(-34, 0, 12),
-    forearmL: d(-54, 0, 0),
-    legL: d(-14, 0, 10),
-    shinL: d(42, 0, 0),
-    footL: d(-28, 0, 0),
-    legR: d(15, 0, -10),
-    shinR: d(16, 0, 0),
-    footR: d(-28, 0, 0),
-  },
-  [0.008, -0.062, 0.01],
-);
-
-const GRAB_SETTLE = v(
-  {
-    hips: d(0, 0, 0),
-    spine: d(2, 0, 0),
-    chest: d(5, 0, 0),
-    neck: d(-2, 0, 0),
-    head: d(-3, 0, 0),
-    armR: d(-16, 0, 17),
-    forearmR: d(-60, 0, 0),
-    armL: d(-27, 0, 19),
-    forearmL: d(-76, 0, 0),
-    legL: d(-13, 0, 10),
-    shinL: d(43, 0, 0),
-    footL: d(-30, 0, 0),
-    legR: d(14, 0, -10),
-    shinR: d(18, 0, 0),
-    footR: d(-26, 0, 0),
-  },
-  [0, -0.063, 0],
-);
-
-const ENEMY_GRAB = defineMotion({
-  id: 'enemy-grab',
-  label: 'つかみ',
-  sublabel: 'GRAB',
-  duration: 1.3,
-  loop: false,
-  keys: [
-    k(0, BASE, 'easeInOutSine'),
-    k(0.2, GRAB_REACH, 'easeInOutSine'),
-    k(0.4, GRAB_CATCH, 'easeInOutSine'),
-    k(0.58, GRAB_LIFT, 'easeInOutSine'),
-    k(0.76, GRAB_SHAKE, 'easeInOutSine'),
-    k(0.95, GRAB_THROW, 'easeInOutSine'),
-    k(1.1, GRAB_RETRACT, 'easeInOutSine'),
-    k(1.22, GRAB_SETTLE, 'easeInOutSine'),
-    k(1.3, BASE),
-  ],
-});
-
 // ------------------------------------------------------------------ hurt (flinch, 0.34s)
 const HURT_RECOIL = v(
   {
@@ -1193,7 +1026,228 @@ const ENEMY_GETUP = defineMotion({
   ],
 });
 
-export const ENEMY_MOTIONS = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_KICK, ENEMY_RUSH, ENEMY_SWEEP, ENEMY_GRAB, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP] satisfies Motion[];
+// ------------------------------------------------------------------ enemy-headlock (boss grab, 0.56s, pin at 0.34s)
+// The boss turns side-on and swings his left (camera-side) arm around the
+// player's neck. At 0.34s the pose reaches the clamp; if the grab connects the
+// game switches to enemy-headlock-hold from there (the hold loop starts on the
+// same clamp pose), otherwise the arm settles and he recovers.
+const HEADLOCK_TORSO = {
+  hips: d(0, -14, 0),
+  spine: d(12, -8, 0),
+  chest: d(14, -14, 0),
+  neck: d(-4, 8, 0),
+  head: d(8, 14, 0),
+  armR: d(-38, -6, -20),
+  forearmR: d(-112, 0, 0),
+  handR: d(0, 0, 0),
+  legL: d(-30, 0, 10),
+  shinL: d(48, 0, 0),
+  footL: d(-18, 0, 0),
+  legR: d(18, 0, -10),
+  shinR: d(22, 0, 0),
+  footR: d(-40, 0, 0),
+};
+const HEADLOCK_ARM = {
+  armL: d(-21, -17, 57),
+  forearmL: d(-125, 0, -17),
+  handL: d(0, 0, 0),
+};
+// Clamp pose (arm crook around the player's neck, hand across the far side).
+const HEADLOCK_CLAMP: Pose = v({ ...HEADLOCK_TORSO, ...HEADLOCK_ARM }, [0, -0.12, 0.06]);
+// Squeeze beat: chest drops, forearm tightens across the throat.
+const HEADLOCK_SQUEEZE: Pose = v(
+  {
+    ...HEADLOCK_TORSO,
+    spine: d(14, -8, 0),
+    chest: d(16, -14, 0),
+    head: d(11, 14, 0),
+    armL: d(-24, -17, 58),
+    forearmL: d(-129, 0, -17),
+    legL: d(-32, 0, 10),
+    shinL: d(52, 0, 0),
+    footL: d(-20, 0, 0),
+  },
+  [0, -0.128, 0.06],
+);
+// Shake beat: torso rocks the victim the other way.
+const HEADLOCK_SHAKE: Pose = v(
+  {
+    ...HEADLOCK_TORSO,
+    hips: d(0, -11, 0),
+    spine: d(12, -6, 0),
+    armL: d(-21, -17, 59),
+    forearmL: d(-123, 0, -17),
+  },
+  [-0.012, -0.118, 0.06],
+);
+
+const HEADLOCK_WINDUP: Pose = v(
+  {
+    hips: d(0, 8, 0),
+    spine: d(10, 5, 0),
+    chest: d(12, 8, 0),
+    neck: d(-2, -4, 0),
+    head: d(2, -6, 0),
+    armL: d(-38, 0, 46),
+    forearmL: d(-92, 0, 0),
+    armR: d(-24, 0, -14),
+    forearmR: d(-84, 0, 0),
+    legL: d(-22, 0, 10),
+    shinL: d(40, 0, 0),
+    footL: d(-18, 0, 0),
+    legR: d(16, 0, -10),
+    shinR: d(20, 0, 0),
+    footR: d(-36, 0, 0),
+  },
+  [-0.02, -0.09, 0.02],
+);
+const HEADLOCK_REACH: Pose = v(
+  {
+    ...HEADLOCK_TORSO,
+    hips: d(0, -13, 0),
+    spine: d(13, -8, 0),
+    chest: d(15, -13, 0),
+    armL: d(-24, -15, 55),
+    forearmL: d(-110, 0, -14),
+  },
+  [0, -0.11, 0.06],
+);
+
+const ENEMY_HEADLOCK = defineMotion({
+  id: 'enemy-headlock',
+  label: 'ヘッドロック',
+  sublabel: 'HEADLOCK',
+  duration: 0.56,
+  loop: false,
+  keys: [
+    k(0, BASE, 'easeInOutSine'),
+    k(0.14, HEADLOCK_WINDUP, 'easeInOutSine'),
+    k(0.34, HEADLOCK_REACH, 'easeInQuad'),
+    k(0.44, HEADLOCK_CLAMP, 'easeInOutSine'),
+    k(0.56, HEADLOCK_CLAMP),
+  ],
+});
+
+// ------------------------------------------------------------------ enemy-headlock-hold (1.3s loop)
+// Tighten → ease → shake → back. Synced with the player's `held` loop (also 1.3s).
+const ENEMY_HEADLOCK_HOLD = defineMotion({
+  id: 'enemy-headlock-hold',
+  label: 'ヘッドロック保持',
+  sublabel: 'HEADLOCK HOLD',
+  duration: 1.3,
+  loop: true,
+  keys: [
+    k(0, HEADLOCK_CLAMP, 'easeInOutSine'),
+    k(0.34, HEADLOCK_SQUEEZE, 'easeInOutSine'),
+    k(0.66, HEADLOCK_CLAMP, 'easeInOutSine'),
+    k(0.98, HEADLOCK_SHAKE, 'easeInOutSine'),
+    k(1.3, HEADLOCK_CLAMP),
+  ],
+});
+
+// ------------------------------------------------------------------ enemy-headlock-finish (throw down, 1.06s, slam at 0.46s)
+const FINISH_HOIST: Pose = v(
+  {
+    ...HEADLOCK_TORSO,
+    hips: d(-4, -12, 0),
+    spine: d(2, -8, 0),
+    chest: d(0, -12, 0),
+    neck: d(-2, 8, 0),
+    head: d(2, 12, 0),
+    armL: d(-48, -14, 52),
+    forearmL: d(-128, 0, -17),
+    armR: d(-52, -8, -24),
+    forearmR: d(-96, 0, 0),
+    legL: d(-18, 0, 10),
+    shinL: d(26, 0, 0),
+    footL: d(-8, 0, 0),
+    legR: d(10, 0, -10),
+    shinR: d(10, 0, 0),
+    footR: d(-20, 0, 0),
+  },
+  [0, -0.04, 0.02],
+);
+const FINISH_SLAM: Pose = v(
+  {
+    ...HEADLOCK_TORSO,
+    hips: d(10, -12, 0),
+    spine: d(25, -8, 0),
+    chest: d(22, -12, 0),
+    neck: d(-4, 8, 0),
+    head: d(4, 10, 0),
+    armL: d(-12, -12, 40),
+    forearmL: d(-36, 0, -10),
+    armR: d(-20, -8, -30),
+    forearmR: d(-70, 0, 0),
+    legL: d(-44, 0, 10),
+    shinL: d(62, 0, 0),
+    footL: d(-20, 0, 0),
+    legR: d(26, 0, -10),
+    shinR: d(26, 0, 0),
+    footR: d(-52, 0, 0),
+  },
+  [0, -0.2, 0.12],
+);
+const FINISH_FOLLOW: Pose = v(
+  {
+    ...HEADLOCK_TORSO,
+    hips: d(12, -12, 0),
+    spine: d(25, -8, 0),
+    chest: d(24, -12, 0),
+    neck: d(-4, 8, 0),
+    head: d(4, 10, 0),
+    armL: d(0, -10, 36),
+    forearmL: d(-28, 0, -6),
+    armR: d(-16, -8, -32),
+    forearmR: d(-64, 0, 0),
+    legL: d(-48, 0, 10),
+    shinL: d(68, 0, 0),
+    footL: d(-22, 0, 0),
+    legR: d(28, 0, -10),
+    shinR: d(30, 0, 0),
+    footR: d(-58, 0, 0),
+  },
+  [0, -0.23, 0.14],
+);
+const FINISH_RISE: Pose = v(
+  {
+    ...HEADLOCK_TORSO,
+    hips: d(4, -6, 0),
+    spine: d(14, -4, 0),
+    chest: d(14, -6, 0),
+    neck: d(-2, 4, 0),
+    head: d(2, 6, 0),
+    armL: d(-18, -4, 34),
+    forearmL: d(-52, 0, -4),
+    armR: d(-20, -4, -22),
+    forearmR: d(-76, 0, 0),
+    legL: d(-26, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-16, 0, 0),
+    legR: d(18, 0, -10),
+    shinR: d(22, 0, 0),
+    footR: d(-40, 0, 0),
+  },
+  [0, -0.11, 0.05],
+);
+
+const ENEMY_HEADLOCK_FINISH = defineMotion({
+  id: 'enemy-headlock-finish',
+  label: '投げ落とし',
+  sublabel: 'SLAM',
+  duration: 1.06,
+  loop: false,
+  keys: [
+    k(0, HEADLOCK_CLAMP, 'easeInOutSine'),
+    k(0.18, FINISH_HOIST, 'easeInOutSine'),
+    k(0.46, FINISH_SLAM, 'easeInOutSine'),
+    k(0.6, FINISH_FOLLOW, 'easeInOutSine'),
+    k(0.82, FINISH_RISE, 'easeInOutSine'),
+    k(1.06, BASE),
+  ],
+});
+
+export const ENEMY_MOTIONS = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_KICK, ENEMY_RUSH, ENEMY_SWEEP, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP, ENEMY_HEADLOCK, ENEMY_HEADLOCK_HOLD, ENEMY_HEADLOCK_FINISH] satisfies Motion[];
 
 /** Every enemy motion id, derived from the authored motions. */
 export type EnemyMotionId = (typeof ENEMY_MOTIONS)[number]['id'];

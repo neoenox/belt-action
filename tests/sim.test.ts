@@ -50,6 +50,26 @@ function triggerWave(state: GameState, waveIndex: number): void {
   stepGame(state, IDLE, DT);
 }
 
+/** Place the boss in front of the player on wave 3 and bias the AI roll to `roll`. */
+function placeBossForMove(state: GameState, roll: number): void {
+  state.rng = () => roll;
+  state.clearedWaves = 2;
+  triggerWave(state, 2);
+  state.player.x = 20;
+  state.player.facing = 1;
+  state.player.action = 'idle';
+  state.player.actionTime = 0;
+  state.player.invuln = 0;
+  state.player.hp = 100;
+  const boss = state.enemies[0]!;
+  boss.x = 20.9;
+  boss.facing = -1;
+  boss.action = 'wait';
+  boss.actionTime = 0;
+  boss.cooldown = 0;
+  drainEvents(state);
+}
+
 describe('game flow', () => {
   it('stays on the title screen until the game is started', () => {
     const state = createGame(() => 0.5);
@@ -490,6 +510,19 @@ describe('player attacks', () => {
     expect(state.enemies[0]!.action).toBe('defeated');
     expect(state.hitstop).toBeGreaterThanOrEqual(ATTACKS.punch.hitstop + 0.085);
     expect(state.shake).toBeGreaterThanOrEqual(0.54);
+
+    advance(state, 0.7);
+    expect(state.shake).toBe(0);
+  });
+
+  it('decays camera shake back to zero even after clear or gameover', () => {
+    for (const phase of ['clear', 'gameover'] as const) {
+      const state = newGame();
+      state.phase = phase;
+      state.shake = 0.55;
+      advance(state, 0.6);
+      expect(state.shake).toBe(0);
+    }
   });
 
   it('queues a direct attack pressed during a swing and fires it when the swing ends', () => {
@@ -727,7 +760,7 @@ describe('enemy AI and damage to the player', () => {
 
   it('picks a grunt kick by weight and applies its damage, reach and knockback', () => {
     const state = newGame();
-    state.rng = () => 0.8; // roll picks the kick (weights: punch 0.50, kick 0.35, grab 0.15)
+    state.rng = () => 0.6; // roll picks the kick (weights: punch 0.35, kick 0.30)
     triggerWave(state, 0);
     state.player.x = 5;
     state.player.facing = 1;
@@ -816,85 +849,10 @@ describe('enemy AI and damage to the player', () => {
     expect(state.player.x).toBeCloseTo(20 - heavy.knockback, 5);
   });
 
-  it('grab holds the player in place, then throws for damage and knockback', () => {
-    const state = newGame();
-    state.rng = () => 0.95; // grunt weights: punch .50, kick .35, grab .15 -> roll picks grab
-    triggerWave(state, 0);
-    state.player.x = 5;
-    state.player.facing = 1;
-    state.player.action = 'idle';
-    state.player.invuln = 0;
-    state.player.hp = 100;
-    placePassive(state, 1, 12);
-    const enemy = state.enemies[0]!;
-    enemy.x = 5.9;
-    enemy.facing = -1;
-    enemy.action = 'wait';
-    enemy.actionTime = 0;
-    enemy.cooldown = 0;
-    drainEvents(state);
-
-    stepGame(state, IDLE, DT);
-    expect(enemy.action).toBe('attack');
-    expect(enemy.attackId).toBe('grab');
-    expect(drainEvents(state).find((e) => e.type === 'enemy-attack')).toMatchObject({ attack: 'grab' });
-
-    expect(advanceUntil(state, () => state.player.action === 'grabbed', 1.5)).toBe(true);
-    expect(enemy.grabConnected).toBe(true);
-    const holdX = 5.9 - 0.62;
-    expect(state.player.x).toBeCloseTo(holdX, 5);
-    expect(state.player.facing).toBe(1);
-    expect(state.player.hp).toBe(100);
-
-    // No escaping with movement or attack inputs while held.
-    for (let i = 0; i < 5; i++) stepGame(state, { left: true, right: false, attack: 'combo' }, DT);
-    expect(state.player.action).toBe('grabbed');
-    expect(state.player.x).toBeCloseTo(holdX, 5);
-    expect(state.player.hp).toBe(100);
-
-    const throwAtk = ENEMIES.grunt.attacks.find((a) => a.id === 'grab')!;
-    const thrown = advanceUntil(state, () => state.player.hp < 100, 2);
-    expect(thrown).toBe(true);
-    expect(state.player.hp).toBe(100 - throwAtk.grab!.damage);
-    expect(state.player.action).toBe('hurt');
-    expect(state.player.x).toBeCloseTo(holdX - throwAtk.grab!.knockback, 5);
-    expect(state.player.grabbedBy).toBeNull();
-    expect(enemy.grabReleased).toBe(true);
-    const hits = drainEvents(state).filter((e) => e.type === 'enemy-hit');
-    expect(hits).toHaveLength(1);
-    expect(hits[0]).toMatchObject({ damage: throwAtk.grab!.damage });
-  });
-
-  it('grab whiffs while the player is invulnerable', () => {
-    const state = newGame();
-    state.rng = () => 0.95;
-    triggerWave(state, 0);
-    state.player.x = 5;
-    state.player.facing = 1;
-    state.player.action = 'idle';
-    state.player.invuln = 0.9;
-    state.player.hp = 100;
-    placePassive(state, 1, 12);
-    const enemy = state.enemies[0]!;
-    enemy.x = 5.9;
-    enemy.facing = -1;
-    enemy.action = 'wait';
-    enemy.actionTime = 0;
-    enemy.cooldown = 0;
-    drainEvents(state);
-
-    stepGame(state, IDLE, DT);
-    expect(enemy.attackId).toBe('grab');
-    advance(state, 1.5, IDLE);
-    expect(state.player.hp).toBe(100);
-    expect(state.player.action).toBe('idle');
-    expect(enemy.grabConnected).toBe(false);
-    expect(drainEvents(state).some((e) => e.type === 'enemy-hit')).toBe(false);
-  });
 
   it('boss rush combo lands both hits when the first jab connects', () => {
     const state = newGame();
-    state.rng = () => 0.75; // boss weights: attack .40, kick .25, combo .20 -> 0.65..0.85 picks combo
+    state.rng = () => 0.55; // boss weights: attack .25, kick .20, combo .20, headlock .25, heavy .10 -> roll .55 picks combo
     state.clearedWaves = 2;
     triggerWave(state, 2);
     state.player.x = 20;
@@ -931,7 +889,7 @@ describe('enemy AI and damage to the player', () => {
 
   it('boss rush combo follow-up does not land when the first jab misses', () => {
     const state = newGame();
-    state.rng = () => 0.75;
+    state.rng = () => 0.55; // combo sits in the 0.45-0.65 band (see weights above)
     state.clearedWaves = 2;
     triggerWave(state, 2);
     state.player.x = 20;
@@ -963,5 +921,144 @@ describe('enemy AI and damage to the player', () => {
     stepGame(state, IDLE, 0.05);
     expect(state.hitstop).toBe(0);
     expect(state.time - before).toBeCloseTo(0.03, 6);
+  });
+
+  it('boss headlock grab pins the player at the hold anchor and ticks squeeze damage', () => {
+    const state = newGame();
+    placeBossForMove(state, 0.7); // boss weights: attack .25, kick .20, combo .20, headlock .25, heavy .10 -> headlock
+    const boss = state.enemies[0]!;
+    stepGame(state, IDLE, DT);
+    expect(boss.action).toBe('attack');
+    expect(boss.attackId).toBe('headlock');
+    expect(drainEvents(state).find((e) => e.type === 'enemy-attack')).toMatchObject({ attack: 'headlock' });
+
+    expect(advanceUntil(state, () => state.player.action === 'held', 1.5)).toBe(true);
+    const hold = ENEMIES.boss.attacks.find((a) => a.id === 'headlock')!.hold!;
+    expect(boss.action).toBe('hold');
+    expect(boss.holdAnchor).toEqual(hold.anchor);
+    expect(state.player.heldBy).toBe(boss.id);
+    expect(state.player.hp).toBe(100);
+    expect(state.player.facing).toBe(1); // boss faces -1, so the pinned player faces +1 toward the boss
+    expect(state.player.x).toBeCloseTo(boss.x + boss.facing * hold.anchor.forward, 5);
+    expect(drainEvents(state).some((e) => e.type === 'enemy-grab')).toBe(true);
+
+    // Walking during the hold cannot pull the player out of the anchor.
+    advance(state, 0.1, LEFT);
+    expect(state.player.x).toBeCloseTo(boss.x + boss.facing * hold.anchor.forward, 5);
+    expect(state.player.action).toBe('held');
+
+    // Squeeze ticks every tickInterval (0.4 / 0.8 / 1.2 s across the 1.3 s hold).
+    expect(advanceUntil(state, () => state.player.hp === 95, 1)).toBe(true);
+    const tickEvents = drainEvents(state).filter((e) => e.type === 'hold-tick');
+    expect(tickEvents).toHaveLength(1);
+    expect(tickEvents[0]).toMatchObject({ enemyId: boss.id, damage: hold.tickDamage });
+    expect(advanceUntil(state, () => state.player.hp === 90, 1)).toBe(true);
+    expect(advanceUntil(state, () => state.player.hp === 85, 1)).toBe(true);
+    expect(state.player.action).toBe('held');
+  });
+
+  it('mashing attack breaks the boss headlock and staggers the boss', () => {
+    const state = newGame();
+    placeBossForMove(state, 0.7);
+    const boss = state.enemies[0]!;
+    stepGame(state, IDLE, DT);
+    expect(advanceUntil(state, () => state.player.action === 'held', 1.5)).toBe(true);
+    const hold = ENEMIES.boss.attacks.find((a) => a.id === 'headlock')!.hold!;
+    advance(state, 0.12); // let the grab hitstop expire before mashing
+    const mash: InputState = { left: false, right: false, attack: 'combo' };
+    for (let i = 0; i < hold.escapePresses - 1; i++) stepGame(state, mash, DT);
+    expect(state.player.action).toBe('held');
+    expect(state.player.escape).toBe(hold.escapePresses - 1);
+    drainEvents(state);
+
+    stepGame(state, mash, DT);
+    expect(state.player.action).toBe('idle');
+    expect(state.player.heldBy).toBeNull();
+    expect(state.player.escape).toBe(0);
+    expect(state.player.invuln).toBeGreaterThan(STAGE.invulnTime * 0.9);
+    expect(boss.action).toBe('hurt');
+    expect(boss.stun).toBe(hold.escapeStun);
+    expect(boss.holdAnchor).toBeNull();
+    expect(drainEvents(state).some((e) => e.type === 'hold-escape')).toBe(true);
+  });
+
+  it('headlock times out into the slam follow-up, knocks the player down, then they get up', () => {
+    const state = newGame();
+    placeBossForMove(state, 0.7);
+    const boss = state.enemies[0]!;
+    stepGame(state, IDLE, DT);
+    expect(advanceUntil(state, () => state.player.action === 'held', 1.5)).toBe(true);
+    const hold = ENEMIES.boss.attacks.find((a) => a.id === 'headlock')!.hold!;
+    const finish = ENEMIES.boss.attacks.find((a) => a.id === hold.finish)!;
+    const pinnedX = boss.x + boss.facing * hold.anchor.forward;
+
+    // Hold timer expires: the boss moves on to the slam and the third tick has landed.
+    expect(advanceUntil(state, () => boss.action === 'attack' && boss.attackId === hold.finish, 3)).toBe(true);
+    expect(state.player.hp).toBe(100 - hold.tickDamage * 3);
+    expect(state.player.action).toBe('held');
+    expect(state.player.x).toBeCloseTo(pinnedX, 5);
+    expect(drainEvents(state).some((e) => e.type === 'enemy-attack' && e.attack === hold.finish)).toBe(true);
+
+    // Slam lands at its active frame: knockdown + knockback, no hold anchor left.
+    const beforeSlam = 100 - hold.tickDamage * 3;
+    expect(advanceUntil(state, () => state.player.hp < beforeSlam, 1.5)).toBe(true);
+    expect(state.player.hp).toBe(beforeSlam - finish.damage);
+    expect(state.player.action).toBe('down');
+    expect(state.player.heldBy).toBeNull();
+    expect(state.player.x).toBeCloseTo(pinnedX + boss.facing * finish.knockback, 5);
+    expect(boss.holdAnchor).toBeNull();
+
+    // Non-lethal knockdown: lies for playerDownTime, rises for playerGetupTime, then gets invulnerability.
+    advance(state, 0.95);
+    expect(state.player.action).toBe('down');
+    expect(advanceUntil(state, () => state.player.action === 'getup', 0.3)).toBe(true);
+    expect(advanceUntil(state, () => state.player.action === 'idle', 1.5)).toBe(true);
+    expect(state.player.invuln).toBeGreaterThan(STAGE.invulnTime * 0.8);
+    expect(state.player.hp).toBe(beforeSlam - finish.damage);
+  });
+
+  it('a squeeze tick that drops the player to zero HP ends the run', () => {
+    const state = newGame();
+    placeBossForMove(state, 0.7);
+    const boss = state.enemies[0]!;
+    stepGame(state, IDLE, DT);
+    expect(advanceUntil(state, () => state.player.action === 'held', 1.5)).toBe(true);
+    const hold = ENEMIES.boss.attacks.find((a) => a.id === 'headlock')!.hold!;
+    state.player.hp = hold.tickDamage;
+    drainEvents(state);
+
+    expect(advanceUntil(state, () => state.phase === 'gameover', 1.2)).toBe(true);
+    expect(state.player.hp).toBe(0);
+    expect(state.player.action).toBe('down');
+    expect(state.player.heldBy).toBeNull();
+    expect(boss.action).toBe('wait');
+    expect(boss.holdAnchor).toBeNull();
+    const types = drainEvents(state).map((e) => e.type);
+    expect(types).toContain('hold-tick');
+    expect(types).toContain('player-down');
+    expect(types).toContain('gameover');
+  });
+
+  it('the headlock grab whiffs on invulnerability and the weight-0 finish is never an AI pick', () => {
+    const state = newGame();
+    placeBossForMove(state, 0.7);
+    state.player.invuln = 0.9;
+    const boss = state.enemies[0]!;
+    stepGame(state, IDLE, DT);
+    expect(boss.attackId).toBe('headlock');
+    advance(state, 0.6, IDLE);
+    expect(state.player.action).toBe('idle');
+    expect(state.player.heldBy).toBeNull();
+    expect(state.player.hp).toBe(100);
+    expect(boss.action).not.toBe('hold');
+    expect(drainEvents(state).some((e) => e.type === 'enemy-grab')).toBe(false);
+
+    const finish = ENEMIES.boss.attacks.find((a) => a.id === 'headlock-finish')!;
+    expect(finish.weight).toBe(0);
+    expect(finish.triggerRange).toBe(0);
+    const state2 = newGame();
+    placeBossForMove(state2, 0.999); // highest roll still lands on heavy, never the weight-0 finish
+    stepGame(state2, IDLE, DT);
+    expect(state2.enemies[0]!.attackId).toBe('heavy');
   });
 });
