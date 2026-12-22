@@ -1247,7 +1247,215 @@ const ENEMY_HEADLOCK_FINISH = defineMotion({
   ],
 });
 
-export const ENEMY_MOTIONS = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_KICK, ENEMY_RUSH, ENEMY_SWEEP, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP, ENEMY_HEADLOCK, ENEMY_HEADLOCK_HOLD, ENEMY_HEADLOCK_FINISH] satisfies Motion[];
+// ------------------------------------------------------------------ enemy-armhold (grunt grabs the player's arm, 0.54s, pin at 0.30s)
+// The grunt catches the player's wrist with his right hand, holds it up between
+// them, and drives a knee into the belly if the player fails to shake free.
+const ARMHOLD_TORSO = {
+  hips: d(0, 8, 0),
+  spine: d(5, 5, 0),
+  chest: d(7, 7, 0),
+  neck: d(-3, -5, 0),
+  head: d(-5, -8, 0),
+  armL: d(-30, 4, 22),
+  forearmL: d(-78, 0, 0),
+  handL: d(0, 0, 0),
+  legL: d(-16, 0, 9),
+  shinL: d(40, 0, 0),
+  footL: d(-24, 0, 0),
+  legR: d(14, 0, -10),
+  shinR: d(20, 0, 0),
+  footR: d(-26, 0, 0),
+};
+const ARMHOLD_WINDUP_POSE = v(
+  {
+    ...ARMHOLD_TORSO,
+    hips: d(0, 2, 0),
+    spine: d(2, 1, 0),
+    chest: d(3, 2, 0),
+    armR: d(-36, 0, -14),
+    forearmR: d(-84, 0, 0),
+    handR: d(0, 0, 0),
+  },
+  [-0.02, -0.066, -0.01],
+);
+const ARMHOLD_REACH_POSE = v(
+  {
+    ...ARMHOLD_TORSO,
+    hips: d(0, 12, 0),
+    spine: d(6, 6, 0),
+    chest: d(8, 9, 0),
+    armR: d(-82, -6, -18),
+    forearmR: d(-14, 0, 0),
+    handR: d(0, 0, 0),
+  },
+  [0.01, -0.062, 0.05],
+);
+const ARMHOLD_GRIP_POSE = v(
+  {
+    ...ARMHOLD_TORSO,
+    armR: d(-72, -8, -16),
+    forearmR: d(-34, 0, 0),
+    handR: d(0, 0, 0),
+  },
+  [0, -0.072, 0.04],
+);
+const ARMHOLD_TUG_A = v(
+  {
+    ...ARMHOLD_TORSO,
+    hips: d(0, 5, 0),
+    spine: d(4, 3, 0),
+    chest: d(5, 5, 0),
+    armR: d(-64, -8, -18),
+    forearmR: d(-42, 0, 0),
+    handR: d(0, 0, 0),
+  },
+  [-0.012, -0.076, 0.035],
+);
+const ARMHOLD_TUG_B = v(
+  {
+    ...ARMHOLD_TORSO,
+    hips: d(0, 11, 0),
+    spine: d(6, 6, 0),
+    chest: d(8, 9, 0),
+    armR: d(-78, -8, -14),
+    forearmR: d(-28, 0, 0),
+    handR: d(0, 0, 0),
+  },
+  [0.008, -0.07, 0.045],
+);
+
+const ENEMY_ARMHOLD = defineMotion({
+  id: 'enemy-armhold',
+  label: '腕つかみ',
+  sublabel: 'ARM HOLD',
+  duration: 0.54,
+  loop: false,
+  keys: [
+    k(0, BASE, 'easeInOutSine'),
+    k(0.14, ARMHOLD_WINDUP_POSE, 'easeInOutSine'),
+    k(0.3, ARMHOLD_REACH_POSE, 'easeInQuad'),
+    k(0.4, ARMHOLD_GRIP_POSE, 'easeInOutSine'),
+    k(0.54, ARMHOLD_GRIP_POSE),
+  ],
+});
+
+// ------------------------------------------------------------------ enemy-armhold-hold (1.0s loop)
+// Tugging at the captured arm; synced with the player's `arm-held` loop (1.0s).
+const ENEMY_ARMHOLD_HOLD = defineMotion({
+  id: 'enemy-armhold-hold',
+  label: '腕つかみ保持',
+  sublabel: 'ARM HOLD',
+  duration: 1.0,
+  loop: true,
+  keys: [
+    k(0, ARMHOLD_GRIP_POSE, 'easeInOutSine'),
+    k(0.25, ARMHOLD_TUG_A, 'easeInOutSine'),
+    k(0.5, ARMHOLD_GRIP_POSE, 'easeInOutSine'),
+    k(0.75, ARMHOLD_TUG_B, 'easeInOutSine'),
+    k(1.0, ARMHOLD_GRIP_POSE),
+  ],
+});
+
+// ------------------------------------------------------------------ enemy-armhold-finish (knee to the belly, 0.84s, impact at 0.34s)
+const ARMHOLD_KNEE_CHAMBER = v(
+  {
+    ...ARMHOLD_TORSO,
+    hips: d(0, 6, 0),
+    spine: d(8, 2, 0),
+    chest: d(10, 4, 0),
+    armR: d(-56, -10, -18),
+    forearmR: d(-54, 0, 0),
+    handR: d(0, 0, 0),
+    legL: d(-14, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-28, 0, 0),
+    legR: d(-58, 0, -4),
+    shinR: d(108, 0, 0),
+    footR: d(8, 0, 0),
+  },
+  [0, -0.055, 0.03],
+);
+const ARMHOLD_KNEE_STRIKE = v(
+  {
+    ...ARMHOLD_TORSO,
+    hips: d(0, 16, 0),
+    spine: d(12, 6, 0),
+    chest: d(14, 10, 0),
+    neck: d(-4, -8, 0),
+    head: d(-6, -12, 0),
+    armR: d(-46, -10, -20),
+    forearmR: d(-66, 0, 0),
+    handR: d(0, 0, 0),
+    armL: d(14, 0, 20),
+    forearmL: d(-70, 0, 0),
+    legL: d(-18, 0, 10),
+    shinL: d(46, 0, 0),
+    footL: d(-28, 0, 0),
+    legR: d(-88, 0, -2),
+    shinR: d(96, 0, 0),
+    footR: d(22, 0, 0),
+  },
+  [0.02, -0.035, 0.07],
+);
+const ARMHOLD_KNEE_FOLLOW = v(
+  {
+    ...ARMHOLD_TORSO,
+    hips: d(0, 17, 0),
+    spine: d(13, 6, 0),
+    chest: d(15, 10, 0),
+    neck: d(-4, -8, 0),
+    head: d(-6, -12, 0),
+    armR: d(-42, -10, -22),
+    forearmR: d(-72, 0, 0),
+    handR: d(0, 0, 0),
+    armL: d(18, 0, 18),
+    forearmL: d(-68, 0, 0),
+    legL: d(-18, 0, 10),
+    shinL: d(46, 0, 0),
+    footL: d(-28, 0, 0),
+    legR: d(-92, 0, -2),
+    shinR: d(92, 0, 0),
+    footR: d(26, 0, 0),
+  },
+  [0.026, -0.03, 0.078],
+);
+const ARMHOLD_KNEE_RETRACT = v(
+  {
+    ...ARMHOLD_TORSO,
+    hips: d(0, 10, 0),
+    spine: d(7, 4, 0),
+    chest: d(9, 6, 0),
+    armR: d(-60, -8, -18),
+    forearmR: d(-46, 0, 0),
+    handR: d(0, 0, 0),
+    legL: d(-14, 0, 10),
+    shinL: d(42, 0, 0),
+    footL: d(-28, 0, 0),
+    legR: d(-46, 0, -6),
+    shinR: d(92, 0, 0),
+    footR: d(10, 0, 0),
+  },
+  [0.01, -0.06, 0.02],
+);
+
+const ENEMY_ARMHOLD_FINISH = defineMotion({
+  id: 'enemy-armhold-finish',
+  label: '腹部への膝蹴り',
+  sublabel: 'KNEE STRIKE',
+  duration: 0.84,
+  loop: false,
+  keys: [
+    k(0, ARMHOLD_GRIP_POSE, 'easeInOutSine'),
+    k(0.16, ARMHOLD_KNEE_CHAMBER, 'easeInOutSine'),
+    k(0.34, ARMHOLD_KNEE_STRIKE, 'easeInQuad'),
+    k(0.44, ARMHOLD_KNEE_FOLLOW, 'easeOutQuad'),
+    k(0.6, ARMHOLD_KNEE_RETRACT, 'easeInOutSine'),
+    k(0.72, BASE, 'easeInOutSine'),
+    k(0.84, BASE),
+  ],
+});
+
+export const ENEMY_MOTIONS = [ENEMY_IDLE, ENEMY_WALK, ENEMY_ATTACK, ENEMY_KICK, ENEMY_RUSH, ENEMY_SWEEP, ENEMY_HURT, ENEMY_DOWN, ENEMY_GETUP, ENEMY_HEADLOCK, ENEMY_HEADLOCK_HOLD, ENEMY_HEADLOCK_FINISH, ENEMY_ARMHOLD, ENEMY_ARMHOLD_HOLD, ENEMY_ARMHOLD_FINISH] satisfies Motion[];
 
 /** Every enemy motion id, derived from the authored motions. */
 export type EnemyMotionId = (typeof ENEMY_MOTIONS)[number]['id'];

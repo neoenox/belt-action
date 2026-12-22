@@ -452,7 +452,72 @@ export const HELD = defineMotion({
   ],
 });
 
-export const REACTIONS = [HURT, DOWN, GETUP, HELD] satisfies Motion[];
+// ------------------------------------------------------------------ arm-held (wrist caught, 1.0s loop)
+// The attacker pins the player's right wrist between them: she stays upright,
+// leaning back with her captured arm held out, free hand prying at his grip.
+const ARM_HELD_GRIP = {
+  hips: d(0, -3, 0),
+  spine: d(4, 2, 0),
+  chest: d(5, 4, -2),
+  neck: d(-2, -4, 0),
+  head: d(-3, -8, 0),
+  armR: d(-74, -8, -18),
+  forearmR: d(-18, 0, 0),
+  handR: d(0, 0, 0),
+  armL: d(-40, 12, 22),
+  forearmL: d(-104, 0, 6),
+  handL: d(0, 0, 0),
+};
+const ARM_HELD_OPEN: Pose = stance([0.01, -0.065, 0.005], ARM_HELD_GRIP, -32, -8);
+const ARM_HELD_PULL: Pose = stance(
+  [0.018, -0.072, -0.012],
+  {
+    ...ARM_HELD_GRIP,
+    hips: d(0, -6, 0),
+    spine: d(1, 0, 0),
+    chest: d(2, 0, -4),
+    head: d(-4, -5, 0),
+    armR: d(-68, -8, -18),
+    forearmR: d(-24, 0, 0),
+    armL: d(-56, 14, 24),
+    forearmL: d(-112, 0, 10),
+  },
+  -32,
+  -8,
+);
+const ARM_HELD_PRY: Pose = stance(
+  [0.006, -0.07, 0.012],
+  {
+    ...ARM_HELD_GRIP,
+    hips: d(0, 2, 0),
+    spine: d(6, 4, 0),
+    chest: d(7, 8, -1),
+    head: d(-2, -11, 2),
+    armR: d(-78, -8, -18),
+    forearmR: d(-14, 0, 0),
+    armL: d(-34, 16, 26),
+    forearmL: d(-96, 0, 0),
+  },
+  -32,
+  -8,
+);
+
+export const ARM_HELD = defineMotion({
+  id: 'arm-held',
+  label: '腕拘束',
+  sublabel: 'ARM HELD',
+  duration: 1.0,
+  loop: true,
+  keys: [
+    k(0, ARM_HELD_OPEN, 'easeInOutSine'),
+    k(0.25, ARM_HELD_PULL, 'easeInOutSine'),
+    k(0.5, ARM_HELD_OPEN, 'easeInOutSine'),
+    k(0.75, ARM_HELD_PRY, 'easeInOutSine'),
+    k(1.0, ARM_HELD_OPEN),
+  ],
+});
+
+export const REACTIONS = [HURT, DOWN, GETUP, HELD, ARM_HELD] satisfies Motion[];
 
 /** Every hit-reaction motion id, derived from the authored reactions. */
 export type ReactionId = (typeof REACTIONS)[number]['id'];

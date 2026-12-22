@@ -255,7 +255,7 @@ export const COMBO_WINDOW = 1.1;
 
 export type EnemyKind = 'grunt' | 'boss';
 
-export type EnemyAttackId = 'attack' | 'kick' | 'heavy' | 'combo' | 'headlock' | 'headlock-finish';
+export type EnemyAttackId = 'attack' | 'kick' | 'heavy' | 'combo' | 'headlock' | 'headlock-finish' | 'armhold' | 'armhold-finish';
 
 /** Grab-hold details: the active frame pins the player instead of knocking them back. */
 export interface EnemyHoldDef {
@@ -374,6 +374,46 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         triggerRange: 0.95,
         weight: 0.3,
         knockback: 0.34,
+      },
+      {
+        id: 'armhold',
+        motion: 'enemy-armhold',
+        label: '腕つかみ',
+        sublabel: 'ARM HOLD',
+        // No damage on the grab: the hold pins the arm, and a failed escape
+        // eats a knee strike to the belly.
+        damage: 0,
+        active: 0.3,
+        duration: 0.54,
+        reach: 0.98,
+        triggerRange: 0.95,
+        weight: 0.25,
+        knockback: 0,
+        hold: {
+          motion: 'enemy-armhold-hold',
+          duration: 1.0,
+          tickDamage: 0,
+          tickInterval: 0.5,
+          escapePresses: 6,
+          escapeStun: 0.45,
+          finish: 'armhold-finish',
+          anchor: { left: 0.16, forward: 0.62 },
+        },
+      },
+      {
+        // Follow-up of the arm hold only: weight 0 keeps it out of the AI pool.
+        id: 'armhold-finish',
+        motion: 'enemy-armhold-finish',
+        label: '腹部への膝蹴り',
+        sublabel: 'KNEE STRIKE',
+        damage: 13,
+        active: 0.34,
+        duration: 0.84,
+        reach: 1.12,
+        triggerRange: 0,
+        weight: 0,
+        knockback: 0.36,
+        knockdown: true,
       },
     ],
     cooldownMin: 0.9,

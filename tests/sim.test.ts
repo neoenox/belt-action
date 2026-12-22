@@ -758,6 +758,83 @@ describe('enemy AI and damage to the player', () => {
     expect(state.player.hp).toBe(0);
   });
 
+  it('grunt arm hold pins the player and a failed escape eats a knee strike', () => {
+    const state = newGame();
+    state.rng = () => 0.85; // grunt weights: punch .35, kick .30, armhold .25 -> armhold
+    triggerWave(state, 0);
+    state.player.x = 5;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.actionTime = 0;
+    state.player.invuln = 0;
+    state.player.hp = 100;
+    placePassive(state, 1, 12);
+    const grunt = state.enemies[0]!;
+    grunt.x = 5.9;
+    grunt.facing = -1;
+    grunt.action = 'wait';
+    grunt.actionTime = 0;
+    grunt.cooldown = 0;
+    drainEvents(state);
+
+    stepGame(state, IDLE, DT);
+    expect(grunt.attackId).toBe('armhold');
+    const move = ENEMIES.grunt.attacks.find((a) => a.id === 'armhold')!;
+    const hold = move.hold!;
+    const finish = ENEMIES.grunt.attacks.find((a) => a.id === hold.finish)!;
+    expect(advanceUntil(state, () => state.player.action === 'held', 1.5)).toBe(true);
+    expect(grunt.action).toBe('hold');
+    expect(grunt.holdAnchor).toEqual(hold.anchor);
+    expect(state.player.heldBy).toBe(grunt.id);
+    expect(state.player.x).toBeCloseTo(grunt.x + grunt.facing * hold.anchor.forward, 5);
+    // No squeeze damage while held: only the failed-escape knee hurts.
+    advance(state, hold.duration * 0.6, LEFT);
+    expect(state.player.hp).toBe(100);
+    expect(state.player.action).toBe('held');
+
+    // Timer expires -> knee strike finish fires at its active frame.
+    expect(advanceUntil(state, () => grunt.action === 'attack' && grunt.attackId === hold.finish, 2)).toBe(true);
+    expect(drainEvents(state).some((e) => e.type === 'enemy-attack' && e.attack === move.hold!.finish)).toBe(true);
+    expect(advanceUntil(state, () => state.player.hp < 100, 2)).toBe(true);
+    expect(state.player.hp).toBe(100 - finish.damage);
+    expect(state.player.action).toBe('down');
+    expect(grunt.holdAnchor).toBeNull();
+    expect(finish.weight).toBe(0);
+  });
+
+  it('mashing frees the player from the grunt arm hold before the knee strike', () => {
+    const state = newGame();
+    state.rng = () => 0.85;
+    triggerWave(state, 0);
+    state.player.x = 5;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.actionTime = 0;
+    state.player.invuln = 0;
+    state.player.hp = 100;
+    placePassive(state, 1, 12);
+    const grunt = state.enemies[0]!;
+    grunt.x = 5.9;
+    grunt.facing = -1;
+    grunt.action = 'wait';
+    grunt.actionTime = 0;
+    grunt.cooldown = 0;
+    drainEvents(state);
+    stepGame(state, IDLE, DT);
+    expect(advanceUntil(state, () => state.player.action === 'held', 1.5)).toBe(true);
+    const hold = ENEMIES.grunt.attacks.find((a) => a.id === 'armhold')!.hold!;
+    const mash: InputState = { left: false, right: false, attack: 'punch' };
+    for (let i = 0; i < 40 && String(state.player.action) === 'held'; i++) stepGame(state, mash, DT);
+    expect(state.player.action).toBe('idle');
+    expect(state.player.heldBy).toBeNull();
+    expect(grunt.action).toBe('hurt');
+    expect(grunt.stun).toBe(hold.escapeStun);
+    expect(grunt.attackId).toBeNull();
+    expect(drainEvents(state).some((e) => e.type === 'hold-escape')).toBe(true);
+    advance(state, 1.2, IDLE);
+    expect(state.player.hp).toBe(100); // staggered grunt never landed the knee
+  });
+
   it('picks a grunt kick by weight and applies its damage, reach and knockback', () => {
     const state = newGame();
     state.rng = () => 0.6; // roll picks the kick (weights: punch 0.35, kick 0.30)
