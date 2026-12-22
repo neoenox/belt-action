@@ -5,6 +5,7 @@ import { createInput } from './game/input';
 import { createGame, drainEvents, startGame, stepGame, type InputState } from './game/sim';
 import { canStartRun } from './game/startPolicy';
 import { assetUrl } from './assetUrl';
+import { shouldDisposeOnPageHide } from './preview/lifecycle';
 import { createGameView, type GameView } from './game/view';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage');
@@ -72,6 +73,10 @@ function frame(): void {
   advance(dt, input.read());
   view.render();
 }
+
+window.addEventListener('pagehide', (event) => {
+  if (shouldDisposeOnPageHide(event.persisted)) view.dispose();
+});
 
 // Initial paint (title screen behind the overlay).
 hud.sync(state);
