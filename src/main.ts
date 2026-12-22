@@ -4,7 +4,6 @@ import { createHud } from './game/hud';
 import { createInput } from './game/input';
 import { createGame, drainEvents, startGame, stepGame, type InputState } from './game/sim';
 import { canStartRun } from './game/startPolicy';
-import { isTouchOnly } from './game/devicePolicy';
 import { assetUrl } from './assetUrl';
 import { createGameView, type GameView } from './game/view';
 
@@ -42,19 +41,13 @@ import('./character/vrmPlayer')
     showFatalError('VRMモデルの読み込みに失敗しました（public/models/aaa.vrm を確認してください）。リロードしてください。');
   });
 
-const touchOnly = isTouchOnly(
-  window.matchMedia('(pointer: coarse)').matches,
-  window.matchMedia('(pointer: fine)').matches,
-);
-if (touchOnly) showFatalError('このゲームはキーボード操作が必要です。物理キーボードのある端末で遊んでください。');
-
 const state = createGame();
 const input = createInput(window);
 const hud = createHud({ onPrimary: () => primaryAction() });
 
 /** Start a run from the title, or retry after clear / game over. */
 function primaryAction(): void {
-  if (!touchOnly && canStartRun(state.phase, playerReady)) {
+  if (canStartRun(state.phase, playerReady)) {
     input.clear();
     startGame(state);
     view.reset();
@@ -116,6 +109,10 @@ if (import.meta.env.DEV) {
     },
     flush(): void {
       view.render();
+    },
+    /** Effect/resource counts for pooling and leak checks. */
+    stats() {
+      return view.stats();
     },
     snapshot() {
       return {

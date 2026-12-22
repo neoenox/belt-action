@@ -21,11 +21,29 @@ const ATTACK_KEYS: Record<string, AttackId | ComboRequest> = {
   KeyO: 'special',
 };
 
-/** Keyboard input: A/D or arrows to move, J main combo, K low combo, L uppercut, I dash punch, U elbow, O special, Enter/R start/retry. */
-export function createInput(target: Window = window): GameInput {
+/** Touch buttons use data-touch values that mirror the keyboard action names. */
+const TOUCH_ATTACKS: Record<string, AttackId | ComboRequest> = {
+  combo: 'combo',
+  'combo-low': 'combo-low',
+  upper: 'upper',
+  rush: 'rush',
+  elbow: 'elbow',
+  special: 'special',
+};
+
+type TouchDirection = 'left' | 'right';
+
+/** Keyboard + on-screen touch input. Touch controls are optional: on desktop
+ * no matching elements exist and the keyboard path is unchanged. */
+export function createInput(
+  target: Window = window,
+  touchRoot: ParentNode | null = typeof document === 'undefined' ? null : document,
+): GameInput {
   const down = new Set<string>();
   let pendingAttack: InputState['attack'] = null;
   let primaryPressed = false;
+  const touchHeld = new Set<TouchDirection>();
+  const touchCleanups: Array<() => void> = [];
 
   const onKeyDown = (event: KeyboardEvent): void => {
     const el = event.target as HTMLElement | null;
@@ -54,10 +72,45 @@ export function createInput(target: Window = window): GameInput {
 
   const onBlur = (): void => {
     down.clear();
+    touchHeld.clear();
     // Edges pressed just before a tab switch must not fire on return.
     pendingAttack = null;
     primaryPressed = false;
   };
+
+  if (touchRoot) {
+    for (const el of touchRoot.querySelectorAll<HTMLElement>('[data-touch]')) {
+      const action = el.dataset.touch ?? '';
+      const downHandler = (event: PointerEvent): void => {
+        event.preventDefault();
+        if (typeof el.setPointerCapture === 'function') {
+          try {
+            el.setPointerCapture(event.pointerId);
+          } catch {
+            // Synthetic pointer events (tests / assistive tech) have no active pointer.
+          }
+        }
+        if (action === 'left' || action === 'right') touchHeld.add(action);
+        else {
+          const attack = TOUCH_ATTACKS[action];
+          if (attack) pendingAttack = attack;
+        }
+      };
+      const upHandler = (): void => {
+        if (action === 'left' || action === 'right') touchHeld.delete(action);
+      };
+      el.addEventListener('pointerdown', downHandler);
+      el.addEventListener('pointerup', upHandler);
+      el.addEventListener('pointercancel', upHandler);
+      el.addEventListener('lostpointercapture', upHandler);
+      touchCleanups.push(() => {
+        el.removeEventListener('pointerdown', downHandler);
+        el.removeEventListener('pointerup', upHandler);
+        el.removeEventListener('pointercancel', upHandler);
+        el.removeEventListener('lostpointercapture', upHandler);
+      });
+    }
+  }
 
   target.addEventListener('keydown', onKeyDown);
   target.addEventListener('keyup', onKeyUp);
@@ -68,8 +121,8 @@ export function createInput(target: Window = window): GameInput {
       const attack = pendingAttack;
       pendingAttack = null;
       return {
-        left: down.has('KeyA') || down.has('ArrowLeft'),
-        right: down.has('KeyD') || down.has('ArrowRight'),
+        left: down.has('KeyA') || down.has('ArrowLeft') || touchHeld.has('left'),
+        right: down.has('KeyD') || down.has('ArrowRight') || touchHeld.has('right'),
         attack,
       };
     },
@@ -80,6 +133,7 @@ export function createInput(target: Window = window): GameInput {
     },
     clear(): void {
       down.clear();
+      touchHeld.clear();
       pendingAttack = null;
       primaryPressed = false;
     },
@@ -87,6 +141,7 @@ export function createInput(target: Window = window): GameInput {
       target.removeEventListener('keydown', onKeyDown);
       target.removeEventListener('keyup', onKeyUp);
       target.removeEventListener('blur', onBlur);
+      for (const cleanup of touchCleanups) cleanup();
     },
   };
 }
