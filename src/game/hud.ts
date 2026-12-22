@@ -21,6 +21,19 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
+function setText(el: HTMLElement, value: string): void {
+  if (el.textContent !== value) el.textContent = value;
+}
+
+function setAttr(el: Element, name: string, value: string): void {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+}
+
+function setWidth(el: HTMLElement, value: number): void {
+  const css = `${value.toFixed(2)}%`;
+  if (el.style.width !== css) el.style.width = css;
+}
+
 function formatTime(seconds: number): string {
   const total = Math.max(0, seconds);
   const m = Math.floor(total / 60);
@@ -33,9 +46,11 @@ function totalEnemies(): number {
 }
 
 function remainingEnemies(state: GameState): number {
-  const alive = state.enemies.filter((e) => e.hp > 0).length;
+  let alive = 0;
+  for (const enemy of state.enemies) if (enemy.hp > 0) alive++;
   const nextWave = state.clearedWaves + (state.activeWave >= 0 ? 1 : 0);
-  const upcoming = WAVES.slice(nextWave).reduce((sum, wave) => sum + wave.enemies.length, 0);
+  let upcoming = 0;
+  for (let i = nextWave; i < WAVES.length; i++) upcoming += WAVES[i]!.enemies.length;
   return alive + upcoming;
 }
 
@@ -82,6 +97,10 @@ export function createHud(options: HudOptions): Hud {
     if (phase === 'playing') {
       overlay.dataset.screen = 'none';
       overlay.setAttribute('aria-hidden', 'true');
+      // The overlay is only visually hidden: keep focus out of an aria-hidden
+      // subtree by moving it to the (programmatically focusable) game canvas.
+      if (overlay.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      document.querySelector<HTMLCanvasElement>('#stage')?.focus({ preventScroll: true });
       return;
     }
     overlay.removeAttribute('aria-hidden');
@@ -93,7 +112,7 @@ export function createHud(options: HudOptions): Hud {
       overlayLead.textContent = '学ラン不良を倒して、河川敷のタイマンを制せ。';
       overlayKeys.hidden = false;
       overlayStats.hidden = true;
-      overlayButton.textContent = 'はじめる';
+      setText(overlayButton, 'はじめる');
       overlayHint.textContent = 'Enter キーでも開始できます';
     } else if (phase === 'clear') {
       overlayEyebrow.textContent = 'STAGE CLEAR';
@@ -105,7 +124,7 @@ export function createHud(options: HudOptions): Hud {
       statValueA.textContent = formatTime(state.time);
       statLabelB.textContent = '残りHP';
       statValueB.textContent = `${Math.ceil(state.player.hp)} / ${state.player.maxHp}`;
-      overlayButton.textContent = 'もう一度あそぶ';
+      setText(overlayButton, 'もう一度あそぶ');
       overlayHint.textContent = 'Enter / R キーでもリトライできます';
     } else {
       overlayEyebrow.textContent = 'GAME OVER';
@@ -117,7 +136,7 @@ export function createHud(options: HudOptions): Hud {
       statValueA.textContent = formatTime(state.time);
       statLabelB.textContent = '倒した不良';
       statValueB.textContent = `${totalEnemies() - remainingEnemies(state)} / ${totalEnemies()}人`;
-      overlayButton.textContent = 'もう一度いどむ';
+      setText(overlayButton, 'もう一度いどむ');
       overlayHint.textContent = 'Enter / R キーでもリトライできます';
     }
     // Move focus to the primary action so Enter / Space work immediately.
@@ -127,9 +146,10 @@ export function createHud(options: HudOptions): Hud {
   function sync(state: GameState): void {
     const player = state.player;
     const hpRatio = clamp(player.hp / player.maxHp, 0, 1);
-    playerFill.style.width = `${hpRatio * 100}%`;
-    playerHpText.textContent = String(Math.ceil(player.hp));
-    playerBar.setAttribute('aria-valuenow', String(Math.ceil(player.hp)));
+    setWidth(playerFill, hpRatio * 100);
+    const hpText = String(Math.ceil(player.hp));
+    setText(playerHpText, hpText);
+    setAttr(playerBar, 'aria-valuenow', hpText);
     playerBar.classList.toggle('is-low', player.hp > 0 && player.hp <= 30);
 
     const boss = state.enemies.find((enemy) => enemy.kind === 'boss');
@@ -137,19 +157,20 @@ export function createHud(options: HudOptions): Hud {
     bossEl.hidden = !showBoss;
     if (boss && showBoss) {
       const ratio = clamp(boss.hp / boss.maxHp, 0, 1);
-      bossFill.style.width = `${ratio * 100}%`;
-      bossHpText.textContent = String(Math.ceil(boss.hp));
-      bossBar.setAttribute('aria-valuenow', String(Math.ceil(boss.hp)));
-      bossBar.setAttribute('aria-valuemax', String(boss.maxHp));
+      setWidth(bossFill, ratio * 100);
+      setText(bossHpText, String(Math.ceil(boss.hp)));
+      setAttr(bossBar, 'aria-valuenow', String(Math.ceil(boss.hp)));
+      setAttr(bossBar, 'aria-valuemax', String(boss.maxHp));
     }
 
     const remaining = remainingEnemies(state);
-    remainingEl.textContent = remaining > 0 ? `残り ${remaining}人` : 'クリア！';
-    timerEl.textContent = formatTime(state.time);
+    setText(remainingEl, remaining > 0 ? `残り ${remaining}人` : 'クリア！');
+    setText(timerEl, formatTime(state.time));
 
     const fraction = clamp(player.x / STAGE.maxX, 0, 1);
-    progressFill.style.width = `${fraction * 100}%`;
-    progressMarker.style.left = `${fraction * 100}%`;
+    setWidth(progressFill, fraction * 100);
+    const markerLeft = `${(fraction * 100).toFixed(2)}%`;
+    if (progressMarker.style.left !== markerLeft) progressMarker.style.left = markerLeft;
     ticks.forEach((tick, index) => {
       tick.classList.toggle('is-cleared', state.clearedWaves > index);
       tick.classList.toggle('is-active', state.activeWave === index);

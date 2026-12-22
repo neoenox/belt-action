@@ -432,6 +432,47 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   // Electric crackle bolts.
   const bolts: BoltFx[] = [];
   const boltGroup = new THREE.Group();
+  // Reuse the short-lived GPU objects instead of allocating/disposing them on
+  // every hit: heavy combos and finishers spawn dozens per second.
+  const boltPool: Array<{ geo: THREE.BufferGeometry; mat: THREE.LineBasicMaterial }> = [];
+  const ringMatPool: THREE.MeshBasicMaterial[] = [];
+  const pillarMatPool: THREE.MeshBasicMaterial[] = [];
+
+  function acquireBolt(color: number): { geo: THREE.BufferGeometry; mat: THREE.LineBasicMaterial } {
+    const pooled = boltPool.pop();
+    if (pooled) {
+      pooled.mat.color.setHex(color);
+      pooled.mat.opacity = 0.95;
+      return pooled;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(16 * 3), 3));
+    const mat = new THREE.LineBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthTest: false,
+      depthWrite: false,
+    });
+    return { geo, mat };
+  }
+
+  function fillBolt(bolt: { geo: THREE.BufferGeometry }, pts: number[]): void {
+    const attr = bolt.geo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pts.length / 3; i++) attr.setXYZ(i, pts[i * 3]!, pts[i * 3 + 1]!, pts[i * 3 + 2]!);
+    attr.needsUpdate = true;
+    bolt.geo.setDrawRange(0, pts.length / 3);
+  }
+
+  function releaseBolt(bolt: BoltFx): void {
+    boltGroup.remove(bolt.line);
+    if (boltPool.length < 24) boltPool.push({ geo: bolt.geo, mat: bolt.mat });
+    else {
+      bolt.geo.dispose();
+      bolt.mat.dispose();
+    }
+  }
   scene.add(boltGroup);
   const COMBO_HOLD_TIME = 1.6;
   const COMBO_COLORS = [0xfff2c8, 0xffd27a, 0xff9f4a, 0xff6fb0, 0xc08bff, 0x7fe8ff, 0xfff07a, 0xff6a5a];
@@ -766,17 +807,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       cx = nx;
       cy = ny;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const mat = new THREE.LineBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthTest: false,
-      depthWrite: false,
-    });
+    const { geo, mat } = acquireBolt(color);
+    fillBolt({ geo }, pts);
     const line = new THREE.LineSegments(geo, mat);
+    line.frustumCulled = false;
     line.renderOrder = 24;
     boltGroup.add(line);
     bolts.push({ line, geo, mat, age: 0, life: 0.24 + Math.random() * 0.1 });
@@ -819,7 +853,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   }
 
   function spawnShockRing(x: number, y: number, color: number, scale: number, life = 0.34, flat = false): void {
-    const mat = new THREE.MeshBasicMaterial({
+    const mat = ringMatPool.pop() ?? new THREE.MeshBasicMaterial({
       color,
       transparent: true,
       opacity: 0.62,
@@ -827,6 +861,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
+    mat.color.setHex(color);
+    mat.opacity = 0.62;
     const mesh = new THREE.Mesh(waveRingGeometry, mat);
     mesh.position.set(x, flat ? 0.04 : y, flat ? 0.1 : 0.42);
     if (flat) mesh.rotation.x = -Math.PI / 2;
@@ -856,17 +892,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         cx = nx;
         cy = ny;
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const mat = new THREE.LineBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.95,
-        blending: THREE.AdditiveBlending,
-        depthTest: false,
-        depthWrite: false,
-      });
+      const { geo, mat } = acquireBolt(color);
+      fillBolt({ geo }, pts);
       const line = new THREE.LineSegments(geo, mat);
+      line.frustumCulled = false;
       line.renderOrder = 24;
       boltGroup.add(line);
       bolts.push({ line, geo, mat, age: 0, life: 0.18 + Math.random() * 0.08 });
@@ -879,9 +908,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       bolt.age += dt;
       const t = Math.min(1, bolt.age / bolt.life);
       if (t >= 1) {
-        boltGroup.remove(bolt.line);
-        bolt.geo.dispose();
-        bolt.mat.dispose();
+        releaseBolt(bolt);
         bolts.splice(i, 1);
         continue;
       }
@@ -890,7 +917,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   }
 
   function spawnPillar(x: number, color: number): void {
-    const mat = new THREE.MeshBasicMaterial({
+    const mat = pillarMatPool.pop() ?? new THREE.MeshBasicMaterial({
       color,
       map: pillarTexture,
       transparent: true,
@@ -899,6 +926,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
+    mat.color.setHex(color);
+    mat.opacity = 0.5;
     const mesh = new THREE.Mesh(pillarGeometry, mat);
     mesh.position.set(x, 2.2, 0.32);
     mesh.renderOrder = 16;
@@ -1049,7 +1078,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       const t = Math.min(1, ring.age / ring.life);
       if (t >= 1) {
         shockRingGroup.remove(ring.mesh);
-        ring.mat.dispose();
+        if (ringMatPool.length < 24) ringMatPool.push(ring.mat);
+        else ring.mat.dispose();
         shockRings.splice(i, 1);
         continue;
       }
@@ -1066,7 +1096,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       const t = Math.min(1, pillar.age / pillar.life);
       if (t >= 1) {
         pillarGroup.remove(pillar.mesh);
-        pillar.mat.dispose();
+        if (pillarMatPool.length < 24) pillarMatPool.push(pillar.mat);
+        else pillar.mat.dispose();
         pillars.splice(i, 1);
         continue;
       }
@@ -1600,12 +1631,14 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     currentTrail = null;
     for (const ring of shockRings) {
       shockRingGroup.remove(ring.mesh);
-      ring.mat.dispose();
+      if (ringMatPool.length < 24) ringMatPool.push(ring.mat);
+      else ring.mat.dispose();
     }
     shockRings.length = 0;
     for (const pillar of pillars) {
       pillarGroup.remove(pillar.mesh);
-      pillar.mat.dispose();
+      if (pillarMatPool.length < 24) pillarMatPool.push(pillar.mat);
+      else pillar.mat.dispose();
     }
     pillars.length = 0;
     for (const slot of hitLights) {
@@ -1614,11 +1647,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       slot.life = 1;
       slot.peak = 0;
     }
-    for (const bolt of bolts) {
-      boltGroup.remove(bolt.line);
-      bolt.geo.dispose();
-      bolt.mat.dispose();
-    }
+    for (const bolt of bolts) releaseBolt(bolt);
     bolts.length = 0;
     comboAura.intensity = 0;
     comboGlowMat.opacity = 0;
@@ -1678,6 +1707,15 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     sunStreakMat.dispose();
     trailGlowMat.dispose();
     comboGlowMat.dispose();
+    for (const bolt of boltPool) {
+      bolt.geo.dispose();
+      bolt.mat.dispose();
+    }
+    boltPool.length = 0;
+    for (const mat of ringMatPool) mat.dispose();
+    ringMatPool.length = 0;
+    for (const mat of pillarMatPool) mat.dispose();
+    pillarMatPool.length = 0;
     renderer.setAnimationLoop(null);
     renderer.dispose();
   }
