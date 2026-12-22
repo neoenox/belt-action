@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
 
-/** Minimal GLB reader: enough to inspect the shipped VRM's skinned vertices
- * without a WebGL context. Keeps the asset-backed grounding check fast. */
+/** Minimal GLB reader: enough to run the real skinning math on the shipped
+ * VRM without a WebGL context. */
 interface Glb {
   json: {
     accessors: Array<{
@@ -17,8 +18,17 @@ interface Glb {
     bufferViews: Array<{ buffer: number; byteOffset?: number; byteLength: number; byteStride?: number }>;
     buffers: Array<{ byteLength: number }>;
     meshes: Array<{ name?: string; primitives: Array<{ attributes: Record<string, number> }> }>;
-    nodes: Array<{ name?: string }>;
-    skins: Array<{ joints: number[] }>;
+    nodes: Array<{
+      name?: string;
+      mesh?: number;
+      skin?: number;
+      children?: number[];
+      translation?: number[];
+      rotation?: number[];
+      scale?: number[];
+      matrix?: number[];
+    }>;
+    skins: Array<{ joints: number[]; inverseBindMatrices: number; skeleton?: number }>;
   };
   binary: Buffer;
 }
@@ -46,7 +56,7 @@ const COMPONENT_BYTES: Record<number, number> = { 5121: 1, 5123: 2, 5125: 4, 512
 function values(glb: Glb, accessorIndex: number): number[][] {
   const accessor = glb.json.accessors[accessorIndex]!;
   const view = glb.json.bufferViews[accessor.bufferView]!;
-  const components = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[accessor.type] ?? 1;
+  const components = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[accessor.type] ?? 1;
   const bytes = COMPONENT_BYTES[accessor.componentType]!;
   const stride = view.byteStride ?? bytes * components;
   const start = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
@@ -70,8 +80,34 @@ function values(glb: Glb, accessorIndex: number): number[][] {
   return out;
 }
 
+function nodeWorldMatrices(glb: Glb): THREE.Matrix4[] {
+  const parent = new Map<number, number>();
+  glb.json.nodes.forEach((node, index) => {
+    for (const child of node.children ?? []) parent.set(child, index);
+  });
+  const local = glb.json.nodes.map((node): THREE.Matrix4 => {
+    if (node.matrix) return new THREE.Matrix4().fromArray(node.matrix);
+    return new THREE.Matrix4().compose(
+      new THREE.Vector3(...(node.translation ?? [0, 0, 0])),
+      new THREE.Quaternion(...(node.rotation ?? [0, 0, 0, 1])),
+      new THREE.Vector3(...(node.scale ?? [1, 1, 1])),
+    );
+  });
+  const world = local.map(() => new THREE.Matrix4());
+  const resolved = local.map(() => false);
+  const resolve = (index: number): THREE.Matrix4 => {
+    if (resolved[index]) return world[index]!;
+    const p = parent.get(index);
+    world[index]!.copy(p === undefined ? local[index]! : new THREE.Matrix4().multiplyMatrices(resolve(p), local[index]!));
+    resolved[index] = true;
+    return world[index]!;
+  };
+  glb.json.nodes.forEach((_, index) => resolve(index));
+  return world;
+}
+
 describe('shipped VRM grounding geometry', () => {
-  it('places the scaled shoe soles near the stage floor', () => {
+  it('places the skinned shoe soles near the stage floor', () => {
     const glb = readGlb('public/models/aaa.vrm');
     const allPositions = glb.json.accessors
       .filter((a) => a.type === 'VEC3' && a.min && a.max)
@@ -81,31 +117,49 @@ describe('shipped VRM grounding geometry', () => {
     const scale = 1.58 / Math.max(0.1, rawMaxY - rawMinY); // TARGET_HEIGHT in vrmPlayer.ts
     const innerOffsetY = -rawMinY * scale;
 
-    const joints = glb.json.skins[0]!.joints;
-    const footJoints = joints
+    const bodyNodeIndex = glb.json.nodes.findIndex((n) => n.name === 'Body' && n.skin !== undefined);
+    expect(bodyNodeIndex).toBeGreaterThanOrEqual(0);
+    const bodyNode = glb.json.nodes[bodyNodeIndex]!;
+    const skin = glb.json.skins[bodyNode.skin!]!;
+    const world = nodeWorldMatrices(glb);
+    const inverseBind = values(glb, skin.inverseBindMatrices).map((m) => new THREE.Matrix4().fromArray(m));
+    const boneWorld = skin.joints.map((node) => world[node]!);
+    const bind = world[bodyNodeIndex]!;
+    const bindInverse = bind.clone().invert();
+
+    const footJoints = skin.joints
       .map((nodeIndex, index) => ({ name: glb.json.nodes[nodeIndex]?.name ?? '', index }))
       .filter((entry) => /J_Bip_[LR]_Foot$/.test(entry.name))
       .map((entry) => entry.index);
     expect(footJoints).toHaveLength(2);
 
+    const primitives = (glb.json.meshes.find((m) => m.name === 'Body (merged)')?.primitives ?? []).slice(0, 1);
     for (const footJoint of footJoints) {
+      const vertex = new THREE.Vector3();
+      const skinned = new THREE.Vector3();
+      const transformed = new THREE.Vector3();
       let minSoleY = Infinity;
       let weightedVertices = 0;
-      for (const mesh of glb.json.meshes) {
-        if (mesh.name !== 'Body (merged)') continue;
-        for (const primitive of mesh.primitives) {
-          const pos = values(glb, primitive.attributes.POSITION!);
-          const skinIndex = values(glb, primitive.attributes.JOINTS_0!);
-          const weights = values(glb, primitive.attributes.WEIGHTS_0!);
-          for (let i = 0; i < pos.length; i++) {
-            const dominant = weights[i]!.reduce((best, w, k) => (w > best.w ? { w, j: skinIndex[i]![k]! } : best), {
-              w: 0,
-              j: -1,
-            });
-            if (dominant.j !== footJoint || dominant.w < 0.5) continue;
-            weightedVertices++;
-            minSoleY = Math.min(minSoleY, pos[i]![1] * scale + innerOffsetY);
+      for (const primitive of primitives) {
+        const pos = values(glb, primitive.attributes.POSITION!);
+        const joints = values(glb, primitive.attributes.JOINTS_0!);
+        const weights = values(glb, primitive.attributes.WEIGHTS_0!);
+        for (let i = 0; i < pos.length; i++) {
+          const footWeight = weights[i]!.reduce((sum, w, k) => (joints[i]![k] === footJoint ? sum + w : sum), 0);
+          if (footWeight < 0.5) continue;
+          weightedVertices++;
+          vertex.set(pos[i]![0], pos[i]![1], pos[i]![2]).applyMatrix4(bind);
+          skinned.set(0, 0, 0);
+          for (let k = 0; k < joints[i]!.length; k++) {
+            const w = weights[i]![k]!;
+            if (w === 0) continue;
+            const matrix = new THREE.Matrix4()
+              .multiplyMatrices(boneWorld[joints[i]![k]!]!, inverseBind[joints[i]![k]!]!)
+              .multiplyScalar(w);
+            skinned.add(transformed.copy(vertex).applyMatrix4(matrix));
           }
+          skinned.applyMatrix4(bindInverse);
+          minSoleY = Math.min(minSoleY, skinned.y * scale + innerOffsetY);
         }
       }
       expect(weightedVertices).toBeGreaterThan(20);

@@ -1421,6 +1421,7 @@ kbd {
 
   body:not([data-screen="playing"]) .touch-controls {
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
   }
 }
