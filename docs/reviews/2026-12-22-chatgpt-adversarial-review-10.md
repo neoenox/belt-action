@@ -1,6 +1,6 @@
 # Web ChatGPT adversarial review — round 10 (2026-12-22)
 
-Subject: GitHub repository URL integration (`https://github.com/neoenox/belt-action`, main @ 2b700e8). Focus: newly merged touch controls, DOM tests, VRB grounding test and FX pooling/stats.
+Subject: GitHub repository URL integration (`https://github.com/neoenox/belt-action`, main @ 2b700e8). Focus: newly merged touch controls, DOM tests, VRM grounding test and FX pooling/stats.
 Source: chatgpt.com via Browse CLI; reply saved verbatim below.
 
 ---
