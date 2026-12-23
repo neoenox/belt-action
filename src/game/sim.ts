@@ -439,6 +439,11 @@ function applyEnemyHit(
     state.shake,
     move?.id === 'heavy' ? 0.34 : move?.id === 'kick' ? 0.24 : move?.id === 'combo' ? 0.28 : 0.2,
   );
+  if (gutHit) {
+    // Each knee freezes the frame briefly and kicks the camera hard.
+    state.hitstop = Math.max(state.hitstop, keepHeld ? 0.04 : 0.08);
+    state.shake = Math.max(state.shake, keepHeld ? 0.34 : 0.55);
+  }
   state.events.push({
     type: 'enemy-hit',
     enemyId: enemy.id,

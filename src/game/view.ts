@@ -1612,12 +1612,18 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         }
         if (event.killed) triggerFinish(event.x, event.heavy ? 1.35 : 1.2, specialHit);
       } else if (event.type === 'enemy-hit') {
-        spawnSpark(event.x, 1.15, 'enemy');
-        camKick = Math.max(camKick, 0.16);
-        triggerFlash('enemy');
-        spawnHitLight(event.x, 1.2, 0xff6a5a, 10, 0.26);
-        spawnShockRing(event.x, 1.1, 0xff6a5a, 0.7, 0.28);
-        spawnBolt(event.x, 1.2, 0xff6a5a, 1);
+        const heavyHit = event.damage >= 5;
+        spawnSpark(event.x, 1.15, heavyHit ? 'heavy' : 'enemy');
+        camKick = Math.max(camKick, heavyHit ? 0.3 : 0.16);
+        triggerFlash(heavyHit ? 'heavy' : 'enemy');
+        spawnHitLight(event.x, 1.2, heavyHit ? 0xffb45a : 0xff6a5a, heavyHit ? 18 : 10, heavyHit ? 0.34 : 0.26);
+        spawnShockRing(event.x, 1.1, 0xff6a5a, heavyHit ? 1.05 : 0.7, heavyHit ? 0.34 : 0.28);
+        if (heavyHit) {
+          spawnShockRing(event.x, 0.04, 0xffd27a, 0.95, 0.36, true);
+          spawnBolt(event.x, 1.2, 0xffb45a, 3);
+        } else {
+          spawnBolt(event.x, 1.2, 0xff6a5a, 1);
+        }
         comboTimer = 0;
         comboCount = 0;
         comboDamage = 0;
