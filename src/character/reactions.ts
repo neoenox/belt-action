@@ -522,23 +522,29 @@ export const ARM_HELD = defineMotion({
 // player is already folded over it with both hands clutching the stomach.
 // Then the knees buckle, she drops to a kneel, rolls back and ends in the
 // shared DOWN_REST pose so GETUP continues without a pop.
-const GUT_IMPACT = stance(
-  [0, -0.105, 0.04],
+// Impact launch: both feet leave the floor, knees tuck, torso folds around
+// the knee while the hips pop up and slightly back.
+const GUT_LAUNCH = guardPose(
   {
-    hips: d(0, 0, 0),
-    spine: d(18, 0, 0),
+    hips: d(4, -2, 0),
+    spine: d(20, 0, 0),
     chest: d(24, 0, 0),
     neck: d(8, 0, 0),
     head: d(14, 0, 0),
-    armL: d(-58, 10, 30),
-    forearmL: d(-112, 0, 0),
-    handL: d(-18, 0, 0),
-    armR: d(-54, -10, -28),
-    forearmR: d(-114, 0, 0),
-    handR: d(-18, 0, 0),
+    armL: d(-62, 10, 32),
+    forearmL: d(-116, 0, 0),
+    handL: d(-16, 0, 0),
+    armR: d(-58, -10, -30),
+    forearmR: d(-118, 0, 0),
+    handR: d(-16, 0, 0),
+    legL: d(-26, 0, 10),
+    shinL: d(70, 0, 0),
+    footL: d(-30, 0, 0),
+    legR: d(-14, 0, -8),
+    shinR: d(66, 0, 0),
+    footR: d(-26, 0, 0),
   },
-  -26,
-  -8,
+  [-0.004, 0.07, 0.035],
 );
 const GUT_FOLD = stance(
   [-0.01, -0.165, 0.02],
@@ -643,9 +649,9 @@ export const GUT_RECOIL = defineMotion({
   duration: 0.5,
   loop: false,
   keys: [
-    k(0, GUT_IMPACT, 'easeOutQuad'),
-    k(0.1, GUT_FOLD, 'easeOutQuad'),
-    k(0.26, GUT_HUNCH, 'easeInOutSine'),
+    k(0, GUT_LAUNCH, 'easeOutQuad'),
+    k(0.09, GUT_FOLD, 'easeOutQuad'),
+    k(0.24, GUT_HUNCH, 'easeInOutSine'),
     k(0.5, GUT_HUNCH),
   ],
 });
@@ -657,7 +663,7 @@ export const GUT_DOWN = defineMotion({
   duration: 0.95,
   loop: false,
   keys: [
-    k(0, GUT_IMPACT, 'easeOutQuad'),
+    k(0, GUT_LAUNCH, 'easeOutQuad'),
     k(0.12, GUT_FOLD, 'easeOutQuad'),
     k(0.3, GUT_BUCKLE, 'easeInQuad'),
     k(0.46, GUT_KNEEL, 'easeInQuad'),
