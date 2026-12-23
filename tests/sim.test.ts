@@ -828,7 +828,8 @@ describe('enemy AI and damage to the player', () => {
     // The gut reaction holds the contact position while folding, then slides back.
     const contactX = state.player.x;
     expect(contactX).toBeCloseTo(pinnedX, 5);
-    advance(state, 0.7, IDLE);
+    // Final knee's 0.16s hitstop freezes the simulation first, then the flight slides.
+    advance(state, 0.9, IDLE);
     expect(state.player.x).toBeCloseTo(contactX + grunt.facing * finish.knockback, 5);
     expect(state.player.downKind).toBe('gut');
     expect(grunt.holdAnchor).toBeNull();
