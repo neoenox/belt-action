@@ -1307,6 +1307,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       id = heldId;
       key = heldId;
       blend = 0.08;
+    } else if (p.action === 'gut') {
+      // Each knee in the rush restarts the gut recoil via the hit serial.
+      id = 'gut-recoil';
+      key = `gut-recoil#${p.hitSerial}`;
+      blend = 0.02;
     } else if (p.action === 'getup') {
       id = 'getup';
       key = 'getup';
@@ -1344,7 +1349,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     // While pinned in a hold, the player sits at the holder's anchor (enemy-local
     // left/forward): z follows the enemy's lane offset, x comes pinned from the sim.
     let holder: EnemyState | null = null;
-    if (p.action === 'held' && p.heldBy != null) {
+    if ((p.action === 'held' || p.action === 'gut') && p.heldBy != null) {
       holder = state.enemies.find((enemy) => enemy.id === p.heldBy) ?? null;
       const holderActor = holder ? enemies.get(holder.id) : undefined;
       if (holder && holderActor && holder.holdAnchor) {
@@ -1377,6 +1382,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         }
         if (p.action === 'hurt') return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };
         if (p.action === 'held') return { surprised: 0.35, sad: 0.5, blink: 0.35 };
+        if (p.action === 'gut') return { surprised: 0.6, sad: 0.45, oh: 0.5, blink: 1 };
         if (p.action === 'getup') return { sad: 0.45, blink: 0.5 };
         if (p.action === 'walk') return { relaxed: 0.25 };
         return { relaxed: 0.4 };

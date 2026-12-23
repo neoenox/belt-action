@@ -15,7 +15,7 @@ function isComboRequest(value: InputState['attack']): value is ComboRequest {
 export const NO_INPUT: InputState = { left: false, right: false, attack: null };
 
 export type GamePhase = 'title' | 'playing' | 'clear' | 'gameover';
-export type PlayerAction = 'idle' | 'walk' | 'attack' | 'hurt' | 'down' | 'getup' | 'held';
+export type PlayerAction = 'idle' | 'walk' | 'attack' | 'hurt' | 'down' | 'getup' | 'held' | 'gut';
 
 export interface PlayerState {
   x: number;
@@ -51,6 +51,8 @@ export interface PlayerState {
   downKind: 'normal' | 'gut';
   /** Knockback held back during a gut hit and slid out as the body collapses. */
   pendingKnockback: number;
+  /** Serial incremented on every enemy hit so repeated reactions restart their motion. */
+  hitSerial: number;
 }
 
 export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hold' | 'hurt' | 'down' | 'getup' | 'defeated';
@@ -84,6 +86,8 @@ export interface EnemyState {
   holdAnchor: { left: number; forward: number } | null;
   /** Number of squeeze ticks already applied during the current hold. */
   holdTicks: number;
+  /** Index of the next strike in a multi-hit attack (see EnemyAttackDef.hits). */
+  hitIndex: number;
 }
 
 export type GameEvent =
@@ -144,6 +148,7 @@ function createPlayer(): PlayerState {
     escape: 0,
     downKind: 'normal',
     pendingKnockback: 0,
+    hitSerial: 0,
   };
 }
 
@@ -320,7 +325,7 @@ function pickEnemyMove(def: EnemyDef, dist: number, rng: () => number): EnemyAtt
 /** True while the player can be affected by enemy attacks (not lying down, rising, or pinned by another hold). */
 function playerVulnerable(player: PlayerState, holderId: number | null = null): boolean {
   if (player.action === 'down' || player.action === 'getup') return false;
-  if (player.action === 'held' && player.heldBy !== holderId) return false;
+  if ((player.action === 'held' || player.action === 'gut') && player.heldBy !== holderId) return false;
   return true;
 }
 
@@ -328,7 +333,7 @@ function playerVulnerable(player: PlayerState, holderId: number | null = null): 
 function releaseHold(state: GameState, holder: EnemyState | null): void {
   const player = state.player;
   if (holder && player.heldBy !== holder.id) return;
-  if (player.action === 'held') {
+  if (player.action === 'held' || player.action === 'gut') {
     player.action = 'idle';
     player.actionTime = 0;
     player.invuln = Math.max(player.invuln, STAGE.invulnTime);
@@ -381,6 +386,15 @@ function startHold(state: GameState, enemy: EnemyState, move: EnemyAttackDef): b
   return true;
 }
 
+export interface EnemyHitOptions {
+  /** Belly-hit flavour: gut recoil or gut-down instead of the generic hurt/down. */
+  gut?: boolean;
+  /** Override the move's knockdown flag (multi-hit finishes only drop on the last hit). */
+  knockdown?: boolean;
+  /** Keep the victim pinned in place for the next hit of a multi-hit sequence. */
+  keepHeld?: boolean;
+}
+
 function applyEnemyHit(
   state: GameState,
   enemy: EnemyState,
@@ -388,10 +402,15 @@ function applyEnemyHit(
   move: EnemyAttackDef,
   damage = move?.damage ?? def.damage,
   knockback = move?.knockback ?? STAGE.playerKnockback,
+  options: EnemyHitOptions = {},
 ): void {
   const player = state.player;
+  const gutHit = options.gut === true || move?.id === 'armhold-finish';
+  const knockdown = options.knockdown ?? move?.knockdown === true;
+  const keepHeld = options.keepHeld === true;
   player.hp = Math.max(0, player.hp - damage);
-  player.invuln = STAGE.invulnTime;
+  player.hitSerial += 1;
+  player.invuln = keepHeld ? 0 : STAGE.invulnTime;
   player.attack = null;
   player.hitIds = [];
   player.comboQueued = false;
@@ -400,21 +419,22 @@ function applyEnemyHit(
   player.queuedAttack = null;
   player.comboStep = 0;
   player.comboTimer = 0;
-  player.heldBy = null;
-  player.escape = 0;
   player.downKind = 'normal';
   player.pendingKnockback = 0;
   const dir = enemy.facing; // enemy faces the player, so this pushes the player away from it
-  const gutHit = move?.id === 'armhold-finish';
-  if (gutHit) {
-    // Knee to the belly: keep the player planted on the contact point while
-    // she folds over the knee, then slide the knockback in as she collapses.
-    player.downKind = 'gut';
-    player.pendingKnockback = dir * knockback;
-  } else {
-    player.x += dir * knockback;
+  if (!keepHeld) {
+    player.heldBy = null;
+    player.escape = 0;
+    player.facing = dir === 1 ? -1 : 1;
+    if (gutHit) {
+      // Belly knee: keep the player planted on the contact point while she
+      // folds over the knee, then slide the knockback in as she collapses.
+      player.downKind = 'gut';
+      player.pendingKnockback = dir * knockback;
+    } else {
+      player.x += dir * knockback;
+    }
   }
-  player.facing = dir === 1 ? -1 : 1;
   state.shake = Math.max(
     state.shake,
     move?.id === 'heavy' ? 0.34 : move?.id === 'kick' ? 0.24 : move?.id === 'combo' ? 0.28 : 0.2,
@@ -426,13 +446,23 @@ function applyEnemyHit(
     damage,
     killed: player.hp <= 0,
   });
+  if (keepHeld && player.hp > 0) {
+    // Next knee of a multi-hit: stay pinned, recoil in place, keep the grip.
+    player.action = 'gut';
+    player.actionTime = 0;
+    return;
+  }
   if (player.hp <= 0) {
     player.action = 'down';
     player.actionTime = 0;
     state.phase = 'gameover';
     state.events.push({ type: 'player-down' });
     state.events.push({ type: 'gameover' });
-  } else if (move?.knockdown) {
+  } else if (gutHit) {
+    player.action = 'down';
+    player.actionTime = 0;
+    player.invuln = 0;
+  } else if (knockdown) {
     // Non-lethal knockdown: the player lies there for a beat and gets back up.
     player.action = 'down';
     player.actionTime = 0;
@@ -489,6 +519,16 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
 
   if (player.action === 'held') {
     updateHeldPlayer(state, attackInput, dt);
+  } else if (player.action === 'gut') {
+    // In-place stagger between the knees of a multi-hit finish.
+    player.actionTime += dt;
+    if (player.actionTime >= STAGE.gutStaggerTime) {
+      if (player.heldBy != null) releaseHold(state, null);
+      else {
+        player.action = 'idle';
+        player.actionTime = 0;
+      }
+    }
   } else if (player.action === 'attack') {
     const previousTime = player.actionTime;
     player.actionTime += dt;
@@ -618,6 +658,7 @@ function spawnWave(state: GameState, waveIndex: number): void {
       removed: false,
       holdAnchor: null,
       holdTicks: 0,
+      hitIndex: 0,
     });
   }
   state.events.push({ type: 'wave-start', wave: waveIndex, boss: wave.boss });
@@ -753,6 +794,7 @@ function updateEnemies(state: GameState, dt: number): void {
         enemy.attackLanded = false;
         enemy.secondLanded = false;
         enemy.attackConnected = false;
+        enemy.hitIndex = 0;
         state.events.push({ type: 'enemy-attack', enemyId: enemy.id, attack: hold.finish });
       }
       continue;
@@ -762,6 +804,43 @@ function updateEnemies(state: GameState, dt: number): void {
       const move = enemyMove(def, enemy.attackId);
       enemy.actionTime += dt;
       const inFront = dxPlayer * enemy.facing > 0;
+      if (move.hits) {
+        // Multi-hit finish (e.g. knee rush): each strike lands at its own time.
+        while (enemy.hitIndex < move.hits.length && enemy.actionTime >= move.hits[enemy.hitIndex]!.active - 1e-9) {
+          const strike = move.hits[enemy.hitIndex]!;
+          const isFinal = enemy.hitIndex === move.hits.length - 1;
+          enemy.hitIndex += 1;
+          const strikeDx = player.x - enemy.x;
+          const strikeInFront = strikeDx * enemy.facing > 0;
+          const held = player.heldBy === enemy.id;
+          if (strikeInFront && Math.abs(strikeDx) <= move.reach && (playerVulnerable(player, enemy.id) || held)) {
+            enemy.attackConnected = true;
+            applyEnemyHit(state, enemy, def, move, strike.damage, strike.knockback ?? move.knockback, {
+              gut: true,
+              knockdown: isFinal ? move.knockdown === true : false,
+              keepHeld: !isFinal && held,
+            });
+            if (isFinal && enemy.holdAnchor) {
+              enemy.holdAnchor = null;
+              enemy.holdTicks = 0;
+            }
+            if (state.phase !== 'playing') return;
+          } else if (isFinal && held) {
+            releaseHold(state, enemy);
+          }
+        }
+        if (enemy.actionTime >= move.duration) {
+          if (player.heldBy === enemy.id) releaseHold(state, enemy);
+          enemy.action = 'wait';
+          enemy.actionTime = 0;
+          enemy.attackId = null;
+          enemy.holdAnchor = null;
+          enemy.holdTicks = 0;
+          enemy.hitIndex = 0;
+          enemy.cooldown = def.cooldownMin + state.rng() * (def.cooldownMax - def.cooldownMin);
+        }
+        continue;
+      }
       if (!enemy.attackLanded && enemy.actionTime >= move.active) {
         enemy.attackLanded = true;
         if (
@@ -806,6 +885,7 @@ function updateEnemies(state: GameState, dt: number): void {
         enemy.attackId = null;
         enemy.holdAnchor = null;
         enemy.holdTicks = 0;
+        enemy.hitIndex = 0;
         enemy.cooldown = def.cooldownMin + state.rng() * (def.cooldownMax - def.cooldownMin);
       }
       continue;
@@ -823,6 +903,7 @@ function updateEnemies(state: GameState, dt: number): void {
       enemy.secondLanded = false;
       enemy.attackConnected = false;
       enemy.attackId = move.id;
+      enemy.hitIndex = 0;
       enemy.attackSerial += 1;
       state.events.push({ type: 'enemy-attack', enemyId: enemy.id, attack: move.id });
       continue;
