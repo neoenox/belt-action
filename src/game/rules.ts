@@ -298,6 +298,8 @@ export interface EnemyAttackDef {
   knockback: number;
   /** Optional second strike of a combo (lands only if the first connected). */
   second?: { active: number; damage: number; knockback: number };
+  /** Multi-hit sequence (e.g. repeated knee strikes) checked in order at the listed times. */
+  hits?: Array<{ active: number; damage: number; knockback?: number }>;
   /** Grab hold: connects by pinning the player, who must mash to escape. */
   hold?: EnemyHoldDef;
   /** Drops the player to the ground on hit (non-lethal if HP remains). */
@@ -404,16 +406,23 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         // Follow-up of the arm hold only: weight 0 keeps it out of the AI pool.
         id: 'armhold-finish',
         motion: 'enemy-armhold-finish',
-        label: '腹部への膝蹴り',
-        sublabel: 'KNEE STRIKE',
-        damage: 13,
+        label: '腹部への連続膝蹴り',
+        sublabel: 'KNEE RUSH',
+        // Four knees to the belly: 3 + 3 + 3, then a final 7 that drops her.
+        damage: 16,
         active: 0.34,
-        duration: 0.84,
+        duration: 2.12,
         reach: 1.12,
         triggerRange: 0,
         weight: 0,
         knockback: 0.36,
         knockdown: true,
+        hits: [
+          { active: 0.34, damage: 3 },
+          { active: 0.72, damage: 3 },
+          { active: 1.1, damage: 3 },
+          { active: 1.48, damage: 7 },
+        ],
       },
     ],
     cooldownMin: 0.9,
@@ -593,6 +602,8 @@ export const STAGE = {
   playerMaxHp: 100,
   invulnTime: 0.9,
   hurtTime: 0.38,
+  /** How long the in-place gut-stagger reaction lasts between multi-hit knees. */
+  gutStaggerTime: 0.5,
   /** Non-lethal knockdown: seconds on the ground before rising (matches the down reaction). */
   playerDownTime: 1.0,
   /** Seconds spent rising after a non-lethal knockdown (matches the getup reaction). */

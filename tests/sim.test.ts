@@ -792,16 +792,42 @@ describe('enemy AI and damage to the player', () => {
     expect(state.player.hp).toBe(100);
     expect(state.player.action).toBe('held');
 
-    // Timer expires -> knee strike finish fires at its active frame.
+    // Timer expires -> four-knee rush starts.
     expect(advanceUntil(state, () => grunt.action === 'attack' && grunt.attackId === hold.finish, 2)).toBe(true);
     expect(drainEvents(state).some((e) => e.type === 'enemy-attack' && e.attack === move.hold!.finish)).toBe(true);
-    expect(advanceUntil(state, () => state.player.hp < 100, 2)).toBe(true);
-    expect(state.player.hp).toBe(100 - finish.damage);
-    expect(state.player.action).toBe('down');
+    const hits = finish.hits!;
+    expect(hits).toHaveLength(4);
+    const total = hits.reduce((sum, hit) => sum + hit.damage, 0);
+    const pinnedX = grunt.x + grunt.facing * hold.anchor.forward;
+
+    // 1st knee: damage lands, player stays pinned and recoils in place.
+    expect(advanceUntil(state, () => state.player.hp === 100 - hits[0]!.damage, 2)).toBe(true);
+    expect(state.player.action).toBe('gut');
+    expect(state.player.heldBy).toBe(grunt.id);
+    expect(state.player.x).toBeCloseTo(pinnedX, 5);
+    expect(grunt.holdAnchor).not.toBeNull();
+    const firstSerial = state.player.hitSerial;
+
+    // 2nd knee restarts the recoil (new hit serial) while still pinned.
+    expect(advanceUntil(state, () => state.player.hp === 100 - hits[0]!.damage - hits[1]!.damage, 2)).toBe(true);
+    expect(state.player.action).toBe('gut');
+    expect(state.player.heldBy).toBe(grunt.id);
+    expect(state.player.hitSerial).toBe(firstSerial + 1);
+    expect(state.player.x).toBeCloseTo(pinnedX, 5);
+
+    // 3rd and 4th knees: the last one drops her with the gut-down reaction.
+    expect(advanceUntil(state, () => state.player.action === 'down', 3)).toBe(true);
+    expect(state.player.hp).toBe(100 - total);
+    expect(state.player.heldBy).toBeNull();
     expect(state.player.downKind).toBe('gut');
+    const hitDamages = drainEvents(state)
+      .filter((e) => e.type === 'enemy-hit')
+      .map((e) => (e.type === 'enemy-hit' ? e.damage : 0));
+    expect(hitDamages).toEqual(hits.map((hit) => hit.damage));
+
     // The gut reaction holds the contact position while folding, then slides back.
     const contactX = state.player.x;
-    expect(contactX).toBeCloseTo(grunt.x + grunt.facing * hold.anchor.forward, 5);
+    expect(contactX).toBeCloseTo(pinnedX, 5);
     advance(state, 0.7, IDLE);
     expect(state.player.x).toBeCloseTo(contactX + grunt.facing * finish.knockback, 5);
     expect(state.player.downKind).toBe('gut');

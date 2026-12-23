@@ -616,6 +616,40 @@ const GUT_SPRAWL: Pose = {
   hipsPos: [0, -0.62, -0.11],
 };
 
+// In-place recoil for each knee of a multi-hit rush: snap onto the impact pose
+// and stay hunched, ready to be folded again by the next knee 0.38s later.
+const GUT_HUNCH = stance(
+  [-0.008, -0.155, -0.01],
+  {
+    hips: d(2, -2, 0),
+    spine: d(16, 1, 0),
+    chest: d(20, 2, 0),
+    neck: d(6, 0, 0),
+    head: d(10, 1, 0),
+    armL: d(-56, 11, 32),
+    forearmL: d(-108, 0, 0),
+    handL: d(-16, 0, 0),
+    armR: d(-52, -11, -30),
+    forearmR: d(-110, 0, 0),
+    handR: d(-16, 0, 0),
+  },
+  -40,
+  -10,
+);
+export const GUT_RECOIL = defineMotion({
+  id: 'gut-recoil',
+  label: '腹部被弾',
+  sublabel: 'GUT HIT',
+  duration: 0.5,
+  loop: false,
+  keys: [
+    k(0, GUT_IMPACT, 'easeOutQuad'),
+    k(0.1, GUT_FOLD, 'easeOutQuad'),
+    k(0.26, GUT_HUNCH, 'easeInOutSine'),
+    k(0.5, GUT_HUNCH),
+  ],
+});
+
 export const GUT_DOWN = defineMotion({
   id: 'gut-down',
   label: '腹部被弾ダウン',
@@ -634,7 +668,7 @@ export const GUT_DOWN = defineMotion({
   ],
 });
 
-export const REACTIONS = [HURT, DOWN, GETUP, HELD, ARM_HELD, GUT_DOWN] satisfies Motion[];
+export const REACTIONS = [HURT, DOWN, GETUP, HELD, ARM_HELD, GUT_RECOIL, GUT_DOWN] satisfies Motion[];
 
 /** Every hit-reaction motion id, derived from the authored reactions. */
 export type ReactionId = (typeof REACTIONS)[number]['id'];
