@@ -1612,17 +1612,26 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         }
         if (event.killed) triggerFinish(event.x, event.heavy ? 1.35 : 1.2, specialHit);
       } else if (event.type === 'enemy-hit') {
-        const heavyHit = event.damage >= 5;
-        spawnSpark(event.x, 1.15, heavyHit ? 'heavy' : 'enemy');
-        camKick = Math.max(camKick, heavyHit ? 0.3 : 0.16);
-        triggerFlash(heavyHit ? 'heavy' : 'enemy');
-        spawnHitLight(event.x, 1.2, heavyHit ? 0xffb45a : 0xff6a5a, heavyHit ? 18 : 10, heavyHit ? 0.34 : 0.26);
-        spawnShockRing(event.x, 1.1, 0xff6a5a, heavyHit ? 1.05 : 0.7, heavyHit ? 0.34 : 0.28);
+        const gutHit = event.gut === true;
+        const launch = event.launch === true;
+        const heavyHit = event.damage >= 5 || gutHit;
+        spawnSpark(event.x, 1.15, launch ? 'kill' : gutHit ? 'heavy' : heavyHit ? 'heavy' : 'enemy');
+        camKick = Math.max(camKick, launch ? 0.55 : gutHit ? 0.36 : heavyHit ? 0.3 : 0.16);
+        triggerFlash(launch ? 'kill' : heavyHit ? 'heavy' : 'enemy');
+        spawnHitLight(event.x, 1.2, gutHit ? 0xffd27a : heavyHit ? 0xffb45a : 0xff6a5a, launch ? 32 : gutHit ? 22 : heavyHit ? 18 : 10, launch ? 0.45 : gutHit ? 0.36 : heavyHit ? 0.34 : 0.26);
+        spawnShockRing(event.x, 1.1, gutHit ? 0xffc25e : 0xff6a5a, launch ? 1.75 : gutHit ? 1.3 : heavyHit ? 1.05 : 0.7, launch ? 0.52 : gutHit ? 0.38 : heavyHit ? 0.34 : 0.28);
         if (heavyHit) {
-          spawnShockRing(event.x, 0.04, 0xffd27a, 0.95, 0.36, true);
-          spawnBolt(event.x, 1.2, 0xffb45a, 3);
+          spawnShockRing(event.x, 0.04, 0xffd27a, launch ? 1.7 : 1.0, launch ? 0.5 : 0.38, true);
+          spawnBolt(event.x, 1.2, gutHit ? 0xfff0b0 : 0xffb45a, launch ? 6 : gutHit ? 4 : 3);
         } else {
           spawnBolt(event.x, 1.2, 0xff6a5a, 1);
+        }
+        if (launch) {
+          spawnPillar(event.x, 0xfff2c0);
+          spawnSkyBolt(event.x, 0xfff6d0);
+          triggerFlash('finish');
+          speedLevel = Math.max(speedLevel, 0.9);
+          flashLight.color.setHex(0xfff2dc);
         }
         comboTimer = 0;
         comboCount = 0;

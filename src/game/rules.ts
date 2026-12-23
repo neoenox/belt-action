@@ -415,7 +415,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         reach: 1.12,
         triggerRange: 0,
         weight: 0,
-        knockback: 0.36,
+        // Launches the player well clear of the grunt on the final knee.
+        knockback: 1.15,
         knockdown: true,
         hits: [
           { active: 0.34, damage: 3 },
