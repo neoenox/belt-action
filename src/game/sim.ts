@@ -47,6 +47,10 @@ export interface PlayerState {
   heldBy: number | null;
   /** Attack presses accumulated toward breaking out of the current hold. */
   escape: number;
+  /** Which down reaction is playing: the default fall or the belly-knee gut check. */
+  downKind: 'normal' | 'gut';
+  /** Knockback held back during a gut hit and slid out as the body collapses. */
+  pendingKnockback: number;
 }
 
 export type EnemyAction = 'approach' | 'wait' | 'attack' | 'hold' | 'hurt' | 'down' | 'getup' | 'defeated';
@@ -138,6 +142,8 @@ function createPlayer(): PlayerState {
     special: 0,
     heldBy: null,
     escape: 0,
+    downKind: 'normal',
+    pendingKnockback: 0,
   };
 }
 
@@ -396,8 +402,18 @@ function applyEnemyHit(
   player.comboTimer = 0;
   player.heldBy = null;
   player.escape = 0;
+  player.downKind = 'normal';
+  player.pendingKnockback = 0;
   const dir = enemy.facing; // enemy faces the player, so this pushes the player away from it
-  player.x += dir * knockback;
+  const gutHit = move?.id === 'armhold-finish';
+  if (gutHit) {
+    // Knee to the belly: keep the player planted on the contact point while
+    // she folds over the knee, then slide the knockback in as she collapses.
+    player.downKind = 'gut';
+    player.pendingKnockback = dir * knockback;
+  } else {
+    player.x += dir * knockback;
+  }
   player.facing = dir === 1 ? -1 : 1;
   state.shake = Math.max(
     state.shake,
@@ -531,10 +547,24 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
       player.actionTime = 0;
     }
   } else if (player.action === 'down') {
+    const previousTime = player.actionTime;
     player.actionTime += dt;
+    if (player.pendingKnockback !== 0) {
+      // Slide the delayed gut-hit knockback during the collapse (0.18-0.52s).
+      const slideStart = 0.18;
+      const slideEnd = 0.52;
+      const beforeFrac = Math.min(1, Math.max(0, (previousTime - slideStart) / (slideEnd - slideStart)));
+      const afterFrac = Math.min(1, Math.max(0, (player.actionTime - slideStart) / (slideEnd - slideStart)));
+      if (afterFrac > beforeFrac) {
+        player.x += player.pendingKnockback * (afterFrac - beforeFrac);
+      }
+      if (afterFrac >= 1) player.pendingKnockback = 0;
+    }
     if (state.phase === 'playing' && player.actionTime >= STAGE.playerDownTime) {
       player.action = 'getup';
       player.actionTime = 0;
+      player.downKind = 'normal';
+      player.pendingKnockback = 0;
     }
   } else if (player.action === 'getup') {
     player.actionTime += dt;

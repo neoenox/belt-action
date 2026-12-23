@@ -1294,9 +1294,11 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     let blend = 0.1;
 
     if (state.phase === 'gameover' || p.action === 'down') {
-      id = 'down';
-      key = 'down';
-      blend = 0.04;
+      const gut = p.downKind === 'gut' && PLAYER_MOTIONS.has('gut-down');
+      id = gut ? 'gut-down' : 'down';
+      key = id;
+      // Start the gut reaction on its impact pose immediately (no soft blend).
+      blend = gut ? 0.02 : 0.04;
     } else if (p.action === 'held') {
       // The arm hold has its own upright pose; the boss headlock keeps `held`.
       const holder = p.heldBy != null ? state.enemies.find((enemy) => enemy.id === p.heldBy) : undefined;
