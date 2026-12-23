@@ -94,7 +94,7 @@ export type GameEvent =
   | { type: 'player-attack'; attack: AttackId; facing: 1 | -1; x: number }
   | { type: 'player-hit'; attack: AttackId; enemyId: number; x: number; damage: number; heavy: boolean; killed: boolean }
   | { type: 'enemy-attack'; enemyId: number; attack: EnemyAttackId }
-  | { type: 'enemy-hit'; enemyId: number; x: number; damage: number; killed: boolean }
+  | { type: 'enemy-hit'; enemyId: number; x: number; damage: number; killed: boolean; gut?: boolean; launch?: boolean }
   /** A grab connected: the player is now pinned in a hold. */
   | { type: 'enemy-grab'; enemyId: number; x: number }
   /** Squeeze damage tick of a hold. */
@@ -441,8 +441,8 @@ function applyEnemyHit(
   );
   if (gutHit) {
     // Each knee freezes the frame briefly and kicks the camera hard.
-    state.hitstop = Math.max(state.hitstop, keepHeld ? 0.04 : 0.08);
-    state.shake = Math.max(state.shake, keepHeld ? 0.34 : 0.55);
+    state.hitstop = Math.max(state.hitstop, keepHeld ? 0.045 : 0.09);
+    state.shake = Math.max(state.shake, keepHeld ? 0.4 : 0.8);
   }
   state.events.push({
     type: 'enemy-hit',
@@ -450,6 +450,8 @@ function applyEnemyHit(
     x: player.x,
     damage,
     killed: player.hp <= 0,
+    gut: gutHit || undefined,
+    launch: gutHit && !keepHeld ? true : undefined,
   });
   if (keepHeld && player.hp > 0) {
     // Next knee of a multi-hit: stay pinned, recoil in place, keep the grip.
@@ -595,9 +597,9 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
     const previousTime = player.actionTime;
     player.actionTime += dt;
     if (player.pendingKnockback !== 0) {
-      // Slide the delayed gut-hit knockback during the collapse (0.18-0.52s).
-      const slideStart = 0.18;
-      const slideEnd = 0.52;
+      // Launch the gut-hit knockback across the whole flight (0.02-0.55s).
+      const slideStart = 0.02;
+      const slideEnd = 0.55;
       const beforeFrac = Math.min(1, Math.max(0, (previousTime - slideStart) / (slideEnd - slideStart)));
       const afterFrac = Math.min(1, Math.max(0, (player.actionTime - slideStart) / (slideEnd - slideStart)));
       if (afterFrac > beforeFrac) {
