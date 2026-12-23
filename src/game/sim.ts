@@ -94,7 +94,7 @@ export type GameEvent =
   | { type: 'player-attack'; attack: AttackId; facing: 1 | -1; x: number }
   | { type: 'player-hit'; attack: AttackId; enemyId: number; x: number; damage: number; heavy: boolean; killed: boolean }
   | { type: 'enemy-attack'; enemyId: number; attack: EnemyAttackId }
-  | { type: 'enemy-hit'; enemyId: number; x: number; damage: number; killed: boolean; gut?: boolean; launch?: boolean }
+  | { type: 'enemy-hit'; enemyId: number; x: number; damage: number; killed: boolean; gut?: boolean; launch?: boolean; tier?: number }
   /** A grab connected: the player is now pinned in a hold. */
   | { type: 'enemy-grab'; enemyId: number; x: number }
   /** Squeeze damage tick of a hold. */
@@ -393,6 +393,8 @@ export interface EnemyHitOptions {
   knockdown?: boolean;
   /** Keep the victim pinned in place for the next hit of a multi-hit sequence. */
   keepHeld?: boolean;
+  /** 1-based hit index inside a multi-hit sequence (drives escalating impact weight). */
+  tier?: number;
 }
 
 function applyEnemyHit(
@@ -408,6 +410,7 @@ function applyEnemyHit(
   const gutHit = options.gut === true || move?.id === 'armhold-finish';
   const knockdown = options.knockdown ?? move?.knockdown === true;
   const keepHeld = options.keepHeld === true;
+  const tier = options.tier ?? (keepHeld ? 1 : 4);
   player.hp = Math.max(0, player.hp - damage);
   player.hitSerial += 1;
   player.invuln = keepHeld ? 0 : STAGE.invulnTime;
@@ -440,9 +443,10 @@ function applyEnemyHit(
     move?.id === 'heavy' ? 0.34 : move?.id === 'kick' ? 0.24 : move?.id === 'combo' ? 0.28 : 0.2,
   );
   if (gutHit) {
-    // Each knee freezes the frame briefly and kicks the camera hard.
-    state.hitstop = Math.max(state.hitstop, keepHeld ? 0.045 : 0.09);
-    state.shake = Math.max(state.shake, keepHeld ? 0.4 : 0.8);
+    // Each knee in the rush is heavier than the last: longer freeze, harder shake.
+    const freeze = keepHeld ? 0.06 + 0.02 * (tier - 1) : 0.16;
+    state.hitstop = Math.max(state.hitstop, freeze);
+    state.shake = Math.max(state.shake, keepHeld ? 0.42 + 0.12 * (tier - 1) : 0.95);
   }
   state.events.push({
     type: 'enemy-hit',
@@ -452,6 +456,7 @@ function applyEnemyHit(
     killed: player.hp <= 0,
     gut: gutHit || undefined,
     launch: gutHit && !keepHeld ? true : undefined,
+    tier: gutHit ? tier : undefined,
   });
   if (keepHeld && player.hp > 0) {
     // Next knee of a multi-hit: stay pinned, recoil in place, keep the grip.
@@ -826,6 +831,7 @@ function updateEnemies(state: GameState, dt: number): void {
               gut: true,
               knockdown: isFinal ? move.knockdown === true : false,
               keepHeld: !isFinal && held,
+              tier: enemy.hitIndex,
             });
             if (isFinal && enemy.holdAnchor) {
               enemy.holdAnchor = null;

@@ -59,9 +59,13 @@ function primaryAction(): void {
 
 /** One fixed step: simulate, hand events to the view, refresh the HUD. */
 function advance(dt: number, frameInput: InputState): void {
+  const freezeBefore = state.hitstop;
   stepGame(state, frameInput, dt);
   const events = drainEvents(state);
-  view.update(state, dt, events);
+  // Freeze animations, camera shake and FX during hitstop too so each blow
+  // gets a real impact hold instead of only pausing the simulation.
+  const frozen = Math.min(freezeBefore, dt);
+  view.update(state, dt - frozen, events);
   hud.sync(state);
 }
 
