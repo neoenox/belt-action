@@ -517,7 +517,124 @@ export const ARM_HELD = defineMotion({
   ],
 });
 
-export const REACTIONS = [HURT, DOWN, GETUP, HELD, ARM_HELD] satisfies Motion[];
+// ------------------------------------------------------------------ gut-down (knee to the belly, 0.95s)
+// Starts on the exact impact pose at t=0 so the frame the knee lands, the
+// player is already folded over it with both hands clutching the stomach.
+// Then the knees buckle, she drops to a kneel, rolls back and ends in the
+// shared DOWN_REST pose so GETUP continues without a pop.
+const GUT_IMPACT = stance(
+  [0, -0.105, 0.04],
+  {
+    hips: d(0, 0, 0),
+    spine: d(18, 0, 0),
+    chest: d(24, 0, 0),
+    neck: d(8, 0, 0),
+    head: d(14, 0, 0),
+    armL: d(-58, 10, 30),
+    forearmL: d(-112, 0, 0),
+    handL: d(-18, 0, 0),
+    armR: d(-54, -10, -28),
+    forearmR: d(-114, 0, 0),
+    handR: d(-18, 0, 0),
+  },
+  -26,
+  -8,
+);
+const GUT_FOLD = stance(
+  [-0.01, -0.165, 0.02],
+  {
+    hips: d(0, -2, 0),
+    spine: d(24, 2, 0),
+    chest: d(24, 3, 0),
+    neck: d(12, 0, 0),
+    head: d(18, 2, 0),
+    armL: d(-64, 12, 36),
+    forearmL: d(-118, 0, 0),
+    handL: d(-22, 0, 0),
+    armR: d(-60, -12, -34),
+    forearmR: d(-120, 0, 0),
+    handR: d(-22, 0, 0),
+  },
+  -36,
+  -8,
+);
+const GUT_BUCKLE = stance(
+  [-0.015, -0.3, -0.03],
+  {
+    hips: d(4, -2, 0),
+    spine: d(22, 2, 0),
+    chest: d(24, 3, 0),
+    neck: d(10, 0, 0),
+    head: d(16, 2, 0),
+    armL: d(-60, 12, 34),
+    forearmL: d(-114, 0, 0),
+    handL: d(-20, 0, 0),
+    armR: d(-56, -12, -32),
+    forearmR: d(-116, 0, 0),
+    handR: d(-20, 0, 0),
+  },
+  -62,
+  -10,
+);
+const GUT_KNEEL = guardPose(
+  {
+    hips: d(8, 0, 0),
+    spine: d(20, 0, 0),
+    chest: d(24, 0, 0),
+    neck: d(8, 0, 0),
+    head: d(14, 0, 0),
+    armL: d(-52, 12, 32),
+    forearmL: d(-106, 0, 0),
+    handL: d(-16, 0, 0),
+    armR: d(-48, -12, -30),
+    forearmR: d(-108, 0, 0),
+    handR: d(-16, 0, 0),
+    legL: d(-30, 0, 10),
+    shinL: d(110, 0, 0),
+    footL: d(-50, 0, 0),
+    legR: d(-24, 0, -10),
+    shinR: d(100, 0, 0),
+    footR: d(-46, 0, 0),
+  },
+  [-0.01, -0.55, -0.07],
+);
+const GUT_SPRAWL: Pose = {
+  joints: {
+    ...DOWN_LIE.joints,
+    hips: d(-70, -5, 0),
+    spine: d(6, -4, 0),
+    chest: d(8, -6, 0),
+    neck: d(-4, 5, 0),
+    head: d(-8, 12, 0),
+    armL: d(-40, 14, 50),
+    forearmL: d(-95, 0, 0),
+    handL: d(-10, 0, 0),
+    armR: d(-38, -14, -46),
+    forearmR: d(-98, 0, 0),
+    handR: d(-10, 0, 0),
+  },
+  hipsPos: [0, -0.62, -0.11],
+};
+
+export const GUT_DOWN = defineMotion({
+  id: 'gut-down',
+  label: '腹部被弾ダウン',
+  sublabel: 'GUT DOWN',
+  duration: 0.95,
+  loop: false,
+  keys: [
+    k(0, GUT_IMPACT, 'easeOutQuad'),
+    k(0.12, GUT_FOLD, 'easeOutQuad'),
+    k(0.3, GUT_BUCKLE, 'easeInQuad'),
+    k(0.46, GUT_KNEEL, 'easeInQuad'),
+    k(0.64, GUT_SPRAWL, 'easeInOutSine'),
+    k(0.78, DOWN_LIE, 'easeOutQuad'),
+    k(0.86, DOWN_BOUNCE, 'easeInOutSine'),
+    k(0.95, DOWN_REST),
+  ],
+});
+
+export const REACTIONS = [HURT, DOWN, GETUP, HELD, ARM_HELD, GUT_DOWN] satisfies Motion[];
 
 /** Every hit-reaction motion id, derived from the authored reactions. */
 export type ReactionId = (typeof REACTIONS)[number]['id'];
