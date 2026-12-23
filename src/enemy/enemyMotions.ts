@@ -1377,7 +1377,7 @@ const ARMHOLD_KNEE_CHAMBER = v(
     shinR: d(118, 0, 0),
     footR: d(4, 0, 0),
   },
-  [0.008, -0.032, 0.06],
+  [0.006, -0.032, 0.01],
 );
 // The knee drives high into the victim's belly: hips surge forward (+Z),
 // the knee is above the waist line and the grip yanks her down onto it.
@@ -1401,7 +1401,7 @@ const ARMHOLD_KNEE_STRIKE = v(
     shinR: d(112, 0, 0),
     footR: d(18, 0, 0),
   },
-  [0.062, -0.012, 0.128],
+  [0.04, -0.012, -0.02],
 );
 const ARMHOLD_KNEE_FOLLOW = v(
   {
