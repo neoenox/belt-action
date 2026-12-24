@@ -540,14 +540,37 @@ const GUT_LAUNCH = guardPose(
     armL: d(-70, 14, 38),
     forearmL: d(-124, 0, 0),
     handL: d(-18, 0, 0),
-    legL: d(-36, 0, 10),
-    shinL: d(54, 0, 0),
-    footL: d(-30, 0, 0),
-    legR: d(-28, 0, -8),
-    shinR: d(50, 0, 0),
-    footR: d(-28, 0, 0),
+    legL: d(-42, 0, 10),
+    shinL: d(64, 0, 0),
+    footL: d(-32, 0, 0),
+    legR: d(-34, 0, -8),
+    shinR: d(60, 0, 0),
+    footR: d(-30, 0, 0),
   },
-  [-0.004, 0.035, -0.05],
+  [-0.004, 0.14, -0.055],
+);
+// Apex of the launch: she floats a little higher, legs trailing.
+const GUT_APEX = guardPose(
+  {
+    hips: d(18, 0, 0),
+    spine: d(25, 0, 0),
+    chest: d(25, 0, 0),
+    neck: d(8, 0, 0),
+    head: d(12, 0, 0),
+    armR: d(-102, -8, -20),
+    forearmR: d(-14, 0, 0),
+    handR: d(0, 0, 0),
+    armL: d(-70, 14, 38),
+    forearmL: d(-124, 0, 0),
+    handL: d(-18, 0, 0),
+    legL: d(-44, 0, 10),
+    shinL: d(68, 0, 0),
+    footL: d(-32, 0, 0),
+    legR: d(-36, 0, -8),
+    shinR: d(64, 0, 0),
+    footR: d(-30, 0, 0),
+  },
+  [-0.004, 0.24, -0.065],
 );
 const GUT_FOLD = guardPose(
   {
@@ -594,7 +617,7 @@ const GUT_LAUNCH_BIG = guardPose(
     shinR: d(46, 0, 0),
     footR: d(8, 0, 0),
   },
-  [0, 0.12, -0.08],
+  [0, 0.16, -0.08],
 );
 const GUT_FLY_ARCH = guardPose(
   {
@@ -616,7 +639,7 @@ const GUT_FLY_ARCH = guardPose(
     shinR: d(66, 0, 0),
     footR: d(22, 0, 0),
   },
-  [0, 0.26, -0.16],
+  [0, 0.34, -0.17],
 );
 const GUT_FLY_FALL = guardPose(
   {
@@ -691,13 +714,14 @@ export const GUT_RECOIL = defineMotion({
   id: 'gut-recoil',
   label: '腹部被弾',
   sublabel: 'GUT HIT',
-  duration: 0.5,
+  duration: 0.78,
   loop: false,
   keys: [
     k(0, GUT_LAUNCH, 'easeOutQuad'),
-    k(0.07, GUT_FOLD, 'easeOutQuad'),
-    k(0.22, GUT_HUNCH, 'easeInOutSine'),
-    k(0.5, GUT_HUNCH),
+    k(0.1, GUT_APEX, 'easeOutQuad'),
+    k(0.28, GUT_FOLD, 'easeInQuad'),
+    k(0.44, GUT_HUNCH, 'easeInOutSine'),
+    k(0.78, GUT_HUNCH),
   ],
 });
 

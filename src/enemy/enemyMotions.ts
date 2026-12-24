@@ -1448,29 +1448,29 @@ const ENEMY_ARMHOLD_FINISH = defineMotion({
   id: 'enemy-armhold-finish',
   label: '腹部への連続膝蹴り',
   sublabel: 'KNEE RUSH',
-  duration: 2.12,
+  duration: 3.3,
   loop: false,
   keys: [
     k(0, ARMHOLD_GRIP_POSE, 'easeInOutSine'),
-    // 1st knee (0.34s)
-    k(0.12, ARMHOLD_KNEE_CHAMBER, 'easeInOutSine'),
-    k(0.34, ARMHOLD_KNEE_STRIKE, 'easeInQuad'),
-    k(0.42, ARMHOLD_KNEE_FOLLOW, 'easeOutQuad'),
-    // 2nd knee (0.72s)
-    k(0.56, ARMHOLD_KNEE_CHAMBER, 'easeInOutSine'),
-    k(0.72, ARMHOLD_KNEE_STRIKE, 'easeInQuad'),
-    k(0.8, ARMHOLD_KNEE_FOLLOW, 'easeOutQuad'),
-    // 3rd knee (1.10s)
-    k(0.94, ARMHOLD_KNEE_CHAMBER, 'easeInOutSine'),
-    k(1.1, ARMHOLD_KNEE_STRIKE, 'easeInQuad'),
-    k(1.18, ARMHOLD_KNEE_FOLLOW, 'easeOutQuad'),
-    // 4th knee (1.48s) — the finisher
-    k(1.32, ARMHOLD_KNEE_CHAMBER, 'easeInOutSine'),
-    k(1.48, ARMHOLD_KNEE_STRIKE, 'easeInQuad'),
-    k(1.58, ARMHOLD_KNEE_FOLLOW, 'easeOutQuad'),
-    k(1.78, ARMHOLD_KNEE_RETRACT, 'easeInOutSine'),
-    k(1.96, BASE, 'easeInOutSine'),
-    k(2.12, BASE),
+    // 1st knee (0.44s) — slower wind-up so each lift reads clearly
+    k(0.14, ARMHOLD_KNEE_CHAMBER, 'easeInOutSine'),
+    k(0.44, ARMHOLD_KNEE_STRIKE, 'easeInQuad'),
+    k(0.58, ARMHOLD_KNEE_FOLLOW, 'easeOutQuad'),
+    // 2nd knee (1.06s)
+    k(0.8, ARMHOLD_KNEE_CHAMBER, 'easeInOutSine'),
+    k(1.06, ARMHOLD_KNEE_STRIKE, 'easeInQuad'),
+    k(1.2, ARMHOLD_KNEE_FOLLOW, 'easeOutQuad'),
+    // 3rd knee (1.68s)
+    k(1.42, ARMHOLD_KNEE_CHAMBER, 'easeInOutSine'),
+    k(1.68, ARMHOLD_KNEE_STRIKE, 'easeInQuad'),
+    k(1.82, ARMHOLD_KNEE_FOLLOW, 'easeOutQuad'),
+    // 4th knee (2.30s) — the finisher
+    k(2.04, ARMHOLD_KNEE_CHAMBER, 'easeInOutSine'),
+    k(2.3, ARMHOLD_KNEE_STRIKE, 'easeInQuad'),
+    k(2.46, ARMHOLD_KNEE_FOLLOW, 'easeOutQuad'),
+    k(2.74, ARMHOLD_KNEE_RETRACT, 'easeInOutSine'),
+    k(3.02, BASE, 'easeInOutSine'),
+    k(3.3, BASE),
   ],
 });
 
