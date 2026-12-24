@@ -410,19 +410,20 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
         sublabel: 'KNEE RUSH',
         // Four knees to the belly: 3 + 3 + 3, then a final 7 that drops her.
         damage: 16,
-        active: 0.34,
-        duration: 2.12,
+        active: 0.44,
+        duration: 3.3,
         reach: 1.12,
         triggerRange: 0,
         weight: 0,
         // Launches the player well clear of the grunt on the final knee.
         knockback: 1.15,
         knockdown: true,
+        // Slower, weightier rhythm (0.62s apart) so every knee visibly lifts her.
         hits: [
-          { active: 0.34, damage: 3 },
-          { active: 0.72, damage: 3 },
-          { active: 1.1, damage: 3 },
-          { active: 1.48, damage: 7 },
+          { active: 0.44, damage: 3 },
+          { active: 1.06, damage: 3 },
+          { active: 1.68, damage: 3 },
+          { active: 2.3, damage: 7 },
         ],
       },
     ],
@@ -604,7 +605,7 @@ export const STAGE = {
   invulnTime: 0.9,
   hurtTime: 0.38,
   /** How long the in-place gut-stagger reaction lasts between multi-hit knees. */
-  gutStaggerTime: 0.5,
+  gutStaggerTime: 0.8,
   /** Non-lethal knockdown: seconds on the ground before rising (matches the down reaction). */
   playerDownTime: 1.0,
   /** Seconds spent rising after a non-lethal knockdown (matches the getup reaction). */
