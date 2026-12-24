@@ -1243,6 +1243,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   let camX = STAGE.cameraMinX;
   let viewTime = 0;
   let aspect = 16 / 9;
+  // While the player is held, the camera pushes in on the struggle so the
+  // facial expression reads clearly, then eases back out after release.
+  let heldZoom = 0;
+  let heldFocus: { x: number; lookY: number } | null = null;
 
   function desiredCamX(state?: GameState): number {
     if (!state) return STAGE.cameraMinX;
@@ -1250,17 +1254,23 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   }
 
   function applyCamera(shake: number, kick = 0): void {
-    const sx = shake > 0 ? Math.sin(viewTime * 115) * shake * 0.16 : 0;
-    const sy = shake > 0 ? Math.cos(viewTime * 97) * shake * 0.12 : 0;
-    camera.position.set(camX + sx, CAMERA_Y + sy, CAMERA_Z - kick * 1.2);
+    const zoom = heldZoom;
+    const baseX = heldFocus ? camX + (heldFocus.x - camX) * zoom : camX;
+    const camY = CAMERA_Y + (1.45 - CAMERA_Y) * zoom;
+    const camZ = CAMERA_Z + (3.25 - CAMERA_Z) * zoom;
+    const lookY = heldFocus ? LOOK_Y + (heldFocus.lookY - LOOK_Y) * zoom : LOOK_Y;
+    const shakeScale = 1 - zoom * 0.35;
+    const sx = shake > 0 ? Math.sin(viewTime * 115) * shake * 0.16 * shakeScale : 0;
+    const sy = shake > 0 ? Math.cos(viewTime * 97) * shake * 0.12 * shakeScale : 0;
+    camera.position.set(baseX + sx, camY + sy, camZ - kick * 1.2 * (1 - zoom * 0.55));
     // Keep look-at shift and roll subtle so hits feel punchy without obscuring the screen.
-    camera.lookAt(camX + sx * 0.25, LOOK_Y - sy * 0.25, 0);
+    camera.lookAt(baseX + sx * 0.25, lookY - sy * 0.25, 0);
     if (shake > 0) camera.rotateZ(Math.sin(viewTime * 150) * shake * 0.035);
     key.position.set(camX - 3.2, 5.2, 5.2);
     key.target.position.set(camX, 0.9, 0);
     rim.position.set(camX + 2.6, 3.4, -5.5);
     fill.position.set(camX + 3.6, 1.6, 4.2);
-    stage.followCamera(camX, aspect);
+    stage.followCamera(baseX, aspect);
   }
 
   function resize(): void {
@@ -1381,8 +1391,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
           return { angry, aa: inWindow ? 0.45 : 0.1 };
         }
         if (p.action === 'hurt') return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };
-        if (p.action === 'held') return { surprised: 0.35, sad: 0.5, blink: 0.35 };
-        if (p.action === 'gut') return { surprised: 0.6, sad: 0.45, oh: 0.5, blink: 1 };
+        if (p.action === 'held') return { surprised: 0.55, sad: 0.5, oh: 0.35, blink: 0.2 };
+        if (p.action === 'gut') return { surprised: 0.65, sad: 0.55, oh: 0.6, blink: 0.15 };
         if (p.action === 'getup') return { sad: 0.45, blink: 0.5 };
         if (p.action === 'walk') return { relaxed: 0.25 };
         return { relaxed: 0.4 };
@@ -1739,6 +1749,17 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     // Camera follow (exponential smoothing, snapped on reset / first frame).
     const target = desiredCamX(state);
     camX += (target - camX) * (1 - Math.exp(-dt * 5.5));
+    // Push in close while she is pinned in a hold / gut knee rush so the face
+    // is readable; ease back out once the grip breaks or she is launched free.
+    const playerState = state.player;
+    const heldNow = (playerState.action === 'held' || playerState.action === 'gut') && playerState.heldBy != null;
+    if (heldNow) {
+      const holder = state.enemies.find((enemy) => enemy.id === playerState.heldBy);
+      const focusX = holder ? playerState.x + (holder.x - playerState.x) * 0.38 : playerState.x;
+      heldFocus = { x: focusX, lookY: playerState.action === 'held' ? 1.38 : 1.18 };
+    }
+    heldZoom += ((heldNow ? 1 : 0) - heldZoom) * (1 - Math.exp(-dt * 7));
+    if (!heldNow && heldZoom < 0.01) heldFocus = null;
     applyCamera(state.shake, camKick);
 
     // Keep the sun halo / lens streak glued to the backdrop sun.
@@ -1830,6 +1851,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     player.time = 0;
     camX = STAGE.cameraMinX;
     camKick = 0;
+    heldZoom = 0;
+    heldFocus = null;
     flashLevel = 0;
     comboCount = 0;
     comboDamage = 0;
