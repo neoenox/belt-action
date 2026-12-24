@@ -1256,8 +1256,9 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
   function applyCamera(shake: number, kick = 0): void {
     const zoom = heldZoom;
     const baseX = heldFocus ? camX + (heldFocus.x - camX) * zoom : camX;
-    const camY = CAMERA_Y + (1.45 - CAMERA_Y) * zoom;
-    const camZ = CAMERA_Z + (3.25 - CAMERA_Z) * zoom;
+    const camY = CAMERA_Y + (1.42 - CAMERA_Y) * zoom;
+    // Very close push-in: the face fills ~20% of the frame during a hold.
+    const camZ = CAMERA_Z + (1.95 - CAMERA_Z) * zoom;
     const lookY = heldFocus ? LOOK_Y + (heldFocus.lookY - LOOK_Y) * zoom : LOOK_Y;
     const shakeScale = 1 - zoom * 0.35;
     const sx = shake > 0 ? Math.sin(viewTime * 115) * shake * 0.16 * shakeScale : 0;
@@ -1391,13 +1392,21 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
           return { angry, aa: inWindow ? 0.45 : 0.1 };
         }
         if (p.action === 'hurt') return { surprised: 0.5, sad: 0.35, oh: 0.45, blink: 1 };
-        if (p.action === 'held') return { surprised: 0.55, sad: 0.5, oh: 0.35, blink: 0.2 };
-        if (p.action === 'gut') return { surprised: 0.65, sad: 0.55, oh: 0.6, blink: 0.15 };
+        if (p.action === 'held') return { surprised: 0.8, sad: 0.55, oh: 0.55, blink: 0.05 };
+        if (p.action === 'gut') return { surprised: 0.75, sad: 0.65, oh: 0.75, blink: 0.05 };
         if (p.action === 'getup') return { sad: 0.45, blink: 0.5 };
         if (p.action === 'walk') return { relaxed: 0.25 };
         return { relaxed: 0.4 };
       })();
-      playerModel.retarget(player.rig, pose, dt, p.action === 'hurt' ? 0.75 : p.action === 'down' ? 0.55 : p.action === 'held' ? 0.9 : p.action === 'getup' ? 0.8 : p.action === 'walk' ? 0.85 : p.action === 'idle' ? 0.85 : 1, expressions);
+      // Keep her hands open while caught so the grunt's hand visibly wraps her wrist.
+      const heldFist = p.action === 'held' ? 0.25 : p.action === 'gut' ? 0.35 : null;
+      playerModel.retarget(
+        player.rig,
+        pose,
+        dt,
+        heldFist ?? (p.action === 'hurt' ? 0.75 : p.action === 'down' ? 0.55 : p.action === 'getup' ? 0.8 : p.action === 'walk' ? 0.85 : p.action === 'idle' ? 0.85 : 1),
+        expressions,
+      );
     }
   }
 
@@ -1626,23 +1635,28 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         const launch = event.launch === true;
         const tier = Math.max(1, Math.min(4, Math.round(event.tier ?? (launch ? 4 : 1))));
         const heavyHit = event.damage >= 5 || gutHit;
-        spawnSpark(event.x, 1.15, launch || (gutHit && tier >= 3) ? 'kill' : heavyHit ? 'heavy' : 'enemy');
+        // Gut knees land at belly height (below the face) so the close-up
+        // camera keeps her expression readable through the impact.
+        const sparkY = gutHit ? 0.96 : 1.15;
+        spawnSpark(event.x, sparkY, launch || (gutHit && tier >= 3) ? 'kill' : heavyHit ? 'heavy' : 'enemy');
         camKick = Math.max(camKick, launch ? 0.85 : gutHit ? 0.42 + 0.12 * tier : heavyHit ? 0.3 : 0.16);
         if (gutHit) {
-          triggerFlash(launch ? 'finish' : tier >= 3 ? 'kill' : 'heavy');
+          if (launch) triggerFlash('finish');
+          else if (tier >= 3) triggerFlash('kill');
+          // First two knees keep the screen clear: local light/bolts carry the hit.
         } else {
           triggerFlash(heavyHit ? 'heavy' : 'enemy');
         }
         spawnHitLight(
           event.x,
-          1.2,
+          gutHit ? 1.0 : 1.2,
           gutHit ? 0xffd27a : heavyHit ? 0xffb45a : 0xff6a5a,
           launch ? 38 : gutHit ? 16 + tier * 6 : heavyHit ? 18 : 10,
           launch ? 0.5 : gutHit ? 0.3 + tier * 0.04 : heavyHit ? 0.34 : 0.26,
         );
         spawnShockRing(
           event.x,
-          1.1,
+          gutHit ? 0.98 : 1.1,
           gutHit ? 0xffc25e : 0xff6a5a,
           launch ? 1.9 : gutHit ? 1.15 + tier * 0.22 : heavyHit ? 1.05 : 0.7,
           launch ? 0.54 : gutHit ? 0.32 + tier * 0.03 : heavyHit ? 0.34 : 0.28,
@@ -1754,9 +1768,8 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     const playerState = state.player;
     const heldNow = (playerState.action === 'held' || playerState.action === 'gut') && playerState.heldBy != null;
     if (heldNow) {
-      const holder = state.enemies.find((enemy) => enemy.id === playerState.heldBy);
-      const focusX = holder ? playerState.x + (holder.x - playerState.x) * 0.38 : playerState.x;
-      heldFocus = { x: focusX, lookY: playerState.action === 'held' ? 1.38 : 1.18 };
+      const focusX = playerState.x + playerState.facing * 0.2;
+      heldFocus = { x: focusX, lookY: playerState.action === 'held' ? 1.4 : 1.12 };
     }
     heldZoom += ((heldNow ? 1 : 0) - heldZoom) * (1 - Math.exp(-dt * 7));
     if (!heldNow && heldZoom < 0.01) heldFocus = null;
