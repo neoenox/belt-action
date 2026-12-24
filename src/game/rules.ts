@@ -399,7 +399,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
           escapePresses: 6,
           escapeStun: 0.45,
           finish: 'armhold-finish',
-          anchor: { left: 0.16, forward: 0.62 },
+          anchor: { left: 0.14, forward: 0.62 },
         },
       },
       {
