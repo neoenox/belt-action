@@ -444,9 +444,9 @@ function applyEnemyHit(
   );
   if (gutHit) {
     // Each knee in the rush is heavier than the last: longer freeze, harder shake.
-    const freeze = keepHeld ? 0.06 + 0.02 * (tier - 1) : 0.16;
+    const freeze = keepHeld ? 0.085 + 0.035 * (tier - 1) : 0.24;
     state.hitstop = Math.max(state.hitstop, freeze);
-    state.shake = Math.max(state.shake, keepHeld ? 0.42 + 0.12 * (tier - 1) : 0.95);
+    state.shake = Math.max(state.shake, keepHeld ? 0.55 + 0.15 * (tier - 1) : 1.15);
   }
   state.events.push({
     type: 'enemy-hit',
