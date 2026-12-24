@@ -1617,7 +1617,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
         const tier = Math.max(1, Math.min(4, Math.round(event.tier ?? (launch ? 4 : 1))));
         const heavyHit = event.damage >= 5 || gutHit;
         spawnSpark(event.x, 1.15, launch || (gutHit && tier >= 3) ? 'kill' : heavyHit ? 'heavy' : 'enemy');
-        camKick = Math.max(camKick, launch ? 0.68 : gutHit ? 0.34 + 0.1 * tier : heavyHit ? 0.3 : 0.16);
+        camKick = Math.max(camKick, launch ? 0.85 : gutHit ? 0.42 + 0.12 * tier : heavyHit ? 0.3 : 0.16);
         if (gutHit) {
           triggerFlash(launch ? 'finish' : tier >= 3 ? 'kill' : 'heavy');
         } else {
@@ -1638,9 +1638,10 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
           launch ? 0.54 : gutHit ? 0.32 + tier * 0.03 : heavyHit ? 0.34 : 0.28,
         );
         if (gutHit) {
-          spawnShockRing(event.x, 0.04, 0xffd27a, launch ? 1.8 : 0.85 + tier * 0.18, launch ? 0.52 : 0.34 + tier * 0.03, true);
-          spawnBolt(event.x, 1.2, launch ? 0xfff2c0 : 0xffe08a, launch ? 7 : 2 + tier);
-          speedLevel = Math.max(speedLevel, launch ? 1 : 0.32 + tier * 0.13);
+          spawnShockRing(event.x, 0.04, 0xffd27a, launch ? 2.0 : 1.05 + tier * 0.2, launch ? 0.56 : 0.38 + tier * 0.03, true);
+          spawnBolt(event.x, 1.2, launch ? 0xfff2c0 : 0xffe08a, launch ? 9 : 3 + tier * 2);
+          spawnHitLight(event.x, 1.2, 0xfff0c0, launch ? 48 : 24 + tier * 6, launch ? 0.5 : 0.36);
+          speedLevel = Math.max(speedLevel, launch ? 1 : 0.45 + tier * 0.15);
         } else if (heavyHit) {
           spawnShockRing(event.x, 0.04, 0xffd27a, 0.95, 0.36, true);
           spawnBolt(event.x, 1.2, 0xffb45a, 3);
