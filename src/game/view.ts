@@ -18,6 +18,8 @@ import { createGameStage, type GameStage } from './stage';
 export interface PlayerModel {
   group: THREE.Group;
   retarget(rig: Rig, pose: Pose, dt: number, fistAmount?: number, expressions?: Record<string, number>): void;
+  /** Normalized bone nodes (VRM bone name -> node), when the model exposes them. */
+  bones?: Map<string, THREE.Object3D>;
 }
 
 export interface GameView {
@@ -1600,6 +1602,72 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     }
   }
 
+  // ------------------------------------------------------------------ wrist grip lock
+  // While the grunt's left hand is wrapped around her wrist, the pose curves
+  // alone let the two hands drift apart (her recoil, his hold sway). Each frame
+  // CCD-aim his armL -> forearmL -> handL chain at her VRM right wrist so the
+  // grip stays coincident through the hold loop and the whole knee rush.
+  const gripJointPos = new THREE.Vector3();
+  const gripEndPos = new THREE.Vector3();
+  const gripDir = new THREE.Vector3();
+  const gripToTarget = new THREE.Vector3();
+  const gripDelta = new THREE.Quaternion();
+  const gripParent = new THREE.Quaternion();
+  const gripParentInv = new THREE.Quaternion();
+  const gripLocal = new THREE.Quaternion();
+  const gripTarget = new THREE.Vector3();
+
+  /** Rotate `joint` (world-space delta) so `end` points at `target`. */
+  function aimJointAt(joint: THREE.Object3D, end: THREE.Object3D, target: THREE.Vector3, root: THREE.Object3D): void {
+    root.updateMatrixWorld(true);
+    joint.getWorldPosition(gripJointPos);
+    end.getWorldPosition(gripEndPos);
+    gripDir.subVectors(gripEndPos, gripJointPos);
+    gripToTarget.subVectors(target, gripJointPos);
+    if (gripDir.lengthSq() < 1e-10 || gripToTarget.lengthSq() < 1e-10) return;
+    gripDir.normalize();
+    gripToTarget.normalize();
+    gripDelta.setFromUnitVectors(gripDir, gripToTarget);
+    const parent = joint.parent;
+    if (!parent) return;
+    parent.getWorldQuaternion(gripParent);
+    gripParentInv.copy(gripParent).invert();
+    gripLocal.copy(gripParentInv).multiply(gripDelta).multiply(gripParent);
+    joint.quaternion.premultiply(gripLocal);
+  }
+
+  function updateGripLock(state: GameState): void {
+    const p = state.player;
+    if (p.heldBy == null || (p.action !== 'held' && p.action !== 'gut')) return;
+    const enemy = state.enemies.find((e) => e.id === p.heldBy);
+    const actor = enemy ? enemies.get(enemy.id) : undefined;
+    if (!enemy || !actor || !actor.alive) return;
+    // Only the wrist grab (armhold / its knee-rush finish) locks the hands;
+    // the boss headlock grips elsewhere and keeps its authored pose.
+    if (enemy.attackId !== 'armhold' && enemy.attackId !== 'armhold-finish') return;
+    if (enemy.action !== 'hold' && enemy.action !== 'attack') return;
+
+    // Aim at the rendered VRM wrist (matches what the eye sees); fall back to
+    // the pose rig's hand joint when no VRM model is attached.
+    const wristBone = playerModel?.bones?.get('rightHand');
+    if (wristBone) {
+      playerModel!.group.updateMatrixWorld(true);
+      wristBone.getWorldPosition(gripTarget);
+    } else {
+      playerRig.root.updateMatrixWorld(true);
+      playerRig.joints.handR.getWorldPosition(gripTarget);
+    }
+
+    const armL = actor.rig.joints.armL;
+    const forearmL = actor.rig.joints.forearmL;
+    const handL = actor.rig.joints.handL;
+    // Shoulder-then-elbow CCD passes; three is enough for this short chain.
+    for (let i = 0; i < 3; i++) {
+      aimJointAt(armL, handL, gripTarget, actor.rig.root);
+      aimJointAt(forearmL, handL, gripTarget, actor.rig.root);
+    }
+  }
+
   function update(state: GameState, dt: number, events: GameEvent[]): void {
     viewTime += dt;
 
@@ -1790,6 +1858,7 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
     updatePlayer(state, dt);
     updatePlayerTrail(state, viewTime);
     syncEnemies(state, dt);
+    updateGripLock(state);
     updateSparks(dt);
     updateSlashes(dt);
     updateShockRings(dt);
