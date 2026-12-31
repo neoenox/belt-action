@@ -9,7 +9,7 @@ import { REACTIONS } from '../character/reactions';
 import { createRig, type Rig } from '../character/rig';
 import { buildEnemy } from '../enemy/buildEnemy';
 import { ENEMY_MOTIONS } from '../enemy/enemyMotions';
-import { ENEMIES, SPECIAL_GAUGE_MAX, STAGE, type AttackId, type EnemyKind } from './rules';
+import { ENEMIES, SPECIAL_GAUGE_MAX, STAGE, findHoldDef, type AttackId, type EnemyKind } from './rules';
 import { shouldCommitMotionKey } from './motionPolicy';
 import type { EnemyState, GameEvent, GameState } from './sim';
 import { createGameStage, type GameStage } from './stage';
@@ -1786,19 +1786,35 @@ export function createGameView(canvas: HTMLCanvasElement): GameView {
       gaugeReady = ready;
       gaugeEl.classList.toggle('is-ready', ready);
     }
-    // Hold escape gauge: visible only while the player is pinned in a hold.
-    const holder =
-      state.player.action === 'held' && state.player.heldBy != null
-        ? state.enemies.find((enemy) => enemy.id === state.player.heldBy && enemy.action === 'hold')
-        : undefined;
-    const escapeHold = holder ? ENEMIES[holder.kind].attacks.find((m) => m.id === holder.attackId)?.hold : undefined;
-    if (holder && escapeHold) {
+    // Hold escape gauge: stays on while she is pinned in the hold loop and
+    // through the finish follow-up (knee rush / slam wind-up), where mashing
+    // can still break her free before the next hit lands.
+    const pinnedForEscape =
+      (state.player.action === 'held' || state.player.action === 'gut') && state.player.heldBy != null;
+    const escapeHolder = pinnedForEscape
+      ? state.enemies.find(
+          (enemy) =>
+            enemy.id === state.player.heldBy &&
+            (enemy.action === 'hold' || enemy.action === 'attack') &&
+            findHoldDef(enemy.kind, enemy.attackId) != null,
+        )
+      : undefined;
+    const escapeHold = escapeHolder ? findHoldDef(escapeHolder.kind, escapeHolder.attackId) : undefined;
+    if (escapeHolder && escapeHold) {
       if (!escapeShown) {
         escapeShown = true;
         escapeEl.classList.add('is-on');
       }
+      const escapeText = escapeHolder.attackId === 'armhold-finish' ? '膝蹴りを振りほどけ！' : '拘束を振りほどけ！';
+      if (escapeLabel.textContent !== escapeText) escapeLabel.textContent = escapeText;
       escapeFill.style.transform = `scaleX(${Math.min(1, state.player.escape / escapeHold.escapePresses).toFixed(3)})`;
-      escapeEl.classList.toggle('is-urgent', holder.actionTime > escapeHold.duration - 0.45);
+      let urgent = escapeHolder.actionTime > escapeHold.duration - 0.45;
+      if (escapeHolder.action === 'attack') {
+        const finishMove = ENEMIES[escapeHolder.kind].attacks.find((m) => m.id === escapeHolder.attackId);
+        const nextHitAt = finishMove?.hits?.[escapeHolder.hitIndex]?.active ?? finishMove?.active;
+        urgent = nextHitAt != null && nextHitAt - escapeHolder.actionTime <= 0.3;
+      }
+      escapeEl.classList.toggle('is-urgent', urgent);
     } else if (escapeShown) {
       escapeShown = false;
       escapeEl.classList.remove('is-on', 'is-urgent');

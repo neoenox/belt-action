@@ -1,4 +1,4 @@
-import { ATTACKS, COMBO_CHAINS, COMBO_WINDOW, ENEMIES, SPECIAL_GAIN_HEAVY, SPECIAL_GAIN_KILL, SPECIAL_GAIN_LIGHT, SPECIAL_GAUGE_MAX, STAGE, WAVES, type AttackDef, type AttackId, type ComboRequest, type EnemyAttackDef, type EnemyAttackId, type EnemyDef, type EnemyKind } from './rules';
+import { ATTACKS, COMBO_CHAINS, COMBO_WINDOW, ENEMIES, SPECIAL_GAIN_HEAVY, SPECIAL_GAIN_KILL, SPECIAL_GAIN_LIGHT, SPECIAL_GAUGE_MAX, STAGE, WAVES, findHoldDef, type AttackDef, type AttackId, type ComboRequest, type EnemyAttackDef, type EnemyAttackId, type EnemyDef, type EnemyHoldDef, type EnemyKind } from './rules';
 
 export interface InputState {
   left: boolean;
@@ -351,6 +351,27 @@ function releaseHold(state: GameState, holder: EnemyState | null): void {
   }
 }
 
+/** Mash escape succeeded: free the victim, stagger the holder, and burst the grip apart. */
+function breakFreeFromHold(state: GameState, holder: EnemyState, hold: EnemyHoldDef): void {
+  const player = state.player;
+  player.action = 'idle';
+  player.actionTime = 0;
+  player.heldBy = null;
+  player.escape = 0;
+  player.invuln = STAGE.invulnTime;
+  holder.holdAnchor = null;
+  holder.holdTicks = 0;
+  holder.attackConnected = false;
+  holder.attackId = null;
+  holder.hitIndex = 0;
+  holder.action = 'hurt';
+  holder.actionTime = 0;
+  holder.stun = hold.escapeStun;
+  state.hitstop = Math.max(state.hitstop, 0.04);
+  state.shake = Math.max(state.shake, 0.2);
+  state.events.push({ type: 'hold-escape', enemyId: holder.id, x: player.x });
+}
+
 /** Active frame of a grab move connected: pin the player in front of the enemy and start the hold. */
 function startHold(state: GameState, enemy: EnemyState, move: EnemyAttackDef): boolean {
   const hold = move.hold;
@@ -496,29 +517,15 @@ function updateHeldPlayer(state: GameState, attackInput: InputState['attack'], d
   // Stay glued to the hold anchor in front of the holder.
   player.x = holdAnchorX(state, holder, holder.holdAnchor.forward);
   player.facing = holder.facing === 1 ? -1 : 1;
-  if (!attackInput || holder.action !== 'hold') return;
-  // Mashing the attack button builds toward breaking free.
-  const move = ENEMIES[holder.kind].attacks.find((m) => m.id === holder.attackId);
-  const hold = move?.hold;
+  if (!attackInput) return;
+  // Mashing builds toward breaking free through both the hold loop and the
+  // wind-up of its finish follow-up (e.g. the knee rush / slam).
+  if (holder.action !== 'hold' && holder.action !== 'attack') return;
+  const hold = findHoldDef(holder.kind, holder.attackId);
   if (!hold) return;
   player.escape += 1;
   if (player.escape < hold.escapePresses) return;
-  // Break free: the holder staggers and the player gets a breather.
-  player.action = 'idle';
-  player.actionTime = 0;
-  player.heldBy = null;
-  player.escape = 0;
-  player.invuln = STAGE.invulnTime;
-  holder.holdAnchor = null;
-  holder.holdTicks = 0;
-  holder.attackConnected = false;
-  holder.attackId = null;
-  holder.action = 'hurt';
-  holder.actionTime = 0;
-  holder.stun = hold.escapeStun;
-  state.hitstop = Math.max(state.hitstop, 0.04);
-  state.shake = Math.max(state.shake, 0.2);
-  state.events.push({ type: 'hold-escape', enemyId: holder.id, x: player.x });
+  breakFreeFromHold(state, holder, hold);
 }
 
 function updatePlayer(state: GameState, input: InputState, dt: number): void {
@@ -532,14 +539,24 @@ function updatePlayer(state: GameState, input: InputState, dt: number): void {
   if (player.action === 'held') {
     updateHeldPlayer(state, attackInput, dt);
   } else if (player.action === 'gut') {
-    // In-place stagger between the knees of a multi-hit finish.
+    // In-place stagger between the knees of a multi-hit finish. Every attack
+    // press still counts toward the escape gauge, so she can tear her wrist
+    // free between knees before the next one lands.
     player.actionTime += dt;
-    if (player.actionTime >= STAGE.gutStaggerTime) {
-      if (player.heldBy != null) releaseHold(state, null);
-      else {
-        player.action = 'idle';
-        player.actionTime = 0;
+    if (player.heldBy != null) {
+      const holder = state.enemies.find((enemy) => enemy.id === player.heldBy);
+      const hold = holder ? findHoldDef(holder.kind, holder.attackId) : undefined;
+      if (holder && hold && holder.action === 'attack') {
+        if (attackInput) player.escape += 1;
+        if (player.escape >= hold.escapePresses) {
+          breakFreeFromHold(state, holder, hold);
+          return;
+        }
       }
+      if (player.actionTime >= STAGE.gutStaggerTime) releaseHold(state, null);
+    } else if (player.actionTime >= STAGE.gutStaggerTime) {
+      player.action = 'idle';
+      player.actionTime = 0;
     }
   } else if (player.action === 'attack') {
     const previousTime = player.actionTime;

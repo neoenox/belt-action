@@ -1047,7 +1047,7 @@ kbd {
 .escape-gauge {
   position: absolute;
   left: 50%;
-  bottom: 26px;
+  bottom: 68px;
   z-index: 6;
   display: flex;
   align-items: center;
@@ -1507,6 +1507,10 @@ kbd {
   /* Two rows of attack buttons occupy ~110px at the bottom: keep the gauge above them. */
   .special-gauge {
     right: 14px;
+    bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .escape-gauge {
     bottom: calc(124px + env(safe-area-inset-bottom, 0px));
   }
 

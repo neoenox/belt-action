@@ -869,6 +869,55 @@ describe('enemy AI and damage to the player', () => {
     expect(state.player.hp).toBe(100); // staggered grunt never landed the knee
   });
 
+  it('mashing can still break free between the knees of the arm hold finish', () => {
+    const state = newGame();
+    state.rng = () => 0.85;
+    triggerWave(state, 0);
+    state.player.x = 5;
+    state.player.facing = 1;
+    state.player.action = 'idle';
+    state.player.actionTime = 0;
+    state.player.invuln = 0;
+    state.player.hp = 100;
+    placePassive(state, 1, 12);
+    const grunt = state.enemies[0]!;
+    grunt.x = 5.9;
+    grunt.facing = -1;
+    grunt.action = 'wait';
+    grunt.actionTime = 0;
+    grunt.cooldown = 0;
+    drainEvents(state);
+    stepGame(state, IDLE, DT);
+    const hold = ENEMIES.grunt.attacks.find((a) => a.id === 'armhold')!.hold!;
+    const finish = ENEMIES.grunt.attacks.find((a) => a.id === hold.finish)!;
+    expect(advanceUntil(state, () => state.player.action === 'held', 1.5)).toBe(true);
+    // Sit through the hold loop without mashing; the knee rush starts.
+    expect(advanceUntil(state, () => grunt.action === 'attack' && grunt.attackId === hold.finish, 2)).toBe(true);
+    expect(advanceUntil(state, () => state.player.action === 'gut', 2)).toBe(true);
+    const hpAfterFirstKnee = 100 - finish.hits![0]!.damage;
+    expect(state.player.hp).toBe(hpAfterFirstKnee);
+    expect(state.player.heldBy).toBe(grunt.id);
+    drainEvents(state);
+
+    // Mashing between knees tears the wrist free before the second knee lands.
+    const mash: InputState = { left: false, right: false, attack: 'punch' };
+    for (let i = 0; i < 120 && state.player.heldBy != null; i++) stepGame(state, mash, DT);
+    expect(state.player.heldBy).toBeNull();
+    expect(state.player.action).toBe('idle');
+    expect(state.player.escape).toBe(0);
+    expect(grunt.action).toBe('hurt');
+    expect(grunt.attackId).toBeNull();
+    expect(grunt.holdAnchor).toBeNull();
+    expect(grunt.stun).toBe(hold.escapeStun);
+    expect(drainEvents(state).some((e) => e.type === 'hold-escape')).toBe(true);
+
+    // The interrupted knee rush never lands another hit.
+    advance(state, 0.6, IDLE);
+    expect(state.player.hp).toBe(hpAfterFirstKnee);
+    expect(state.player.action).toBe('idle');
+    expect(drainEvents(state).some((e) => e.type === 'enemy-hit')).toBe(false);
+  });
+
   it('picks a grunt kick by weight and applies its damage, reach and knockback', () => {
     const state = newGame();
     state.rng = () => 0.6; // roll picks the kick (weights: punch 0.35, kick 0.30)

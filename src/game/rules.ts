@@ -267,7 +267,7 @@ export interface EnemyHoldDef {
   tickDamage: number;
   /** Seconds between squeeze ticks. */
   tickInterval: number;
-  /** Attack presses needed to break free. */
+  /** Attack presses needed to break free (accumulated through the hold and its finish follow-up). */
   escapePresses: number;
   /** Extra flinch seconds the enemy takes when the victim escapes. */
   escapeStun: number;
@@ -552,6 +552,14 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     halfWidth: 0.28,
   },
 };
+
+/** Hold definition for an enemy's grab or its finish follow-up (e.g. armhold / armhold-finish). */
+export function findHoldDef(kind: EnemyKind, attackId: EnemyAttackId | null): EnemyHoldDef | undefined {
+  const attacks = ENEMIES[kind].attacks;
+  const active = attacks.find((move) => move.id === attackId);
+  if (active?.hold) return active.hold;
+  return attacks.find((move) => move.hold?.finish === attackId)?.hold;
+}
 
 export interface WaveDef {
   id: string;
